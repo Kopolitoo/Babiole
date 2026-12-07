@@ -75,6 +75,11 @@ tests/          tests unitaires (Vitest)
 
 MIT
 
+## Lancer sous Windows
+
+Double-cliquer sur `Lancer-Babiole.bat` : il installe les dépendances au premier lancement, démarre
+Babiole et l'ouvre dans le navigateur par défaut. Fermer la fenêtre noire arrête Babiole.
+
 ## Visionneuse Tinkercad
 
 Babiole sait afficher, en lecture seule, des designs Tinkercad sauvegardés depuis son propre
