@@ -19,6 +19,8 @@ export type Action =
   /** Tourner autour d'un axe du monde (degrés) ; reset : remettre droit. */
   | { type: 'rotate'; axis: Axis; degrees: number }
   | { type: 'resetRotation' }
+  | { type: 'group' }
+  | { type: 'ungroup' }
   | { type: 'select'; ids: number[] }
   | { type: 'selectAll' }
   | { type: 'deselect' }
@@ -288,6 +290,10 @@ function parseOne(phrase: string): Action | string {
     return { type: 'create', kind, dims: values };
   }
 
+  // Groupes : « regrouper », « dissocier »
+  if (tokens.length <= 3 && ['regrouper', 'regroupe', 'grouper', 'groupe', 'groupez', 'regroupez'].includes(first)) return { type: 'group' };
+  if (tokens.length <= 3 && ['dissocier', 'dissocie', 'degrouper', 'degroupe', 'separer', 'separe'].includes(first)) return { type: 'ungroup' };
+
   // Rotation : « tourner 45 », « tourner x 90 », « pivoter de moins 15 degrés autour de y »
   const rotation = parseRotate(tokens);
   if (rotation) return rotation;
@@ -492,7 +498,8 @@ export const HELP_TEXT = [
   'Bibliothèque à droite : « bibliothèque » (afficher ou masquer), « formes »',
   'Designs : « enregistrer », « enregistrer sous Support téléphone », « renommer Boîte à vis », « nouveau design », « designs » (page des designs)',
   'Page des designs : « mes designs », « onglet tinkercad », « ouvrir 3 », « page suivante », « chercher fauteuil », « tout afficher », « éditeur »',
-  'Clavier (lettres et chiffres quand le champ de commande est vide) : F cadrer, H perçage, S solide, R / Maj+R tourner (T et G autour de x et y, Alt+R redresser), 1 dessus, 2 face, 3 côté, 5 vue 2D, Origine accueil, + et − zoom, B bibliothèque, E modifier, L liste, Page préc. / suiv., flèches déplacer, Ctrl+S enregistrer, Ctrl+Z annuler, Ctrl+Y rétablir, Ctrl+C copier, Ctrl+V coller, Ctrl+D dupliquer, Ctrl+A tout, Suppr supprimer, Échap aucun / fermer, Ctrl+O designs, Alt+N nouveau, F1 aide',
+  'Clavier (lettres et chiffres quand le champ de commande est vide) : F cadrer, H perçage, S solide, R / Maj+R tourner (T et G autour de x et y, Alt+R redresser), 1 dessus, 2 face, 3 côté, 5 vue 2D, Origine accueil, + et − zoom, B bibliothèque, E modifier, L liste, Page préc. / suiv., flèches déplacer, Ctrl+S enregistrer, Ctrl+Z annuler, Ctrl+Y rétablir, Ctrl+C copier, Ctrl+V coller, Ctrl+D dupliquer, Ctrl+A tout, Ctrl+G regrouper, Ctrl+Maj+G dissocier, Suppr supprimer, Échap aucun / fermer, Ctrl+O designs, Alt+N nouveau, F1 aide',
+  'Groupes : « regrouper » (formes sélectionnées : solides réunis, perçages creusés), « dissocier »',
   'Tourner : « tourner 45 » (autour de la verticale), « tourner x 90 », « tourner y moins 15 », « redresser »',
   'Vue : « vue dessus », « vue face », « vue droite », « vue iso », « zoom avant », « zoom arrière », « vue 2D » (orthogonale), « perspective », « cadrer » (centre la vue sur la sélection ou sur tout)',
   'Clavier : flèches pour déplacer la sélection, Ctrl+flèche haut ou bas pour monter ou descendre',

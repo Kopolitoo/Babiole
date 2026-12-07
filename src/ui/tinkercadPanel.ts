@@ -2,10 +2,11 @@ import * as THREE from 'three';
 import { CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import type { Shape } from '../core/document';
 import type { Feedback } from '../core/editor';
-import { IDENTITY, generatorsUsed, multiply, type TcDesignFile, type ViewerMode } from '../core/tinkercad';
-import { editableShapes } from '../core/tinkercadImport';
+import { IDENTITY, generatorsUsed, multiply, type TcDesignFile, type TcNode, type ViewerMode } from '../core/tinkercad';
+import { convertNode, designSource } from '../core/tinkercadImport';
+import { presetGeometry } from '../view/tinkercadPrimitives';
 import { TinkercadViewer, type TinkercadDisplay } from '../core/tinkercadViewer';
-import { encodePositions } from '../view/meshData';
+import { encodePositions } from '../core/meshData';
 import { buildDesignObject, disposeObject } from '../view/tinkercadView';
 import type { Viewport } from '../view/viewport';
 import { phraseButton } from './buttons';
@@ -213,7 +214,8 @@ export class TinkercadPanel implements TinkercadDisplay {
 
   /**
    * Tout le design en formes Babiole : forme de base posée droite → forme modifiable ;
-   * groupe sans perçage → ses formes ; groupe avec perçages, forme tournée ou générateur → objet importé (son maillage affiché).
+   * formes de base → formes modifiables, groupes → groupes Babiole (perçages compris),
+   * fichiers importés et générateurs → objets importés ; à défaut, le maillage affiché (son maillage affiché).
    */
   async convert(): Promise<Shape[]> {
     const object = this.shown;
@@ -227,10 +229,11 @@ export class TinkercadPanel implements TinkercadDisplay {
   private shapesOf(group: THREE.Object3D): Shape[] {
     if (this.design) {
       const { editor3d } = this.design;
-      const node = editor3d.nodes[String(group.userData.topId)];
+      const topId = String(group.userData.topId);
+      const node = editor3d.nodes[topId];
       const world = multiply(editor3d.rootNode.matrix ?? IDENTITY, node?.matrix ?? IDENTITY);
-      const simple = node ? editableShapes(editor3d.nodes, node, world) : null;
-      if (simple) return simple.map((s) => ({ id: 0, ...s }));
+      const converted = node ? convertNode(designSource(this.design, presetPositions), topId, world) : null;
+      if (converted) return [{ id: 0, ...converted }];
     }
     const shapes: Shape[] = [];
     group.traverse((child) => {
@@ -345,4 +348,16 @@ function meshToShape(mesh: THREE.Mesh, label: string): Shape | null {
     maillage: encodePositions(positions),
     nom: label,
   };
+}
+
+/** Triangles d'une forme de base Tinkercad (pour une forme déformée de travers par un groupe). */
+function presetPositions(node: TcNode): Float32Array | null {
+  if (node.dataType !== 'preset') return null;
+  const geometry = presetGeometry(String(node.params?.id ?? ''), node.params ?? {});
+  if (!geometry) return null;
+  const flat = geometry.index ? geometry.toNonIndexed() : geometry;
+  const positions = new Float32Array(flat.getAttribute('position').array);
+  geometry.dispose();
+  flat.dispose();
+  return positions;
 }

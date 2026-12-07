@@ -18,7 +18,9 @@ export type ShapeKind =
   | 'paraboloide'
   | 'prisme'
   /** Objet importé (copié depuis un design Tinkercad) : un maillage, voir `maillage`. */
-  | 'maillage';
+  | 'maillage'
+  /** Groupe : union des formes solides moins les perçages, voir `enfants`. */
+  | 'groupe';
 
 export interface Vec3 {
   x: number;
@@ -49,6 +51,15 @@ export interface Shape {
    * la forme ; position et taille restent celles de la forme avant rotation. Absent = droite.
    */
   rotation?: Vec3;
+  /**
+   * Groupe : formes regroupées, telles qu'elles étaient dans la scène au moment du
+   * regroupement (leurs numéros ne servent plus). `cadre` est leur encombrement d'alors :
+   * la taille, la position et la rotation du groupe le déforment et le déplacent.
+   */
+  enfants?: Shape[];
+  cadre?: { position: Vec3; size: Vec3 };
+  /** Groupe : chaque forme garde sa couleur (sinon tout prend la couleur du groupe). */
+  multicolore?: boolean;
 }
 
 export type ShapeInit = Omit<Shape, 'id'>;
@@ -114,5 +125,7 @@ export class SceneDocument {
 export function cloneShape(shape: Shape): Shape {
   const copy: Shape = { ...shape, size: { ...shape.size }, position: { ...shape.position } };
   if (shape.rotation) copy.rotation = { ...shape.rotation };
+  if (shape.enfants) copy.enfants = shape.enfants.map(cloneShape);
+  if (shape.cadre) copy.cadre = { position: { ...shape.cadre.position }, size: { ...shape.cadre.size } };
   return copy;
 }

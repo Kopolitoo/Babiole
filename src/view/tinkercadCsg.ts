@@ -15,7 +15,8 @@ type Manifold = InstanceType<Wasm['Manifold']>;
 
 let wasmPromise: Promise<Wasm> | null = null;
 
-function loadWasm(): Promise<Wasm> {
+/** Module manifold-3d, chargé une seule fois (aussi pour les groupes de l'éditeur). */
+export function loadWasm(): Promise<Wasm> {
   wasmPromise ??= Module({ locateFile: () => wasmUrl }).then((wasm) => {
     wasm.setup();
     return wasm;

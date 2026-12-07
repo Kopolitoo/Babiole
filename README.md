@@ -94,6 +94,7 @@ y devient le raccourci s'il reste seul un court instant (une phrase dictée ou t
 | Ctrl+Z / Ctrl+Y | annuler / rétablir | Ctrl+S | enregistrer |
 | Ctrl+C / Ctrl+V / Ctrl+D | copier / coller / dupliquer | Suppr | supprimer |
 | Ctrl+A / Échap | tout / aucun (Échap ferme aussi l'aperçu ou la page) | Ctrl+O / Alt+N | designs / nouveau |
+| Ctrl+G / Ctrl+Maj+G | regrouper / dissocier | | |
 | E / L | modifier / liste (Tinkercad) | Page préc. / suiv. | design ou page précédent / suivant |
 | Alt+1 / 2 / 3 | mode pièces / final / calculé | F1 | aide |
 | R / Maj+R | tourner autour de Z | T, G (Maj : autre sens) | tourner autour de X, Y ; Alt+R redresser |
@@ -143,17 +144,18 @@ Déjà fait :
    - [ ] Cube de vue (choisir la direction de la caméra en visant une face).
    - [x] Tourner (onglet Tourner de l'inspecteur, angles 15, 45 ou 90°, touches R, T, G).
    - [ ] Couleurs (couleurs prédéfinies, transparence), miroir, aligner.
-2. **Groupement et modèle** : regrouper en union et en lot, trous calculés (manifold-3d) ; modèle des
-   formes aligné sur celui de Tinkercad (matrices, groupes, maillages).
+2. **Groupement et modèle**
+   - [x] Regrouper (Ctrl+G) et dissocier (Ctrl+Maj+G), trous calculés (manifold-3d), groupes
+     multicolores ; modèle aligné sur Tinkercad (rotations, groupes imbriqués, maillages).
+   - [ ] Regrouper en lot (sans fusion) et choisir la couleur unique d'un groupe.
 3. **Fichiers** : import et export STL / OBJ, export et import des designs Babiole en fichiers sur
    le disque.
 4. **Échange avec Tinkercad**
    - [x] Sauvegarder l'essentiel de ses créations en ligne, au cas où Tinkercad disparaîtrait.
    - [x] Copier des objets d'un design Tinkercad et les coller dans Babiole.
-   - [~] Ouvrir un design Tinkercad dans l'éditeur pour le modifier (« modifier ») : les formes
-     de base (tournées, en miroir ou non) et les groupes sans perçage deviennent des formes
-     modifiables ; les groupes avec perçages et les générateurs deviennent des objets importés
-     (déplaçables et redimensionnables d'un bloc) en attendant les groupes.
+   - [x] Ouvrir un design Tinkercad dans l'éditeur pour le modifier (« modifier ») : formes de
+     base (tournées, en miroir ou non) et groupes avec ou sans perçage deviennent modifiables ;
+     seuls les générateurs et textes restent des objets figés (déplaçables d'un bloc).
    - [ ] Copier depuis Babiole vers Tinkercad, et inversement.
    - [ ] Générateurs de formes de Tinkercad dans la bibliothèque.
 5. **Glisser-déposer** (en plus des phrases et des boutons, jamais à leur place)

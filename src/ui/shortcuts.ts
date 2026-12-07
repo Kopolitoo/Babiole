@@ -39,6 +39,8 @@ const ENTRIES: Entry[] = [
   { key: 'd', ctrl: true, label: 'Ctrl+D', phrase: 'dupliquer' },
   { key: 'delete', label: 'Suppr', phrase: 'supprimer' },
   { key: 'a', ctrl: true, label: 'Ctrl+A', phrase: 'tout sélectionner' },
+  { key: 'g', ctrl: true, label: 'Ctrl+G', phrase: 'regrouper' },
+  { key: 'g', ctrl: true, shift: true, label: 'Ctrl+Maj+G', phrase: 'dissocier' },
   {
     key: 'escape',
     label: 'Échap',

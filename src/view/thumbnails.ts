@@ -63,13 +63,16 @@ export function thumbnailRenderer(): ThumbnailRenderer {
 export function shapesObject(shapes: readonly Shape[]): THREE.Group {
   const group = new THREE.Group();
   for (const shape of shapes) {
+    const geometry = geometryOf(shape);
+    const colored = shape.kind === 'groupe' && !shape.hole && geometry.hasAttribute('color');
     const material = new THREE.MeshStandardMaterial({
-      color: shape.hole ? '#9aa4b1' : shape.color,
+      color: colored ? '#ffffff' : shape.hole ? '#9aa4b1' : shape.color,
+      vertexColors: colored,
       roughness: 0.55,
       transparent: shape.hole,
       opacity: shape.hole ? 0.45 : 1,
     });
-    const mesh = new THREE.Mesh(geometryOf(shape), material);
+    const mesh = new THREE.Mesh(geometry, material);
     mesh.scale.set(shape.size.x, shape.size.y, shape.size.z);
     const r = shape.rotation ?? { x: 0, y: 0, z: 0 };
     const D = THREE.MathUtils.DEG2RAD;

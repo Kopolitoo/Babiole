@@ -1,4 +1,4 @@
-import { AddShape, DuplicateShapes, KIND_NAMES, MoveShapes, RemoveShapes, ReplaceScene, UpdateShapes, defaultShape } from './commands';
+import { AddShape, DuplicateShapes, GroupShapes, KIND_NAMES, MoveShapes, RemoveShapes, ReplaceScene, UngroupShapes, UpdateShapes, defaultShape } from './commands';
 import { newDesignId, type DesignStore, type PageOp } from './designs';
 import { SceneDocument, type Shape, type ShapeKind, type Vec3 } from './document';
 import { History, type Command } from './history';
@@ -52,7 +52,7 @@ export interface Feedback {
  * boutons et raccourcis passent tous par ici.
  */
 /** Actions qui modifient la scène : refusées pendant l'aperçu d'un design Tinkercad. */
-const READ_ONLY_BLOCKED = new Set<Action['type']>(['create', 'move', 'rotate', 'resetRotation', 'delete', 'duplicate', 'hole', 'resize', 'rename', 'undo', 'redo']);
+const READ_ONLY_BLOCKED = new Set<Action['type']>(['create', 'move', 'rotate', 'resetRotation', 'group', 'ungroup', 'delete', 'duplicate', 'hole', 'resize', 'rename', 'undo', 'redo']);
 
 export class Editor {
   readonly doc = new SceneDocument();
@@ -158,6 +158,10 @@ export class Editor {
         return this.rotate(action.axis, action.degrees);
       case 'resetRotation':
         return this.resetRotation();
+      case 'group':
+        return this.group();
+      case 'ungroup':
+        return this.ungroup();
       case 'select': {
         const missing = action.ids.filter((id) => !this.doc.has(id));
         if (missing.length > 0) return { ok: false, message: `Pas de forme numéro ${missing.join(', ')}` };
@@ -410,11 +414,13 @@ export class Editor {
     const placed = shapes.map((shape, i) => ({ ...shape, id: i + 1 }));
     this.switchScene(`Ouverture de « ${nom} »`, placed, { id: newDesignId(), nom });
     this.camera?.frameAll?.();
-    const editable = placed.filter((s) => s.kind !== 'maillage').length;
-    const imported = placed.length - editable;
+    const groups = placed.filter((s) => s.kind === 'groupe').length;
+    const meshes = placed.filter((s) => s.kind === 'maillage').length;
+    const basic = placed.length - groups - meshes;
     const parts = [`« ${nom} » est dans l'éditeur`];
-    parts.push(`${editable} forme${editable > 1 ? 's' : ''} de base`);
-    if (imported) parts.push(`${imported} objet${imported > 1 ? 's' : ''} importé${imported > 1 ? 's' : ''} (groupes avec perçages, générateurs, textes…)`);
+    if (basic) parts.push(`${basic} forme${basic > 1 ? 's' : ''} de base`);
+    if (groups) parts.push(`${groups} groupe${groups > 1 ? 's' : ''}`);
+    if (meshes) parts.push(`${meshes} objet${meshes > 1 ? 's' : ''} figé${meshes > 1 ? 's' : ''} (générateurs, textes…)`);
     const saved = this.save();
     parts.push(saved.ok ? 'enregistré dans Mes designs' : saved.message);
     return { ok: true, message: parts.join(' · ') };
@@ -454,6 +460,27 @@ export class Editor {
     return this.selectedIds()
       .map((id) => this.doc.get(id))
       .filter((s): s is Shape => s !== undefined);
+  }
+
+  /** Regroupe la sélection : les solides sont réunis et les perçages les creusent. */
+  group(): Feedback {
+    const ids = this.selectedIds();
+    if (ids.length < 2) return { ok: false, message: 'Sélectionnez au moins deux formes à regrouper (« sélectionner 1 et 2 » ou « tout sélectionner »)' };
+    const id = this.doc.allocateId();
+    this.history.run(new GroupShapes(ids, id));
+    this.setSelection([id]);
+    const holes = this.doc.get(id)?.enfants?.filter((s) => s.hole).length ?? 0;
+    return { ok: true, message: `Groupe ${id} : ${ids.length} formes${holes ? `, dont ${holes} perçage${holes > 1 ? 's' : ''} creusant les autres` : ''}` };
+  }
+
+  /** Défait les groupes sélectionnés ; leurs formes sont sélectionnées. */
+  ungroup(): Feedback {
+    const ids = this.selectedShapes().filter((s) => s.kind === 'groupe').map((s) => s.id);
+    if (ids.length === 0) return { ok: false, message: 'Sélectionnez un groupe à dissocier' };
+    const command = new UngroupShapes(ids, () => this.doc.allocateId());
+    this.history.run(command);
+    this.setSelection(command.created);
+    return { ok: true, message: `Groupe dissocié : formes ${command.created.join(', ')}` };
   }
 
   /** Tourne chaque forme sélectionnée autour de son centre, d'un angle autour d'un axe du monde. */

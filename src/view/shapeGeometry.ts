@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import type { Shape, ShapeKind } from '../core/document';
-import { decodePositions } from './meshData';
+import { decodePositions } from '../core/meshData';
 import { shapeSpec } from '../core/shapes';
 import { presetGeometry } from './tinkercadPrimitives';
+import { groupGeometry } from './groupGeometry';
 
 /**
  * Géométries unitaires (encombrement 1 × 1 × 1 mm, centrées, Z vers le haut)
@@ -30,7 +31,8 @@ export function unitGeometry(kind: ShapeKind): THREE.BufferGeometry {
 const meshes = new Map<string, THREE.BufferGeometry>();
 
 /** Géométrie unitaire d'une forme : celle de son type, ou son propre maillage (objet importé). */
-export function geometryOf(shape: Pick<Shape, 'kind' | 'maillage'>): THREE.BufferGeometry {
+export function geometryOf(shape: Shape): THREE.BufferGeometry {
+  if (shape.kind === 'groupe') return groupGeometry(shape, geometryOf);
   if (shape.kind !== 'maillage') return unitGeometry(shape.kind);
   const data = shape.maillage ?? '';
   let geometry = meshes.get(data);
@@ -47,7 +49,7 @@ export function geometryOf(shape: Pick<Shape, 'kind' | 'maillage'>): THREE.Buffe
 export function unitEdges(kind: ShapeKind): THREE.BufferGeometry {
   let geometry = edges.get(kind);
   if (!geometry) {
-    if (kind === 'maillage') {
+    if (kind === 'maillage' || kind === 'groupe') {
       geometry = new THREE.EdgesGeometry(new THREE.BoxGeometry(1, 1, 1));
       edges.set(kind, geometry);
       return geometry;

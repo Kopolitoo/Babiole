@@ -4,10 +4,12 @@
  * Le reste (groupes avec perçages, générateurs, textes…) devient un objet importé
  * (maillage), calculé par la vue.
  */
-import type { ShapeInit, ShapeKind, Vec3 } from './document';
+import type { Shape, ShapeInit, ShapeKind, Vec3 } from './document';
 import { eulerFromMatrix, isRotated } from './rotation';
 import { shapeSpec } from './shapes';
-import { IDENTITY, multiply, type Mat4, type TcNode } from './tinkercad';
+import { decodePositions, encodePositions } from './meshData';
+import { IDENTITY, multiply, type Mat4, type TcDesignFile, type TcNode } from './tinkercad';
+import { boundsOf } from './transform';
 
 const num = (params: Record<string, unknown>, key: string, fallback: number): number => {
   const v = params[key];
@@ -137,53 +139,119 @@ export function editableShape(node: TcNode, world: Mat4): ShapeInit | null {
   };
 }
 
-/** Un nœud (ou l'un de ses descendants) est-il un perçage ? */
-function containsHole(nodes: Record<string, TcNode>, node: TcNode): boolean {
-  if (node.tags?.volumePolarity === -1) return true;
-  return Object.values(node.children ?? {}).some((c) => {
-    const kid = nodes[c.$idref];
-    return kid !== undefined && containsHole(nodes, kid);
-  });
+/** Ce qu'il faut pour convertir un design : ses nœuds, et les maillages des formes qui en ont. */
+export interface ImportSource {
+  nodes: Record<string, TcNode>;
+  /** Triangles (x, y, z) d'une forme dans son repère local Tinkercad, s'ils sont connus. */
+  positionsOf?: (nodeId: string, node: TcNode) => Float32Array | null;
+}
+
+/** Source de conversion d'un design de la bibliothèque : maillages enregistrés par la sauvegarde. */
+export function designSource(design: Pick<TcDesignFile, 'editor3d' | 'formes' | 'maillages'>, presetPositions?: (node: TcNode) => Float32Array | null): ImportSource {
+  return {
+    nodes: design.editor3d.nodes,
+    positionsOf: (nodeId, node) => {
+      const key = design.formes[nodeId];
+      const data = key ? design.maillages[key] : undefined;
+      if (data) return decodePositions(data);
+      return presetPositions?.(node) ?? null;
+    },
+  };
+}
+
+const colorText = (node: TcNode, fallback: string) => {
+  const c = node.tags?.renderingMaterial?.color;
+  return typeof c === 'number' ? `#${c.toString(16).padStart(6, '0')}` : fallback;
+};
+
+/**
+ * Maillage « cuit » dans le repère du parent : triangles transformés par la matrice, puis
+ * ramenés dans la boîte unitaire ; la forme garde l'encombrement. Sert aux fichiers importés,
+ * textes, anciens générateurs, et aux formes déformées de travers par un groupe.
+ */
+export function bakedMesh(positions: Float32Array, world: Mat4): Pick<ShapeInit, 'kind' | 'size' | 'position' | 'maillage'> | null {
+  if (positions.length < 9) return null;
+  const out = new Float32Array(positions.length);
+  const min = [Infinity, Infinity, Infinity];
+  const max = [-Infinity, -Infinity, -Infinity];
+  const mirrored = det3(world) < 0;
+  for (let i = 0; i < positions.length; i += 3) {
+    const [x, y, z] = [positions[i], positions[i + 1], positions[i + 2]];
+    for (let row = 0; row < 3; row++) {
+      const value = world[row] * x + world[4 + row] * y + world[8 + row] * z + world[12 + row];
+      out[i + row] = value;
+      min[row] = Math.min(min[row], value);
+      max[row] = Math.max(max[row], value);
+    }
+  }
+  if (mirrored) {
+    // Un miroir retourne les triangles : on remet l'ordre des sommets à l'endroit.
+    for (let i = 0; i < out.length; i += 9) {
+      for (let k = 0; k < 3; k++) [out[i + 3 + k], out[i + 6 + k]] = [out[i + 6 + k], out[i + 3 + k]];
+    }
+  }
+  const size = [0, 1, 2].map((a) => Math.max(max[a] - min[a], 1e-3));
+  const center = [0, 1, 2].map((a) => (min[a] + max[a]) / 2);
+  for (let i = 0; i < out.length; i += 3) {
+    for (let a = 0; a < 3; a++) out[i + a] = (out[i + a] - center[a]) / size[a];
+  }
+  const round = (v: number) => Math.round(v * 1000) / 1000;
+  return {
+    kind: 'maillage',
+    size: { x: round(size[0]), y: round(size[1]), z: round(size[2]) },
+    position: { x: round(center[0]), y: round(center[1]), z: round(min[2]) },
+    maillage: encodePositions(out),
+  };
+}
+
+function det3(m: Mat4): number {
+  return m[0] * (m[5] * m[10] - m[9] * m[6]) - m[4] * (m[1] * m[10] - m[9] * m[2]) + m[8] * (m[1] * m[6] - m[5] * m[2]);
 }
 
 /**
- * Formes Babiole pour un nœud Tinkercad de matrice monde `world`, groupes compris, ou null.
+ * Forme Babiole pour un nœud Tinkercad, `world` étant sa matrice dans le repère du parent
+ * Babiole (le monde, ou le cadre du groupe qui le contient), ou null si c'est impossible.
  *
- * Un groupe sans perçage n'est que la réunion de ses formes : on le défait sans rien changer
- * au résultat, à condition que chaque forme ait son équivalent Babiole. Un groupe qui sert
- * de perçage est la réunion de perçages : défait aussi. Un groupe qui contient des perçages
- * est un vrai calcul (les perçages ne creusent que ses propres formes) : null, il reste un
- * objet importé tant que Babiole n'a pas de groupes.
- * Un groupe d'une seule couleur (non multicolore) impose sa couleur à ses formes.
+ * - forme de base : forme Babiole modifiable (taille, position, rotation) ;
+ * - maillage connu (fichier importé, texte, ancien générateur, forme déformée) : objet importé ;
+ * - groupe : groupe Babiole, mêmes enfants, perçages compris (calculés par l'éditeur).
+ *
+ * Les matrices des groupes Tinkercad sont reportées sur leurs enfants : le groupe Babiole
+ * a pour cadre l'encombrement de ses enfants, sans déformation.
  */
-export function editableShapes(
-  nodes: Record<string, TcNode>,
-  node: TcNode,
-  world: Mat4,
-  inherited: { hole?: boolean; color?: string } = {},
-): ShapeInit[] | null {
-  const kids = Object.values(node.children ?? {}).map((c) => nodes[c.$idref]);
+export function convertNode(source: ImportSource, nodeId: string, world: Mat4, depth = 0): ShapeInit | null {
+  const node = source.nodes[nodeId];
+  if (!node || depth > 64) return null;
+  const kids = Object.values(node.children ?? {}).map((c) => c.$idref);
+  const label = node.tags?.label ? { nom: node.tags.label } : {};
+  const hole = node.tags?.volumePolarity === -1;
   if (kids.length === 0) {
-    const shape = editableShape(node, world);
+    const simple = editableShape(node, world);
+    if (simple) return simple;
+    const positions = source.positionsOf?.(nodeId, node);
+    const baked = positions ? bakedMesh(positions, world) : null;
+    if (!baked) return null;
+    return { ...baked, color: colorText(node, '#b8c2cf'), hole, ...label };
+  }
+  if (node.dataType !== 'csg') return null;
+  const enfants: Shape[] = [];
+  for (const kid of kids) {
+    const child = source.nodes[kid];
+    const shape = convertNode(source, kid, multiply(world, child?.matrix ?? IDENTITY), depth + 1);
     if (!shape) return null;
-    if (inherited.hole) shape.hole = true;
-    if (inherited.color) shape.color = inherited.color;
-    return [shape];
+    enfants.push({ ...shape, id: enfants.length + 1 });
   }
-  if (node.dataType !== 'csg' || kids.some((k) => k === undefined)) return null;
-  const groupHole = inherited.hole || node.tags?.volumePolarity === -1;
-  if (!groupHole && kids.some((k) => containsHole(nodes, k as TcNode))) return null;
-  const tags = node.tags;
-  const color = tags?.renderingMaterial?.color;
-  const groupColor = inherited.color
-    ?? (tags?.isMulticolor === false && typeof color === 'number' ? `#${color.toString(16).padStart(6, '0')}` : undefined);
-  const out: ShapeInit[] = [];
-  for (const kid of kids as TcNode[]) {
-    const shapes = editableShapes(nodes, kid, multiply(world, kid.matrix ?? IDENTITY), { hole: groupHole, color: groupColor });
-    if (!shapes) return null;
-    out.push(...shapes);
-  }
-  // Le nom du groupe aide à s'y retrouver quand ses formes n'en ont pas.
-  const label = node.tags?.label;
-  return label ? out.map((s) => (s.nom ? s : { ...s, nom: label })) : out;
+  if (enfants.length === 0) return null;
+  const cadre = boundsOf(enfants);
+  return {
+    kind: 'groupe',
+    size: { ...cadre.size },
+    position: { ...cadre.position },
+    color: colorText(node, enfants.find((s) => !s.hole)?.color ?? '#b8c2cf'),
+    hole,
+    enfants,
+    cadre,
+    multicolore: node.tags?.isMulticolor !== false,
+    ...label,
+  };
 }

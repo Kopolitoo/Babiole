@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { parse, type Action } from '../src/core/parser';
 import { buildItems, csgTree, findDesign, generatorsUsed, multiply, IDENTITY, type TcDesignFile, type TcEditor3D } from '../src/core/tinkercad';
-import { editableShape, editableShapes } from '../src/core/tinkercadImport';
+import { convertNode, editableShape } from '../src/core/tinkercadImport';
 import { TinkercadViewer, type TinkercadDisplay } from '../src/core/tinkercadViewer';
 
 const translate = (x: number, y: number, z: number) => [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, y, z, 1];
@@ -193,7 +193,7 @@ describe('editableShape', () => {
   });
 });
 
-describe('editableShapes', () => {
+describe('convertNode', () => {
   const upright = [1, 0, 0, 0, 0, 0, 1, 0, 0, -1, 0, 0, 0, 0, 0, 1];
   const moved = (x: number) => [...upright.slice(0, 12), x, 0, 0, 1];
   const ident = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
@@ -206,20 +206,19 @@ describe('editableShapes', () => {
     children: Object.fromEntries(kids.map((k, i) => [String(i), { $idref: k }])), tags,
   });
 
-  it('défait un groupe sans perçage et lui prend sa couleur unique', () => {
-    const nodes = { a: box('a', 0), b: box('b', 30), g: group(['a', 'b'], { isMulticolor: false, renderingMaterial: { color: 0xff0000 }, label: 'Pied' }) };
-    const shapes = editableShapes(nodes, nodes.g, nodes.g.matrix);
-    expect(shapes?.map((s) => [s.kind, s.position.x, s.color, s.nom])).toEqual([
-      ['boite', 100, '#ff0000', 'Pied'],
-      ['boite', 130, '#ff0000', 'Pied'],
-    ]);
+  it('garde les groupes, perçages compris, avec les matrices reportées sur les enfants', () => {
+    const nodes = { a: box('a', 0), h: box('h', 5, true), g: group(['a', 'h'], { isMulticolor: false, renderingMaterial: { color: 0xff0000 }, label: 'Pied' }) };
+    const shape = convertNode({ nodes }, 'g', nodes.g.matrix);
+    expect(shape).toMatchObject({ kind: 'groupe', nom: 'Pied', color: '#ff0000', multicolore: false, hole: false });
+    expect(shape!.enfants!.map((s) => [s.kind, s.position.x, s.hole])).toEqual([['boite', 100, false], ['boite', 105, true]]);
+    expect(shape!.cadre).toEqual({ position: { x: 102.5, y: 0, z: 0 }, size: { x: 25, y: 20, z: 20 } });
   });
 
-  it('garde entier un groupe qui contient des perçages, défait un groupe-perçage', () => {
-    const nodes = { a: box('a', 0), h: box('h', 5, true), g: group(['a', 'h'], { isMulticolor: true }) };
-    expect(editableShapes(nodes, nodes.g, nodes.g.matrix)).toBeNull();
-    const holeGroup = { ...group(['a'], { volumePolarity: -1, isMulticolor: true }) };
-    const all = editableShapes({ a: box('a', 0), g: holeGroup }, holeGroup, holeGroup.matrix);
-    expect(all?.map((s) => [s.hole, s.color])).toEqual([[true, '#00ff00']]);
+  it('cuit un maillage connu, refuse une forme inconnue sans maillage', () => {
+    const text = { $id: 't', dataType: 'preset', params: { id: 'text' } };
+    expect(convertNode({ nodes: { t: text } }, 't', upright)).toBeNull();
+    const triangle = new Float32Array([0, 0, 0, 10, 0, 0, 0, 5, 0]);
+    const shape = convertNode({ nodes: { t: text }, positionsOf: () => triangle }, 't', upright);
+    expect(shape).toMatchObject({ kind: 'maillage', size: { x: 10, y: 0.001, z: 5 }, position: { x: 5, y: 0, z: 0 } });
   });
 });

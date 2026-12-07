@@ -147,7 +147,8 @@ export class Inspector {
     this.root.hidden = shapes.length === 0 || this.hiddenWhen();
     if (this.root.hidden) return;
     const single = shapes.length === 1 ? shapes[0] : null;
-    this.title.textContent = single ? `Forme ${single.id} · ${single.nom ?? KIND_NAMES[single.kind]}` : `${shapes.length} formes`;
+    const name = single?.kind === 'groupe' ? `groupe de ${single.enfants?.length ?? 0} formes` : single ? (single.nom ?? KIND_NAMES[single.kind]) : '';
+    this.title.textContent = single ? `Forme ${single.id} · ${single.nom && single.kind === 'groupe' ? `${single.nom} (${name})` : name}` : `${shapes.length} formes`;
     const holes = shapes.filter((s) => s.hole).length;
     this.solid.setAttribute('aria-pressed', String(holes === 0));
     this.hole.setAttribute('aria-pressed', String(holes === shapes.length));

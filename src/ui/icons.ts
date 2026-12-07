@@ -46,6 +46,8 @@ export const ICONS = {
   rotateLeft: svg('<path d="M4 4v5h5"/><path d="M4.6 14a8 8 0 1 0 1.9-8.3L4 9"/>'),
   rotateRight: svg('<path d="M20 4v5h-5"/><path d="M19.4 14a8 8 0 1 1-1.9-8.3L20 9"/>'),
   upright: svg('<path d="M12 20V5M7 10l5-5 5 5"/><path d="M5 20h14"/>'),
+  group: svg('<rect x="3" y="3" width="18" height="18" rx="2" stroke-dasharray="3 2"/><rect x="6" y="7" width="7" height="7" rx="1"/><circle cx="15" cy="15" r="3.5"/>'),
+  ungroup: svg('<rect x="3" y="5" width="8" height="8" rx="1"/><circle cx="17" cy="15" r="4"/><path d="M13 4l3 3M16 4l-3 3"/>'),
   minus: svg('<path d="M6 12h12"/>'),
   plus: svg('<path d="M12 6v12M6 12h12"/>'),
 } as const;

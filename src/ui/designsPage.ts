@@ -1,3 +1,5 @@
+import { groupsReady } from '../view/groupGeometry';
+import { geometryOf } from '../view/shapeGeometry';
 import type { DesignsTab, PageOp } from '../core/designs';
 import type { Editor, Feedback, PageControl } from '../core/editor';
 import { normalize } from '../core/parser';
@@ -210,6 +212,7 @@ export class DesignsPage implements PageControl {
       thumbnail: async () => {
         const design = store.load(summary.id);
         if (!design) return null;
+        await groupsReady(design.formes, geometryOf);
         const object = shapesObject(design.formes);
         const image = thumbnailRenderer().render(object, THUMB_SIZE);
         disposeMaterials(object);

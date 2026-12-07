@@ -1,3 +1,4 @@
+import { onGroupGeometryReady } from './groupGeometry';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSS2DObject, CSS2DRenderer } from 'three/addons/renderers/CSS2DRenderer.js';
@@ -73,6 +74,8 @@ export class Viewport implements CameraControl {
     this.setView('iso');
 
     editor.doc.onChange(() => this.syncShapes());
+    // Un groupe calculé (trous creusés) remplace son aperçu.
+    onGroupGeometryReady(() => this.syncShapes());
     editor.onSelectionChange(() => this.syncSelection());
     editor.camera = this;
 
@@ -324,7 +327,13 @@ export class Viewport implements CameraControl {
     view.edges.rotation.copy(view.mesh.rotation);
     view.label.position.set(0, 0, z / 2 + 4);
     const material = view.mesh.material as THREE.MeshStandardMaterial;
-    material.color.set(shape.hole ? '#9aa4b1' : shape.color);
+    // Groupe : chaque face a sa couleur (couleurs des formes, ou celle du groupe).
+    const colored = shape.kind === 'groupe' && !shape.hole && view.mesh.geometry.hasAttribute('color');
+    if (material.vertexColors !== colored) {
+      material.vertexColors = colored;
+      material.needsUpdate = true;
+    }
+    material.color.set(colored ? '#ffffff' : shape.hole ? '#9aa4b1' : shape.color);
     material.transparent = shape.hole;
     material.opacity = shape.hole ? 0.45 : 1;
   }

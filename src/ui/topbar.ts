@@ -42,6 +42,8 @@ export function buildTopbar(root: HTMLElement, editor: Editor, commandBar: Comma
   const duplicate = b('Dupliquer', 'duplicate', 'dupliquer');
   const remove = b('Supprimer', 'trash', 'supprimer');
   const all = b('Tout', 'selectAll', 'tout sélectionner');
+  const groupButton = b('Regrouper', 'group', 'regrouper');
+  const ungroupButton = b('Dissocier', 'ungroup', 'dissocier');
   const none = b('Aucun', 'deselect', 'aucun');
 
   const tinkercad = document.createElement('div');
@@ -56,6 +58,7 @@ export function buildTopbar(root: HTMLElement, editor: Editor, commandBar: Comma
     group('top-group', undo, redo),
     group('top-group', copy, paste, duplicate, remove),
     group('top-group', all, none),
+    group('top-group', groupButton, ungroupButton),
     spacer,
     tinkercad,
     group('top-group', b('Biblio­thèque', 'library', 'bibliothèque'), b('Aide', 'help', 'aide')),
@@ -73,6 +76,9 @@ export function buildTopbar(root: HTMLElement, editor: Editor, commandBar: Comma
     setIdle(duplicate, viewer || !selected);
     setIdle(remove, viewer || !selected);
     setIdle(none, !viewer && !selected);
+    const shapes = editor.selectedShapes();
+    setIdle(groupButton, viewer || shapes.length < 2);
+    setIdle(ungroupButton, viewer || !shapes.some((s) => s.kind === 'groupe'));
     refreshName();
   };
   function refreshName(): void {

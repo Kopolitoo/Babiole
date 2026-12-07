@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { buildItems, csgTree, pieceItemsOf, type CsgNode, type ItemSource, type RenderItem, type TcDesignFile, type ViewerMode } from '../core/tinkercad';
 import { evaluateCsg } from './tinkercadCsg';
-import { decodePositions } from './meshData';
+import { decodePositions } from '../core/meshData';
 import { presetGeometry } from './tinkercadPrimitives';
 
 const HOLE_COLOR = '#9aa4b1';
