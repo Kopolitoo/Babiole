@@ -4,11 +4,15 @@ import { generatorsUsed, type TcDesignFile, type TcIndexEntry, type ViewerMode }
 import { TinkercadViewer, type TinkercadDisplay, type TinkercadLibrary } from '../core/tinkercadViewer';
 import { buildDesignObject, disposeObject } from '../view/tinkercadView';
 import type { Viewport } from '../view/viewport';
+import { phraseButton } from './buttons';
 import type { CommandBar } from './commandBar';
+import type { IconName } from './icons';
+import type { Library } from './library';
 
 /**
- * Interface de la visionneuse Tinkercad : section de boutons, bandeau d'information
- * et liste des designs. Chaque bouton envoie la phrase que l'on dirait à voix haute.
+ * Interface de la visionneuse Tinkercad : boutons dans la barre du haut, bandeau
+ * d'information sur la vue 3D et liste des designs dans la bibliothèque de droite.
+ * Chaque bouton envoie la phrase que l'on dirait à voix haute.
  */
 export class TinkercadPanel implements TinkercadDisplay {
   readonly viewer = new TinkercadViewer(this);
@@ -16,12 +20,17 @@ export class TinkercadPanel implements TinkercadDisplay {
   private readonly info: HTMLElement;
   private readonly list: HTMLElement;
   private shown: THREE.Object3D | null = null;
+  private readonly navigation = document.createElement('div');
+  private readonly closeButton: HTMLButtonElement;
+  private readonly modeButtons = new Map<ViewerMode, HTMLButtonElement>();
 
   constructor(
     private readonly viewport: Viewport,
     private readonly commandBar: CommandBar,
-    toolbar: HTMLElement,
+    topbarSlot: HTMLElement,
     viewportRoot: HTMLElement,
+    private readonly library: Library,
+    private readonly onChanged: () => void,
   ) {
     this.picker = document.createElement('input');
     this.picker.type = 'file';
@@ -34,13 +43,28 @@ export class TinkercadPanel implements TinkercadDisplay {
     this.info = document.createElement('section');
     this.info.className = 'tc-info';
     this.info.hidden = true;
-    this.list = document.createElement('section');
-    this.list.className = 'tc-list';
-    this.list.hidden = true;
-    this.list.setAttribute('aria-label', 'Designs Tinkercad');
-    viewportRoot.append(this.info, this.list);
+    viewportRoot.append(this.info);
+    this.list = library.designs;
+    this.renderList();
 
-    toolbar.append(this.buildSection());
+    const b = (text: string, icon: IconName, phrase: string) => phraseButton(commandBar, { text, icon, phrase });
+    this.navigation.className = 'top-group';
+    this.navigation.hidden = true;
+    const modes: [ViewerMode, string, IconName, string][] = [
+      ['pieces', 'Pièces', 'pieces', 'mode pièces'],
+      ['final', 'Final', 'final', 'mode final'],
+      ['calcule', 'Calculé', 'gear', 'mode calculé'],
+    ];
+    this.navigation.append(b('Précédent', 'previous', 'précédent'), b('Suivant', 'next', 'suivant'));
+    for (const [mode, text, icon, phrase] of modes) {
+      const button = b(text, icon, phrase);
+      this.modeButtons.set(mode, button);
+      this.navigation.append(button);
+    }
+    this.closeButton = b('Fermer', 'close', 'fermer tinkercad');
+    this.navigation.append(this.closeButton);
+    // Le sélecteur de dossier exige un vrai clic : la phrase l'ouvre dans ce même gestionnaire.
+    topbarSlot.append(b('Designs', 'folder', 'ouvrir tinkercad'), this.navigation);
   }
 
   // --- TinkercadDisplay ---
@@ -71,8 +95,7 @@ export class TinkercadPanel implements TinkercadDisplay {
   }
 
   showList(visible: boolean): void {
-    this.list.hidden = !visible;
-    if (visible) this.renderList();
+    if (visible) this.library.showLibrary(true, 'designs');
   }
 
   notify(feedback: Feedback): void {
@@ -81,59 +104,30 @@ export class TinkercadPanel implements TinkercadDisplay {
 
   changed(): void {
     this.renderInfo();
+    this.renderList();
     this.navigation.hidden = !this.viewer.library;
-    if (!this.list.hidden) this.renderList();
+    this.closeButton.hidden = !this.viewer.active;
+    for (const [mode, button] of this.modeButtons) {
+      button.setAttribute('aria-pressed', String(this.viewer.active && mode === this.viewer.mode));
+    }
+    this.onChanged();
   }
 
   // --- Interface ---
 
-  private navigation!: HTMLElement;
-
-  private buildSection(): HTMLElement {
-    const box = document.createElement('section');
-    box.className = 'tool-section';
-    const heading = document.createElement('h2');
-    heading.textContent = 'Tinkercad';
-    box.append(heading);
-
-    const main = document.createElement('div');
-    main.className = 'tool-grid';
-    main.append(this.button('Ouvrir', '📂', 'ouvrir tinkercad'));
-    box.append(main);
-
-    this.navigation = document.createElement('div');
-    this.navigation.className = 'tool-grid tc-nav';
-    this.navigation.hidden = true;
-    this.navigation.append(
-      this.button('Liste', '☰', 'liste'),
-      this.button('Précédent', '◀', 'précédent'),
-      this.button('Suivant', '▶', 'suivant'),
-      this.button('Pièces', '⧉', 'mode pièces'),
-      this.button('Final', '◼', 'mode final'),
-      this.button('Calculé', '⚙', 'mode calculé'),
-      this.button('Fermer', '✕', 'fermer tinkercad'),
-    );
-    box.append(this.navigation);
-    return box;
-  }
-
-  private button(text: string, icon: string, phrase: string): HTMLButtonElement {
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.className = 'tool';
-    button.title = `Dire : « ${phrase} »`;
-    button.innerHTML = `<span class="icon" aria-hidden="true">${icon}</span><span class="text"></span>`;
-    button.querySelector('.text')!.textContent = text;
-    // Le sélecteur de dossier exige un vrai clic : il est ouvert dans ce gestionnaire.
-    button.addEventListener('click', () => this.commandBar.runPhrase(phrase));
-    return button;
-  }
-
   private renderList(): void {
     const library = this.viewer.library;
     this.list.replaceChildren();
-    if (!library) return;
-    const heading = document.createElement('h2');
+    if (!library) {
+      const help = document.createElement('p');
+      help.className = 'lib-help';
+      help.textContent =
+        'Ouvrez le dossier de votre sauvegarde Tinkercad pour parcourir vos designs. Dites « ouvrir tinkercad ».';
+      this.list.append(help, phraseButton(this.commandBar, { text: 'Ouvrir une sauvegarde', icon: 'folder', phrase: 'ouvrir tinkercad', className: 'tool tool-wide' }));
+      return;
+    }
+    const heading = document.createElement('p');
+    heading.className = 'lib-help';
     heading.textContent = `${library.index.length} designs : dites « design » et le numéro ou le nom`;
     const grid = document.createElement('div');
     grid.className = 'tc-list-grid';
@@ -141,7 +135,10 @@ export class TinkercadPanel implements TinkercadDisplay {
       const item = document.createElement('button');
       item.type = 'button';
       item.className = 'tc-list-item';
-      if (i === this.viewer.position) item.classList.add('current');
+      if (i === this.viewer.position) {
+        item.classList.add('current');
+        item.setAttribute('aria-current', 'true');
+      }
       const number = document.createElement('span');
       number.className = 'tc-number';
       number.textContent = String(i + 1);
@@ -153,6 +150,7 @@ export class TinkercadPanel implements TinkercadDisplay {
       grid.append(item);
     });
     this.list.append(heading, grid);
+    this.list.querySelector('.current')?.scrollIntoView({ block: 'nearest' });
   }
 
   private renderInfo(): void {

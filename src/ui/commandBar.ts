@@ -22,7 +22,8 @@ export class CommandBar {
     private readonly editor: Editor,
   ) {
     this.input = root.querySelector<HTMLInputElement>('#command-input')!;
-    this.output = root.querySelector<HTMLElement>('#command-output')!;
+    // Le retour s'affiche en bas de la vue 3D, au-dessus de la barre.
+    this.output = document.querySelector<HTMLElement>('#command-output')!;
     this.autoRun = root.querySelector<HTMLInputElement>('#auto-run')!;
 
     this.autoRun.checked = readSetting(AUTO_RUN_KEY) !== 'off';
@@ -102,6 +103,7 @@ export class CommandBar {
   }
 
   private show(feedback: Feedback, phrase: string | null): void {
+    this.output.hidden = false;
     this.output.classList.toggle('error', !feedback.ok);
     this.output.replaceChildren();
     const message = document.createElement('div');

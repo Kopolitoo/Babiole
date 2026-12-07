@@ -3,7 +3,8 @@
  * en actions. Pensé pour Dragon : insensible aux accents, à la casse,
  * à la ponctuation ajoutée, et accepte les nombres écrits en lettres.
  */
-import type { ShapeKind } from './document';
+import type { ShapeKind, Vec3 } from './document';
+import { SHAPE_WORDS } from './shapes';
 
 export type Axis = 'x' | 'y' | 'z';
 export type ViewName = 'dessus' | 'dessous' | 'face' | 'arriere' | 'gauche' | 'droite' | 'iso';
@@ -20,6 +21,10 @@ export type Action =
   | { type: 'view'; view: ViewName }
   | { type: 'zoom'; direction: 'in' | 'out' }
   | { type: 'help' }
+  | { type: 'duplicate' }
+  | { type: 'hole'; hole: boolean }
+  | { type: 'resize'; size: Partial<Vec3> }
+  | { type: 'library'; visible: boolean | 'toggle'; tab?: LibraryTab }
   | { type: 'tinkercad'; op: TinkercadOp };
 
 /** Commandes de la visionneuse de designs Tinkercad sauvegardés. */
@@ -32,19 +37,10 @@ export type TinkercadOp =
   | { kind: 'list' }
   | { kind: 'close' };
 
-export type ParseResult = { ok: true; actions: Action[] } | { ok: false; error: string };
+/** Onglets de la bibliothèque, à droite de l'écran. */
+export type LibraryTab = 'formes' | 'designs';
 
-const SHAPE_WORDS: Record<string, ShapeKind> = {
-  cube: 'boite',
-  boite: 'boite',
-  pave: 'boite',
-  bloc: 'boite',
-  cylindre: 'cylindre',
-  tube: 'cylindre',
-  sphere: 'sphere',
-  boule: 'sphere',
-  balle: 'sphere',
-};
+export type ParseResult = { ok: true; actions: Action[] } | { ok: false; error: string };
 
 const CREATE_VERBS = new Set(['ajouter', 'ajoute', 'creer', 'cree', 'nouveau', 'nouvelle', 'un', 'une', 'insere', 'inserer']);
 
@@ -190,7 +186,7 @@ function readNumbers(tokens: string[], start: number): { values: number[]; next:
 }
 
 function parseOne(phrase: string): Action | string {
-  let tokens = phrase.split(' ').filter(Boolean).map((t) => AXIS_ALIASES[t] ?? t);
+  let tokens = joinDemi(phrase.split(' ').filter(Boolean).map((t) => AXIS_ALIASES[t] ?? t));
   if (tokens.length === 0) return 'Phrase vide';
 
   const first = tokens[0];
@@ -200,6 +196,17 @@ function parseOne(phrase: string): Action | string {
   if (['annuler', 'annule', 'defaire', 'defais', 'retour'].includes(first)) return { type: 'undo' };
   if (['retablir', 'retablis', 'refaire', 'refais'].includes(first)) return { type: 'redo' };
   if (['aide', 'aider', 'commandes'].includes(first)) return { type: 'help' };
+
+  // Bibliothèque (panneau de droite) : avant la visionneuse, qui prend « fermer ».
+  const library = parseLibrary(tokens);
+  if (library) return library;
+
+  // Copie, trou ou solide, dimensions
+  if (['dupliquer', 'duplique', 'copier', 'copie', 'cloner', 'clone'].includes(first)) return { type: 'duplicate' };
+  const holeWord = ['mettre', 'met', 'transformer', 'transforme', 'rendre', 'rends'].includes(first) ? tokens[tokens.length - 1] : first;
+  if (tokens.length <= 3 && holeWord in HOLE_WORDS) return { type: 'hole', hole: HOLE_WORDS[holeWord] };
+  const resize = parseResize(tokens);
+  if (resize) return resize;
 
   // Visionneuse Tinkercad
   const tinkercad = parseTinkercad(tokens);
@@ -262,6 +269,66 @@ function parseOne(phrase: string): Action | string {
   return `Commande inconnue : « ${phrase} ». Dites « aide » pour la liste`;
 }
 
+const HOLE_WORDS: Record<string, boolean> = {
+  trou: true, troue: true, percage: true, percer: true, perce: true, creux: true, evider: true,
+  solide: false, plein: false, pleine: false, remplir: false,
+};
+
+/** Côtés de l'encombrement, avec les noms de l'inspecteur de Tinkercad. */
+const SIDE_WORDS: Record<string, (keyof Vec3)[]> = {
+  longueur: ['x'],
+  largeur: ['y'],
+  profondeur: ['y'],
+  hauteur: ['z'],
+  diametre: ['x', 'y'],
+};
+
+/** « demi sphère » (ou « demi-sphère », dont le trait d'union a été retiré) devient un seul mot. */
+function joinDemi(tokens: string[]): string[] {
+  const out: string[] = [];
+  for (let i = 0; i < tokens.length; i++) {
+    if (tokens[i] === 'demi' && tokens[i + 1]) out.push(`demi${tokens[++i]}`);
+    else out.push(tokens[i]);
+  }
+  return out;
+}
+
+function parseResize(tokens: string[]): Action | string | null {
+  const words = tokens[0] === 'redimensionner' || tokens[0] === 'changer' ? tokens.slice(1) : tokens;
+  const [first] = words;
+  if (!first) return null;
+  const sides = SIDE_WORDS[first];
+  const all = ['taille', 'dimension', 'dimensions'].includes(first);
+  if (!sides && !all) return null;
+  const { values, next } = readNumbers(words, 1);
+  if (next < words.length) return `Je n'ai pas compris « ${words.slice(next).join(' ')} »`;
+  if (values.length === 0) return `Dites la valeur en millimètres, par exemple « ${first} 30 »`;
+  if (values.some((v) => v <= 0)) return 'Les dimensions doivent être positives';
+  if (sides) {
+    if (values.length > 1) return `Un seul nombre après « ${first} »`;
+    return { type: 'resize', size: Object.fromEntries(sides.map((side) => [side, values[0]])) };
+  }
+  if (values.length === 2 || values.length > 3) return 'Dites un nombre (taille égale partout) ou trois : longueur, largeur, hauteur';
+  const [x, y = x, z = x] = values;
+  return { type: 'resize', size: { x, y, z } };
+}
+
+function parseLibrary(all: string[]): Action | null {
+  const tokens = all.filter((t) => !FILLER.has(t));
+  const [first] = tokens;
+  if (first === 'formes' && tokens.length === 1) return { type: 'library', visible: true, tab: 'formes' };
+  if (first === 'onglet') {
+    if (tokens[1] === 'formes' || tokens[1] === 'forme') return { type: 'library', visible: true, tab: 'formes' };
+    if (DESIGN_WORDS.has(tokens[1]) || tokens[1] === 'tinkercad') return { type: 'library', visible: true, tab: 'designs' };
+  }
+  const index = tokens.findIndex((t) => t === 'bibliotheque' || t === 'catalogue');
+  if (index === -1 || index > 1) return null;
+  if (index === 0) return { type: 'library', visible: 'toggle' };
+  if (['afficher', 'affiche', 'montrer', 'montre', 'ouvrir', 'ouvre'].includes(first)) return { type: 'library', visible: true };
+  if (['masquer', 'masque', 'cacher', 'cache', 'fermer', 'ferme', 'replier', 'replie'].includes(first)) return { type: 'library', visible: false };
+  return null;
+}
+
 const DESIGN_WORDS = new Set(['design', 'designs', 'modele', 'modeles', 'conception', 'conceptions']);
 
 function parseTinkercad(tokens: string[]): Action | string | null {
@@ -315,7 +382,10 @@ export const HELP_TEXT = [
   'Créer : « cube 20 », « boîte 30 20 10 », « cylindre 10 30 » (diamètre puis hauteur), « sphère 15 »',
   'Sélectionner : « sélectionner 2 », « sélectionner 1 et 3 », « tout sélectionner », « aucun »',
   'Déplacer : « déplacer x 10 », « droite 5 », « avant 2 », « monter 3 », « descendre 1 »',
-  'Modifier : « supprimer », « annuler », « rétablir »',
+  'Autres formes : « cône », « pyramide », « toit », « coin », « demi-cylindre », « demi-sphère », « tore », « tube », « paraboloïde », « prisme »',
+  'Dimensions : « longueur 30 », « largeur 20 », « hauteur 10 », « diamètre 15 », « taille 30 20 10 »',
+  'Modifier : « dupliquer », « trou », « solide », « supprimer », « annuler », « rétablir »',
+  'Bibliothèque à droite : « bibliothèque » (afficher ou masquer), « formes », « liste » (designs Tinkercad)',
   'Vue : « vue dessus », « vue face », « vue droite », « vue iso », « zoom avant », « zoom arrière »',
   'Enchaîner : « cube 20 puis monter 10 »',
   'Tinkercad : « ouvrir tinkercad », « design 12 », « design boîte à bruit », « suivant », « précédent », « mode final », « mode calculé », « mode pièces », « liste », « fermer »',

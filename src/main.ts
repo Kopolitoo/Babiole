@@ -2,10 +2,18 @@ import './styles.css';
 import { registerSW } from 'virtual:pwa-register';
 import { Editor } from './core/editor';
 import { CommandBar } from './ui/commandBar';
+import { Inspector } from './ui/inspector';
+import { Library } from './ui/library';
 import { TinkercadPanel } from './ui/tinkercadPanel';
-import { buildToolbar } from './ui/toolbar';
+import { buildTopbar } from './ui/topbar';
+import { buildViewNav } from './ui/viewNav';
 import { Viewport } from './view/viewport';
 
+/*
+ * Disposition inspirée de Tinkercad : barre d'outils en haut, caméra à gauche
+ * de la vue 3D, inspecteur en haut à droite, bibliothèque à droite et barre
+ * de commande vocale en bas.
+ */
 const editor = new Editor();
 const commandBar = new CommandBar(document.querySelector<HTMLElement>('#command-bar')!, editor);
 
@@ -17,12 +25,18 @@ const viewport = new Viewport(viewportRoot, editor, (id, additive) => {
   editor.toggleSelection(id);
   commandBar.focus();
 });
-const toolbar = document.querySelector<HTMLElement>('#toolbar')!;
-buildToolbar(toolbar, commandBar);
+
+const tinkercadSlot = buildTopbar(document.querySelector<HTMLElement>('#topbar')!, editor, commandBar);
+buildViewNav(viewportRoot, commandBar);
+
+const library = new Library(document.querySelector<HTMLElement>('#library')!, commandBar);
+editor.panels = library;
 
 // Visionneuse des designs Tinkercad sauvegardés (lecture seule).
-const tinkercad = new TinkercadPanel(viewport, commandBar, toolbar, viewportRoot);
+let inspector: Inspector | null = null;
+const tinkercad = new TinkercadPanel(viewport, commandBar, tinkercadSlot, viewportRoot, library, () => inspector?.refresh());
 editor.tinkercad = tinkercad.viewer;
+inspector = new Inspector(viewportRoot, editor, commandBar, () => tinkercad.viewer.active);
 
 // Raccourcis clavier, actifs quand le champ de commande est vide.
 window.addEventListener('keydown', (event) => {
@@ -32,6 +46,7 @@ window.addEventListener('keydown', (event) => {
   let phrase: string | null = null;
   if (ctrl && key === 'z' && !event.shiftKey) phrase = 'annuler';
   else if (ctrl && (key === 'y' || (key === 'z' && event.shiftKey))) phrase = 'rétablir';
+  else if (ctrl && key === 'd') phrase = 'dupliquer';
   else if (event.key === 'Delete') phrase = 'supprimer';
   if (phrase) {
     event.preventDefault();

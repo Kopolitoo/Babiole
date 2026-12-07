@@ -1,20 +1,11 @@
 import { type SceneDocument, type Shape, type ShapeInit, type ShapeKind, type Vec3 } from './document';
 import type { Command } from './history';
+import { SHAPES, shapeSpec } from './shapes';
 
-export const KIND_NAMES: Record<ShapeKind, string> = {
-  boite: 'boîte',
-  cylindre: 'cylindre',
-  sphere: 'sphère',
-};
-
-const DEFAULT_COLORS: Record<ShapeKind, string> = {
-  boite: '#e8553e',
-  cylindre: '#f2a33a',
-  sphere: '#3f8fe0',
-};
+export const KIND_NAMES = Object.fromEntries(SHAPES.map((s) => [s.kind, s.name])) as Record<ShapeKind, string>;
 
 export function defaultShape(kind: ShapeKind, size: Vec3, position: Vec3 = { x: 0, y: 0, z: 0 }): ShapeInit {
-  return { kind, size, position, color: DEFAULT_COLORS[kind], hole: false };
+  return { kind, size, position, color: shapeSpec(kind).color, hole: false };
 }
 
 export class AddShape implements Command {
@@ -90,6 +81,62 @@ export class MoveShapes implements Command {
         },
       });
     }
+  }
+}
+
+/** Change des propriétés de plusieurs formes ; garde l'état d'avant pour « annuler ». */
+export class UpdateShapes implements Command {
+  private before: Shape[] = [];
+
+  constructor(
+    readonly label: string,
+    private readonly patches: readonly { id: number; patch: Partial<ShapeInit> }[],
+  ) {}
+
+  apply(doc: SceneDocument): void {
+    this.before = this.patches.map(({ id }) => doc.get(id)).filter((s): s is Shape => s !== undefined);
+    for (const { id, patch } of this.patches) if (doc.has(id)) doc.update(id, patch);
+  }
+
+  revert(doc: SceneDocument): void {
+    for (const shape of this.before) {
+      const { id, ...init } = shape;
+      doc.update(id, init);
+    }
+  }
+}
+
+/** Copie des formes à côté des originales ; les copies gardent leurs numéros au « rétablir ». */
+export class DuplicateShapes implements Command {
+  readonly label: string;
+  private ids: number[] | null = null;
+
+  constructor(
+    private readonly originals: readonly Shape[],
+    private readonly offset: Vec3,
+  ) {
+    this.label = originals.length === 1 ? `Copie de la forme ${originals[0].id}` : `Copie de ${originals.length} formes`;
+  }
+
+  get copyIds(): number[] {
+    if (!this.ids) throw new Error("La commande n'a pas encore été exécutée");
+    return this.ids;
+  }
+
+  apply(doc: SceneDocument): void {
+    this.ids ??= this.originals.map(() => doc.allocateId());
+    this.originals.forEach((shape, i) => {
+      const p = shape.position;
+      doc.insert({
+        ...shape,
+        id: this.copyIds[i],
+        position: { x: round(p.x + this.offset.x), y: round(p.y + this.offset.y), z: round(p.z + this.offset.z) },
+      });
+    });
+  }
+
+  revert(doc: SceneDocument): void {
+    for (const id of this.copyIds) doc.remove(id);
   }
 }
 

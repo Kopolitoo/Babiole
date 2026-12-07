@@ -1,7 +1,8 @@
-import { AddShape, KIND_NAMES, MoveShapes, RemoveShapes, defaultShape } from './commands';
-import { SceneDocument, type ShapeKind, type Vec3 } from './document';
+import { AddShape, DuplicateShapes, KIND_NAMES, MoveShapes, RemoveShapes, UpdateShapes, defaultShape } from './commands';
+import { SceneDocument, type Shape, type ShapeKind, type Vec3 } from './document';
 import { History } from './history';
-import { HELP_TEXT, parse, type Action, type TinkercadOp, type ViewName } from './parser';
+import { HELP_TEXT, parse, type Action, type LibraryTab, type TinkercadOp, type ViewName } from './parser';
+import { sizeFromDims } from './shapes';
 
 /** Ce que l'éditeur demande à la vue 3D, sans dépendre de Three.js. */
 export interface CameraControl {
@@ -11,15 +12,20 @@ export interface CameraControl {
 
 /** Ce que l'éditeur demande à la visionneuse Tinkercad (lecture seule, hors historique). */
 export interface TinkercadControl {
+  /** Vrai quand un design Tinkercad remplace la scène de l'éditeur. */
+  readonly active: boolean;
   run(op: TinkercadOp): Feedback;
+}
+
+/** Ce que l'éditeur demande à l'interface (panneaux), sans dépendre du DOM. */
+export interface PanelControl {
+  showLibrary(visible: boolean | 'toggle', tab?: LibraryTab): Feedback;
 }
 
 export interface Feedback {
   ok: boolean;
   message: string;
 }
-
-const DEFAULT_SIZE = 20;
 
 /**
  * Point d'entrée unique pour toutes les actions : barre de commande,
@@ -32,6 +38,7 @@ export class Editor {
   private selectionListeners = new Set<() => void>();
   camera: CameraControl | null = null;
   tinkercad: TinkercadControl | null = null;
+  panels: PanelControl | null = null;
 
   /** Exécute une phrase. Si une partie est incomprise, rien n'est exécuté. */
   runText(text: string): Feedback {
@@ -92,18 +99,66 @@ export class Editor {
         return { ok: true, message: action.direction === 'in' ? 'Zoom avant' : 'Zoom arrière' };
       case 'help':
         return { ok: true, message: HELP_TEXT.join('\n') };
+      case 'duplicate':
+        return this.duplicate();
+      case 'hole':
+        return this.setHole(action.hole);
+      case 'resize':
+        return this.resize(action.size);
+      case 'library':
+        return this.panels ? this.panels.showLibrary(action.visible, action.tab) : { ok: false, message: 'Bibliothèque indisponible' };
       case 'tinkercad':
         return this.tinkercad ? this.tinkercad.run(action.op) : { ok: false, message: 'Visionneuse Tinkercad indisponible' };
     }
   }
 
   create(kind: ShapeKind, dims: number[]): Feedback {
-    const size = sizeFor(kind, dims);
+    const size = sizeFromDims(kind, dims);
     if (!size) return { ok: false, message: `Trop de dimensions pour : ${KIND_NAMES[kind]}` };
+    // Une forme ajoutée pendant la visionneuse serait invisible : on revient à l'éditeur.
+    if (this.tinkercad?.active) this.tinkercad.run({ kind: 'close' });
     const command = new AddShape(defaultShape(kind, size, this.freeSpot(size)));
     this.history.run(command);
     this.setSelection([command.shapeId]);
     return { ok: true, message: `Forme ${command.shapeId} ajoutée (${KIND_NAMES[kind]})` };
+  }
+
+  duplicate(): Feedback {
+    const shapes = this.selectedShapes();
+    if (shapes.length === 0) return { ok: false, message: 'Rien à dupliquer : sélectionnez une forme' };
+    // Les copies vont à droite de toutes les formes, en gardant leur disposition.
+    const minX = Math.min(...shapes.map((s) => s.position.x - s.size.x / 2));
+    const maxX = Math.max(...this.doc.all().map((s) => s.position.x + s.size.x / 2));
+    const command = new DuplicateShapes(shapes, { x: Math.round(maxX + 10 - minX), y: 0, z: 0 });
+    this.history.run(command);
+    this.setSelection(command.copyIds);
+    return { ok: true, message: `${command.label} : ${command.copyIds.length > 1 ? 'formes' : 'forme'} ${command.copyIds.join(', ')}` };
+  }
+
+  setHole(hole: boolean): Feedback {
+    const shapes = this.selectedShapes();
+    if (shapes.length === 0) return { ok: false, message: 'Sélectionnez une forme' };
+    const word = hole ? 'en perçage' : 'en solide';
+    const target = shapes.length === 1 ? `Forme ${shapes[0].id}` : `${shapes.length} formes`;
+    this.history.run(new UpdateShapes(`${target} ${word}`, shapes.map((s) => ({ id: s.id, patch: { hole } }))));
+    return { ok: true, message: `${target} ${word}` };
+  }
+
+  resize(size: Partial<Vec3>): Feedback {
+    const shapes = this.selectedShapes();
+    if (shapes.length === 0) return { ok: false, message: 'Rien à redimensionner : sélectionnez une forme' };
+    const patches = shapes.map((s) => ({ id: s.id, patch: { size: { ...s.size, ...size } } }));
+    const target = shapes.length === 1 ? `forme ${shapes[0].id}` : `${shapes.length} formes`;
+    this.history.run(new UpdateShapes(`Dimensions de la ${target}`, patches));
+    const names: Record<keyof Vec3, string> = { x: 'longueur', y: 'largeur', z: 'hauteur' };
+    const parts = (Object.keys(size) as (keyof Vec3)[]).map((k) => `${names[k]} ${size[k]} mm`);
+    return { ok: true, message: `${target[0].toUpperCase()}${target.slice(1)} : ${parts.join(', ')}` };
+  }
+
+  selectedShapes(): Shape[] {
+    return this.selectedIds()
+      .map((id) => this.doc.get(id))
+      .filter((s): s is Shape => s !== undefined);
   }
 
   move(axis: 'x' | 'y' | 'z', amount: number): Feedback {
@@ -154,22 +209,5 @@ export class Editor {
     if (shapes.length === 0) return { x: 0, y: 0, z: 0 };
     const maxX = Math.max(...shapes.map((s) => s.position.x + s.size.x / 2));
     return { x: Math.round(maxX + 10 + size.x / 2), y: 0, z: 0 };
-  }
-}
-
-function sizeFor(kind: ShapeKind, dims: number[]): Vec3 | null {
-  const [a = DEFAULT_SIZE, b, c] = dims;
-  switch (kind) {
-    case 'boite':
-      if (dims.length > 3) return null;
-      // « cube 20 » : trois côtés égaux. « boîte 30 20 » : hauteur = 20 par défaut.
-      return dims.length <= 1 ? { x: a, y: a, z: a } : { x: a, y: b ?? a, z: c ?? DEFAULT_SIZE };
-    case 'cylindre':
-      // « cylindre 10 30 » : diamètre puis hauteur.
-      if (dims.length > 2) return null;
-      return { x: a, y: a, z: b ?? a };
-    case 'sphere':
-      if (dims.length > 1) return null;
-      return { x: a, y: a, z: a };
   }
 }

@@ -1,24 +1,13 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSS2DObject, CSS2DRenderer } from 'three/addons/renderers/CSS2DRenderer.js';
-import type { Shape, ShapeKind } from '../core/document';
+import type { Shape } from '../core/document';
 import type { CameraControl, Editor } from '../core/editor';
 import type { ViewName } from '../core/parser';
+import { unitEdges, unitGeometry } from './shapeGeometry';
 
 const WORKPLANE_SIZE = 200; // mm
 const HOME_TARGET = new THREE.Vector3(0, 0, 0);
-
-/** Géométries unitaires (1 mm, centrées) mises à l'échelle par forme. */
-const UNIT_GEOMETRIES: Record<ShapeKind, THREE.BufferGeometry> = {
-  boite: new THREE.BoxGeometry(1, 1, 1),
-  cylindre: new THREE.CylinderGeometry(0.5, 0.5, 1, 48).rotateX(Math.PI / 2),
-  sphere: new THREE.SphereGeometry(0.5, 48, 24),
-};
-const UNIT_EDGES: Record<ShapeKind, THREE.BufferGeometry> = {
-  boite: new THREE.EdgesGeometry(UNIT_GEOMETRIES.boite),
-  cylindre: new THREE.EdgesGeometry(UNIT_GEOMETRIES.cylindre, 30),
-  sphere: new THREE.EdgesGeometry(new THREE.BoxGeometry(1, 1, 1)), // cadre autour de la sphère
-};
 
 const VIEW_DIRECTIONS: Record<ViewName, THREE.Vector3> = {
   dessus: new THREE.Vector3(0, -0.001, 1),
@@ -140,7 +129,7 @@ export class Viewport implements CameraControl {
   }
 
   private buildEnvironment(): void {
-    this.scene.background = new THREE.Color('#dfe6ee');
+    this.scene.background = new THREE.Color('#eef2f6');
 
     const plane = new THREE.Mesh(
       new THREE.PlaneGeometry(WORKPLANE_SIZE, WORKPLANE_SIZE),
@@ -187,9 +176,9 @@ export class Viewport implements CameraControl {
   }
 
   private createView(shape: Shape): ShapeView {
-    const mesh = new THREE.Mesh(UNIT_GEOMETRIES[shape.kind], new THREE.MeshStandardMaterial({ roughness: 0.55 }));
+    const mesh = new THREE.Mesh(unitGeometry(shape.kind), new THREE.MeshStandardMaterial({ roughness: 0.55 }));
     mesh.userData.shapeId = shape.id;
-    const edges = new THREE.LineSegments(UNIT_EDGES[shape.kind], new THREE.LineBasicMaterial({ color: '#0b2c5c' }));
+    const edges = new THREE.LineSegments(unitEdges(shape.kind), new THREE.LineBasicMaterial({ color: '#0b2c5c' }));
 
     // Grosse étiquette numérotée, cliquable : cible facile au regard et nom pour la voix.
     const badge = document.createElement('button');

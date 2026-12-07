@@ -3,7 +3,20 @@
  * Unités en millimètres. Axe Z vers le haut, comme dans Tinkercad.
  */
 
-export type ShapeKind = 'boite' | 'cylindre' | 'sphere';
+export type ShapeKind =
+  | 'boite'
+  | 'cylindre'
+  | 'sphere'
+  | 'cone'
+  | 'pyramide'
+  | 'toit'
+  | 'demisphere'
+  | 'demicylindre'
+  | 'tore'
+  | 'tube'
+  | 'coin'
+  | 'paraboloide'
+  | 'prisme';
 
 export interface Vec3 {
   x: number;
@@ -15,7 +28,7 @@ export interface Shape {
   /** Numéro affiché à l'écran, utilisé pour sélectionner à la voix. Jamais réutilisé. */
   id: number;
   kind: ShapeKind;
-  /** Encombrement : largeur (x), profondeur (y), hauteur (z). */
+  /** Encombrement : longueur (x), largeur (y), hauteur (z), comme dans l'inspecteur de Tinkercad. */
   size: Vec3;
   /** Centre de la face du bas. z = 0 signifie posé sur le plan de travail. */
   position: Vec3;
