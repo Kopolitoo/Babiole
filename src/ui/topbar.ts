@@ -1,21 +1,21 @@
 import type { Editor } from '../core/editor';
 import { group, phraseButton, setIdle } from './buttons';
-import type { CommandBar } from './commandBar';
+import type { Actions } from './actions';
 
 /**
  * Barre d'outils du haut : actions d'édition à gauche, visionneuse Tinkercad,
  * bibliothèque et aide à droite. Renvoie l'emplacement réservé à la visionneuse.
  */
-export function buildTopbar(root: HTMLElement, editor: Editor, commandBar: CommandBar): { slot: HTMLElement; refresh: () => void } {
+export function buildTopbar(root: HTMLElement, editor: Editor, actions: Actions): { slot: HTMLElement; refresh: () => void } {
   const viewerActive = () => editor.tinkercad?.active === true;
   const b = (text: string, icon: Parameters<typeof phraseButton>[1]['icon'], phrase: string) =>
-    phraseButton(commandBar, { text, icon, phrase });
+    phraseButton(actions, { text, icon, phrase });
 
   const brand = document.createElement('div');
   brand.className = 'brand';
   brand.textContent = 'Babiole';
   // Nom du design ouvert, comme le titre en haut de Tinkercad.
-  // Champ éditable : cliquer, dicter le nom, puis Entrée (ou « renommer » à la voix).
+  // Champ éditable : cliquer, taper le nom, puis Entrée (Échap pour abandonner).
   const name = document.createElement('input');
   name.type = 'text';
   name.className = 'design-name';
@@ -23,14 +23,14 @@ export function buildTopbar(root: HTMLElement, editor: Editor, commandBar: Comma
   name.spellcheck = false;
   name.addEventListener('change', () => {
     const value = name.value.trim();
-    if (value && value !== editor.current?.nom) commandBar.runPhrase(`renommer ${value}`);
+    if (value && value !== editor.current?.nom) actions.runPhrase(`renommer ${value}`);
     else refreshName();
   });
   name.addEventListener('keydown', (event) => {
     if (event.key === 'Enter') name.blur();
     if (event.key === 'Escape') {
       refreshName();
-      commandBar.focus();
+      name.blur();
     }
   });
   const save = b('Enregistrer', 'save', 'enregistrer');
@@ -86,12 +86,12 @@ export function buildTopbar(root: HTMLElement, editor: Editor, commandBar: Comma
     name.readOnly = preview !== null;
     if (preview !== null) {
       name.value = `Tinkercad · ${preview}`;
-      name.title = 'Design Tinkercad en lecture seule : « modifier » ou « enregistrer » en fait un design Babiole';
+      name.title = 'Design Tinkercad en lecture seule : Modifier (E) ou Enregistrer (Ctrl+S) en fait un design Babiole';
       return;
     }
     name.value = editor.current?.nom ?? '';
     name.placeholder = 'Design sans nom';
-    name.title = 'Cliquer pour renommer, ou dire « renommer » suivi du nom';
+    name.title = 'Cliquer pour renommer, puis Entrée';
   }
   editor.doc.onChange(refresh);
   editor.history.onChange(refresh);

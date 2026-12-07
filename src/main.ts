@@ -1,43 +1,43 @@
 import './styles.css';
 import { registerSW } from 'virtual:pwa-register';
 import { Editor } from './core/editor';
-import { CommandBar } from './ui/commandBar';
+import { Actions } from './ui/actions';
 import { DesignsPage } from './ui/designsPage';
 import { Inspector } from './ui/inspector';
 import { Library } from './ui/library';
 import { createDesignStore } from './ui/storage';
 import { TinkercadPanel } from './ui/tinkercadPanel';
 import { buildTopbar } from './ui/topbar';
-import { findShortcut, isPrintable } from './ui/shortcuts';
+import { findShortcut } from './ui/shortcuts';
 import { buildSavePrompt } from './ui/savePrompt';
 import { buildViewNav } from './ui/viewNav';
 import { Viewport } from './view/viewport';
 
 /*
  * Disposition inspirée de Tinkercad : barre d'outils en haut, caméra à gauche
- * de la vue 3D, inspecteur en haut à droite, bibliothèque à droite et barre
- * de commande vocale en bas.
+ * de la vue 3D, inspecteur en haut à droite, bibliothèque à droite. Tout se fait
+ * par des boutons (visés du regard) ou des raccourcis clavier.
  */
 const editor = new Editor();
 const store = createDesignStore();
 editor.store = store;
-const commandBar = new CommandBar(document.querySelector<HTMLElement>('#command-bar')!, editor);
+const actions = new Actions(editor);
 
-// Un clic sur une forme passe par la même phrase qu'à la voix, avec le même retour.
+// Un clic sur une forme passe par le moteur d'actions, avec le même retour qu'un bouton.
 const viewportRoot = document.querySelector<HTMLElement>('#viewport')!;
 const viewport = new Viewport(viewportRoot, editor, (id, additive) => {
-  if (id === null) return commandBar.runPhrase('aucun');
-  if (!additive) return commandBar.runPhrase(`sélectionner ${id}`);
+  if (id === null) return actions.runPhrase('aucun');
+  if (!additive) return actions.runPhrase(`sélectionner ${id}`);
   editor.toggleSelection(id);
-  commandBar.focus();
+  actions.releaseFocus();
 });
 
-const topbar = buildTopbar(document.querySelector<HTMLElement>('#topbar')!, editor, commandBar);
+const topbar = buildTopbar(document.querySelector<HTMLElement>('#topbar')!, editor, actions);
 const tinkercadSlot = topbar.slot;
-buildViewNav(viewportRoot, commandBar, viewport);
-buildSavePrompt(viewportRoot, editor, commandBar);
+buildViewNav(viewportRoot, actions, viewport);
+buildSavePrompt(viewportRoot, editor, actions);
 
-const library = new Library(document.querySelector<HTMLElement>('#library')!, commandBar);
+const library = new Library(document.querySelector<HTMLElement>('#library')!, actions);
 editor.panels = library;
 
 // Visionneuse des designs Tinkercad sauvegardés (lecture seule).
@@ -45,7 +45,7 @@ let inspector: Inspector | null = null;
 let page: DesignsPage | null = null;
 const tinkercad = new TinkercadPanel(
   viewport,
-  commandBar,
+  actions,
   tinkercadSlot,
   viewportRoot,
   () => page?.run({ kind: 'open', tab: 'tinkercad' }),
@@ -58,16 +58,22 @@ const tinkercad = new TinkercadPanel(
 editor.tinkercad = tinkercad.viewer;
 tinkercad.viewer.importer = (nom, shapes) => editor.importDesign(nom, shapes);
 viewport.onOverlayPick = (number, additive) => tinkercad.pick(number, additive);
-inspector = new Inspector(viewportRoot, editor, commandBar, () => tinkercad.viewer.active);
+inspector = new Inspector(viewportRoot, editor, actions, () => tinkercad.viewer.active);
 
 // Page plein écran des designs (Babiole et sauvegarde Tinkercad).
-page = new DesignsPage(document.querySelector<HTMLElement>('.app')!, editor, tinkercad.viewer, commandBar);
+page = new DesignsPage(document.querySelector<HTMLElement>('.app')!, editor, tinkercad.viewer, actions);
 editor.pages = page;
 void store.ready?.then(() => page?.refresh());
-if ('onError' in store) store.onError = (message) => commandBar.notify({ ok: false, message });
+if ('onError' in store) store.onError = (message) => actions.notify({ ok: false, message });
 
 // Flèches : déplacer la sélection du pas choisi dans l'inspecteur (Ctrl+haut / bas : monter, descendre).
-// Actives quand le champ de commande est vide ; sans sélection, haut / bas rappellent les phrases dites.
+/** Un champ de saisie a le focus (nom du design, recherche, dimensions) : les touches y écrivent. */
+function typingInField(target: EventTarget | null): boolean {
+  if (target instanceof HTMLTextAreaElement) return true;
+  return target instanceof HTMLInputElement && !['checkbox', 'radio', 'button', 'file'].includes(target.type);
+}
+
+// Flèches : déplacer la sélection du pas choisi ; Ctrl+haut / bas pour monter ou descendre.
 const ARROWS: Record<string, [string, string?]> = {
   ArrowLeft: ['gauche'],
   ArrowRight: ['droite'],
@@ -79,31 +85,25 @@ window.addEventListener(
   (event) => {
     const words = ARROWS[event.key];
     if (!words || event.altKey || event.shiftKey || page?.isOpen) return;
-    const target = event.target as HTMLElement;
-    const inCommand = target.id === 'command-input';
-    if (target instanceof HTMLInputElement && !inCommand) return; // autre champ : on n'y touche pas
-    if ((inCommand && !commandBar.isEmpty) || editor.selectedIds().length === 0) return;
+    if (typingInField(event.target) || editor.selectedIds().length === 0) return;
     const ctrl = event.ctrlKey || event.metaKey;
     const word = ctrl ? words[1] : words[0];
     if (!word) return;
     event.preventDefault();
     event.stopPropagation();
-    commandBar.runPhrase(`${word} ${inspector?.step ?? 5}`);
+    actions.runPhrase(`${word} ${inspector?.step ?? 5}`);
   },
   { capture: true },
 );
 
-// Raccourcis clavier, comme dans Tinkercad (liste dans ui/shortcuts.ts).
-// Le champ de commande a presque toujours le focus (Dragon y écrit) : les raccourcis ne
-// jouent que s'il est vide. Une lettre ou un chiffre seul s'y écrit d'abord ; s'il est
-// toujours seul un instant après (pas une phrase dictée ou tapée), il devient le raccourci.
-const SINGLE_KEY_DELAY_MS = 450;
+// Raccourcis clavier, comme dans Tinkercad (liste dans ui/shortcuts.ts) : ils agissent tout
+// de suite, sauf quand on écrit dans un champ.
 window.addEventListener('keydown', (event) => {
-  const target = event.target as HTMLElement;
-  const inCommand = target.id === 'command-input';
-  const inOtherField = (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) && !inCommand;
-  if (inOtherField || event.repeat) return; // saisie du nom, par exemple
-  if (inCommand && !commandBar.isEmpty) return;
+  if (event.repeat) return;
+  if (page?.isOpen && (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'f') {
+    event.preventDefault();
+    return page.focusSearch();
+  }
   const shortcut = findShortcut(event, {
     viewerActive: tinkercad.viewer.active,
     pageOpen: page?.isOpen ?? false,
@@ -112,26 +112,19 @@ window.addEventListener('keydown', (event) => {
     angle: inspector?.angle ?? 45,
   });
   if (!shortcut?.phrase) return;
-  const phrase = shortcut.phrase;
-  if (isPrintable(shortcut) && inCommand) {
-    const typed = event.key;
-    window.setTimeout(() => {
-      if (commandBar.value !== typed) return;
-      commandBar.clear();
-      commandBar.runPhrase(phrase);
-    }, SINGLE_KEY_DELAY_MS);
-    return;
+  if (typingInField(event.target)) {
+    // Échap quitte le champ (sans autre effet), F1 ouvre l'aide ; les autres touches y écrivent.
+    if (shortcut.key === 'escape') (event.target as HTMLElement).blur();
+    if (shortcut.key !== 'f1') return;
   }
   event.preventDefault();
-  commandBar.runPhrase(phrase);
+  actions.runPhrase(shortcut.phrase);
 });
 
 // Fermer l'onglet avec des modifications non enregistrées : le navigateur demande confirmation.
 window.addEventListener('beforeunload', (event) => {
   if (editor.dirty) event.preventDefault();
 });
-
-commandBar.focus();
 
 // Met l'appli en cache pour qu'elle marche sans connexion.
 registerSW({ immediate: true });

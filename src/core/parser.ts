@@ -487,25 +487,19 @@ export function parse(text: string): ParseResult {
   return { ok: true, actions };
 }
 
+/** Aide (F1) : chaque bouton a sa touche, rappelée aussi dans son infobulle. */
 export const HELP_TEXT = [
-  'Créer : « cube 20 », « boîte 30 20 10 », « cylindre 10 30 » (diamètre puis hauteur), « sphère 15 »',
-  'Sélectionner : « sélectionner 2 », « sélectionner 1 et 3 », « tout sélectionner », « aucun »',
-  'Déplacer : « déplacer x 10 », « droite 5 », « avant 2 », « monter 3 », « descendre 1 »',
-  'Autres formes : « cône », « pyramide », « toit », « coin », « demi-cylindre », « demi-sphère », « tore », « tube », « paraboloïde », « prisme »',
-  'Dimensions : « longueur 30 », « largeur 20 », « hauteur 10 », « diamètre 15 », « taille 30 20 10 »',
-  'Copier : « copier », « coller » (aussi depuis un design Tinkercad : « sélectionner 2 » puis « copier », « éditeur », « coller »)',
-  'Modifier : « dupliquer », « trou », « solide », « supprimer », « annuler », « rétablir »',
-  'Bibliothèque à droite : « bibliothèque » (afficher ou masquer), « formes »',
-  'Designs : « enregistrer », « enregistrer sous Support téléphone », « renommer Boîte à vis », « nouveau design », « designs » (page des designs)',
-  'Page des designs : « mes designs », « onglet tinkercad », « ouvrir 3 », « page suivante », « chercher fauteuil », « tout afficher », « éditeur »',
-  'Clavier (lettres et chiffres quand le champ de commande est vide) : F cadrer, H perçage, S solide, R / Maj+R tourner (T et G autour de x et y, Alt+R redresser), 1 dessus, 2 face, 3 côté, 5 vue 2D, Origine accueil, + et − zoom, B bibliothèque, E modifier, L liste, Page préc. / suiv., flèches déplacer, Ctrl+S enregistrer, Ctrl+Z annuler, Ctrl+Y rétablir, Ctrl+C copier, Ctrl+V coller, Ctrl+D dupliquer, Ctrl+A tout, Ctrl+G regrouper, Ctrl+Maj+G dissocier, Suppr supprimer, Échap aucun / fermer, Ctrl+O designs, Alt+N nouveau, F1 aide',
-  'Groupes : « regrouper » (formes sélectionnées : solides réunis, perçages creusés), « dissocier »',
-  'Tourner : « tourner 45 » (autour de la verticale), « tourner x 90 », « tourner y moins 15 », « redresser »',
-  'Vue : « vue dessus », « vue face », « vue droite », « vue iso », « zoom avant », « zoom arrière », « vue 2D » (orthogonale), « perspective », « cadrer » (centre la vue sur la sélection ou sur tout)',
-  'Clavier : flèches pour déplacer la sélection, Ctrl+flèche haut ou bas pour monter ou descendre',
-  'Enchaîner : « cube 20 puis monter 10 »',
-  'Modifier un design Tinkercad : l’afficher, puis « modifier » (le convertit en design Babiole)',
-  'Tinkercad : « importer tinkercad » (choisir le dossier), « tinkercad », « design 12 », « design boîte à bruit », « suivant », « précédent », « mode final », « mode calculé », « mode pièces », « liste », « modifier » (en design Babiole), « fermer »',
+  'Raccourcis clavier (l’infobulle de chaque bouton rappelle sa touche)',
+  'Design : Ctrl+S enregistrer · Ctrl+O page des designs · Alt+N nouveau design',
+  'Modifier : Ctrl+Z annuler · Ctrl+Y rétablir · Ctrl+C copier · Ctrl+V coller · Ctrl+D dupliquer · Suppr supprimer',
+  'Sélection : Ctrl+A tout sélectionner · Échap désélectionner (ou fermer la page, l’aperçu, la question)',
+  'Groupes : Ctrl+G regrouper · Ctrl+Maj+G dissocier',
+  'Forme : H perçage · S solide · flèches déplacer du pas choisi · Ctrl+↑ / Ctrl+↓ monter / descendre',
+  'Tourner de l’angle choisi : R / Maj+R autour de la verticale · T / Maj+T autour de x · G / Maj+G autour de y · Alt+R remettre droit',
+  'Vue : F cadrer · Origine accueil · + / − zoom · 1 dessus · 2 face · 3 côté · 5 vue 2D ou perspective',
+  'Bibliothèque : B afficher ou masquer · F1 cette aide',
+  'Tinkercad : E modifier dans Babiole · L liste · Page préc. / Page suiv. design précédent / suivant · Alt+1 pièces · Alt+2 final · Alt+3 calculé',
+  'Page des designs : Page préc. / Page suiv. changer de page · Échap revenir à l’éditeur',
 ];
 
 const FRAME_WORDS = new Set(['cadrer', 'cadre', 'centrer', 'centre', 'recentrer', 'recentre', 'ajuster']);

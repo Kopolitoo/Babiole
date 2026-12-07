@@ -1,7 +1,8 @@
 # Babiole
 
 Logiciel de dessin 3D inspiré de Tinkercad, hors-ligne et multi-plateformes,
-utilisable avec la voix ou la poursuite oculaire, pensé pour les personnes tétraplégiques.
+utilisable à la poursuite oculaire et au clavier (raccourcis, qu'un logiciel vocal peut lancer),
+pensé pour les personnes tétraplégiques.
 
 Babiole est une application web qui fonctionne sans connexion une fois chargée
 (application web progressive). Elle tourne dans n'importe quel navigateur récent
@@ -33,57 +34,33 @@ Disposition inspirée de Tinkercad, pour garder un maximum de place à la vue 3D
 - **en haut à droite** de la vue, l'inspecteur de la sélection : solide ou perçage,
   dimensions (− / +), pas de 1, 5 ou 10 mm et déplacement ;
 - **à droite**, la bibliothèque : formes de base (une tuile = une forme) et designs Tinkercad.
-  « bibliothèque » l'affiche ou la masque ;
-- **en bas**, la barre de commande vocale ; le retour de chaque commande s'affiche juste au-dessus.
+  B l'affiche ou la masque ;
+- **en bas** de la vue, le retour de la dernière action.
 
 ## Page des designs
 
-« designs » (ou le bouton Designs en haut) ouvre une page plein écran, comme le tableau de bord
+Le bouton Designs en haut (Ctrl+O) ouvre une page plein écran, comme le tableau de bord
 de Tinkercad, avec deux onglets :
 
-- **Mes designs Babiole** : les designs enregistrés par « enregistrer » ou
-  « enregistrer sous Support téléphone » (Ctrl+S). Ils restent dans le navigateur, sur l'ordinateur ;
+- **Mes designs Babiole** : les designs enregistrés (Ctrl+S). Ils restent dans le navigateur, sur l'ordinateur ;
 - **Sauvegarde Tinkercad** : la bibliothèque produite par l'outil de conversion. Elle est copiée
   dans Babiole au premier import : inutile de rouvrir le dossier aux lancements suivants.
 
-Grandes cartes numérotées avec vignette, par pages (pas de défilement) : « ouvrir 12 »,
-« page suivante », « page précédente », « chercher fauteuil », « tout afficher », « éditeur ».
-Ouvrir un design Babiole remplace la scène ; « annuler » rend la scène d'avant.
+Grandes cartes avec vignette, par pages (pas de défilement) : viser une carte l'ouvre ;
+Page préc. / Page suiv. changent de page ; le champ « Chercher » (Ctrl+F) trie à chaque lettre ;
+Échap revient à l'éditeur.
 
-## Piloter à la voix
+## Historique et enregistrement
 
-Tout se fait depuis la barre de commande en bas de l'écran. Dictez une phrase :
-avec l'**exécution automatique** cochée, une phrase comprise part toute seule après
-une courte pause, sans avoir à dire « Entrée ». Une phrase incomprise reste affichée,
-sélectionnée, prête à être redictée.
-
-| Pour… | Dites |
-| --- | --- |
-| Créer | « cube 20 », « boîte 30 20 10 », « cylindre 10 30 » (diamètre puis hauteur), « sphère 15 » |
-| Autres formes | « cône », « pyramide », « toit », « coin », « demi-cylindre », « demi-sphère », « tore », « tube », « paraboloïde », « prisme » |
-| Dimensions | « longueur 30 », « largeur 20 », « hauteur 10 », « diamètre 15 », « taille 30 20 10 » |
-| Trou | « trou » (ou « perçage »), « solide » |
-| Tourner | « tourner 45 » (autour de la verticale), « tourner x 90 », « tourner y moins 15 », « redresser » |
-| Sélectionner | « sélectionner 2 », « sélectionner 1 et 3 », « tout sélectionner », « aucun » |
-| Déplacer | « déplacer x 10 », « droite 5 », « avant 2 », « monter 3 », « descendre 1 » |
-| Modifier | « dupliquer », « supprimer », « annuler », « rétablir » |
-| Copier | « copier », « coller » (Ctrl+C, Ctrl+V), aussi depuis un design Tinkercad affiché |
-| Bibliothèque | « bibliothèque », « formes », « masquer la bibliothèque » |
-| Designs | « enregistrer », « enregistrer sous Support téléphone », « nouveau design », « designs », « mes designs », « onglet tinkercad » |
-| Voir | « vue dessus », « vue face », « vue droite », « vue iso », « zoom avant », « zoom arrière », « cadrer » (sélection, ou toute la scène) |
-| Enchaîner | « cube 20 puis monter 10 » |
-| Aide | « aide » |
-
-Chaque design a son propre historique : « annuler » ne revient jamais sur un autre design. Avant
+Chaque design a son propre historique : annuler ne revient jamais sur un autre design. Avant
 d'ouvrir un autre design (ou d'en commencer un nouveau), si le design ouvert a des modifications non
-enregistrées, Babiole demande : « enregistrer » (ou « oui »), « ne pas enregistrer » (ou « non »),
-« rester » (ou Échap).
+enregistrées, Babiole demande : Enregistrer, Ne pas enregistrer ou Rester (Échap).
 
 ### Raccourcis clavier
 
-Comme dans Tinkercad, chaque bouton a sa touche, affichée dans son infobulle. Le champ de commande
-garde le focus pour Dragon : les raccourcis jouent quand il est vide. Une lettre ou un chiffre seul
-y devient le raccourci s'il reste seul un court instant (une phrase dictée ou tapée n'est pas gênée).
+Comme dans Tinkercad, chaque bouton a sa touche, affichée dans son infobulle, et F1 en donne la
+liste. Les touches agissent tout de suite, sauf quand on écrit dans un champ (nom du design,
+recherche) : Échap en sort.
 
 | Touche | Action | Touche | Action |
 | --- | --- | --- | --- |
@@ -99,14 +76,11 @@ y devient le raccourci s'il reste seul un court instant (une phrase dictée ou t
 | Alt+1 / 2 / 3 | mode pièces / final / calculé | F1 | aide |
 | R / Maj+R | tourner autour de Z | T, G (Maj : autre sens) | tourner autour de X, Y ; Alt+R redresser |
 
-Les nombres peuvent être en chiffres ou en lettres (« vingt-deux », « deux virgule cinq »).
-Les accents, majuscules et la ponctuation ajoutée par Dragon sont ignorés.
-
 ## Piloter au regard
 
 - Chaque forme porte une grosse pastille numérotée : la viser la sélectionne.
 - Tous les boutons font au moins 76 pixels et sont bien espacés.
-- Chaque bouton envoie la même phrase qu'à la voix ; son infobulle l'affiche.
+- Chaque bouton a un raccourci clavier ; son infobulle l'affiche.
 - Aucune action n'exige de glisser-déposer.
 
 ## Organisation du code
@@ -117,10 +91,10 @@ src/core/       modèle et logique, sans dépendance à Three.js (testé)
   history.ts    commandes et annuler / rétablir
   shapes.ts     catalogue des formes de base (noms, mots dits, tailles)
   commands.ts   ajouter, supprimer, déplacer, dupliquer, modifier
-  parser.ts     phrase dictée → actions
-  editor.ts     point d'entrée unique : texte, boutons et clics passent par ici
+  parser.ts     phrase d'action (« tourner z 45 ») → actions ; chaque bouton et touche en envoie une
+  editor.ts     point d'entrée unique : boutons, touches et clics passent par ici
 src/view/       rendu 3D avec Three.js
-src/ui/         barre du haut, caméra, inspecteur, bibliothèque, barre de commande
+src/ui/         barre du haut, caméra, inspecteur, bibliothèque, raccourcis (shortcuts.ts)
 tests/          tests unitaires (Vitest)
 ```
 
@@ -128,7 +102,8 @@ tests/          tests unitaires (Vitest)
 
 Déjà fait :
 
-- [x] Fondations : scène, sélection, annuler / rétablir, barre de commande vocale, hors-ligne.
+- [x] Fondations : scène, sélection, annuler / rétablir, hors-ligne.
+- [x] Un raccourci clavier par bouton ; la barre de commande vocale a été retirée (décembre 2026).
 - [x] Interface inspirée de Tinkercad : barre du haut, caméra à gauche, inspecteur, bibliothèque à droite.
 - [x] 13 formes de base, dimensions, solide / perçage, dupliquer.
 - [x] Sauvegarde des designs Tinkercad en ligne, visionneuse avec calcul des trous et groupes.
@@ -139,7 +114,7 @@ Déjà fait :
 1. **Manipulation**
    - [x] Flèches du clavier : gauche, droite, haut, bas pour déplacer ; Ctrl+flèche haut / bas pour
      monter ou descendre.
-   - [x] Titre du design éditable en haut de l'écran (nommer, renommer), et « renommer » à la voix.
+   - [x] Titre du design éditable en haut de l'écran (nommer, renommer).
    - [x] Bouton dans la colonne de gauche pour passer de la perspective à la vue 2D (orthogonale).
    - [ ] Cube de vue (choisir la direction de la caméra en visant une face).
    - [x] Tourner (onglet Tourner de l'inspecteur, angles 15, 45 ou 90°, touches R, T, G).
@@ -153,15 +128,15 @@ Déjà fait :
 4. **Échange avec Tinkercad**
    - [x] Sauvegarder l'essentiel de ses créations en ligne, au cas où Tinkercad disparaîtrait.
    - [x] Copier des objets d'un design Tinkercad et les coller dans Babiole.
-   - [x] Ouvrir un design Tinkercad dans l'éditeur pour le modifier (« modifier ») : formes de
+   - [x] Ouvrir un design Tinkercad dans l'éditeur pour le modifier (Modifier, E) : formes de
      base (tournées, en miroir ou non) et groupes avec ou sans perçage deviennent modifiables ;
      seuls les générateurs et textes restent des objets figés (déplaçables d'un bloc).
    - [ ] Copier depuis Babiole vers Tinkercad, et inversement.
    - [ ] Générateurs de formes de Tinkercad dans la bibliothèque.
-5. **Glisser-déposer** (en plus des phrases et des boutons, jamais à leur place)
+5. **Glisser-déposer** (en plus des boutons et des touches, jamais à leur place)
    - [ ] Faire glisser une forme de la bibliothèque vers le plan de travail.
    - [ ] La poser sur une face d'un volume déjà présent, pour l'y coller.
-6. **Confort** : clic par fixation du regard, raccourcis vocaux, essais avec Dragon et Tobii.
+6. **Confort** : clic par fixation du regard, essais avec vocea et Tobii.
 
 ## Licence
 
@@ -182,16 +157,14 @@ compte (formes, trous, groupes, couleurs, fichiers importés).
 2. Les convertir en bibliothèque :
    `node outils/tinkercad-vers-bibliotheque.mjs sauvegarde.json.gz maillages.json.gz bibliotheque-tinkercad`
 3. Dans Babiole : page Designs, onglet « Sauvegarde Tinkercad », bouton « Importer une sauvegarde »
-   (ou « importer tinkercad »), choisir le
+   choisir le
    dossier `bibliotheque-tinkercad`.
 
-Commandes : « design 12 », « design boîte à bruit », « suivant », « précédent », « liste »,
-« mode pièces » (chaque forme, trous en gris), « mode final » (objets calculés par Tinkercad),
-« fermer tinkercad ».
+Touches : Page préc. / Page suiv. (design précédent / suivant), L (liste), Alt+1 mode pièces
+(chaque forme, trous en gris), Alt+2 mode final (objets calculés par Tinkercad), Échap (fermer).
 
-Chaque objet du design porte une pastille numérotée : « sélectionner 2 » (ou viser la pastille),
-« copier », « éditeur », « coller » l'apporte dans le design Babiole ouvert. « Modifier » (bouton
+Chaque objet du design porte une pastille numérotée : la viser la sélectionne ;
+Ctrl+C, Échap puis Ctrl+V l'apporte dans le design Babiole ouvert. Modifier (E, bouton
 de la barre du haut) convertit tout le design affiché en design Babiole, enregistré dans Mes designs.
 Pendant l'aperçu, le titre affiche « Tinkercad · nom du design », la bibliothèque et les outils
-d'édition sont grisés ; « enregistrer » fait comme « modifier ». Après l'ouverture d'un autre
-design, « annuler » revient au design précédent, modifications comprises, et « enregistrer » le garde.
+d'édition sont grisés ; Enregistrer (Ctrl+S) fait comme Modifier.

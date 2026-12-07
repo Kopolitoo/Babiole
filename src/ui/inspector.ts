@@ -2,7 +2,7 @@ import type { Vec3 } from '../core/document';
 import type { Editor } from '../core/editor';
 import { KIND_NAMES } from '../core/commands';
 import { phraseButton } from './buttons';
-import type { CommandBar } from './commandBar';
+import type { Actions } from './actions';
 import type { IconName } from './icons';
 
 const STEPS = [1, 5, 10];
@@ -60,14 +60,14 @@ export class Inspector {
   constructor(
     viewportRoot: HTMLElement,
     private readonly editor: Editor,
-    private readonly commandBar: CommandBar,
+    private readonly actions: Actions,
     private readonly hiddenWhen: () => boolean,
   ) {
     this.root.className = 'inspector';
     this.root.setAttribute('aria-label', 'Inspecteur');
 
-    this.solid = phraseButton(commandBar, { text: 'Solide', phrase: 'solide', className: 'kind-choice solid' });
-    this.hole = phraseButton(commandBar, { text: 'Perçage', phrase: 'trou', className: 'kind-choice hole' });
+    this.solid = phraseButton(actions, { text: 'Solide', phrase: 'solide', className: 'kind-choice solid' });
+    this.hole = phraseButton(actions, { text: 'Perçage', phrase: 'trou', className: 'kind-choice hole' });
     for (const button of [this.solid, this.hole]) {
       const swatch = document.createElement('span');
       swatch.className = 'swatch';
@@ -80,13 +80,13 @@ export class Inspector {
     const moveGrid = document.createElement('div');
     moveGrid.className = 'move-grid';
     for (const move of MOVES) {
-      moveGrid.append(phraseButton(commandBar, { text: move.text, icon: move.icon, phrase: () => `${move.word} ${this.step}` }));
+      moveGrid.append(phraseButton(actions, { text: move.text, icon: move.icon, phrase: () => `${move.word} ${this.step}` }));
     }
 
     const turnGrid = document.createElement('div');
     turnGrid.className = 'move-grid';
     for (const turn of TURNS) {
-      const button = phraseButton(commandBar, {
+      const button = phraseButton(actions, {
         text: turn.text,
         icon: turn.icon,
         phrase: () => `tourner ${turn.axis} ${turn.sign * this.currentAngle}`,
@@ -97,7 +97,7 @@ export class Inspector {
     }
     this.angles.className = 'angles';
 
-    turnGrid.append(phraseButton(commandBar, { text: 'Remettre droit', icon: 'upright', phrase: 'redresser', className: 'tool upright' }));
+    turnGrid.append(phraseButton(actions, { text: 'Remettre droit', icon: 'upright', phrase: 'redresser', className: 'tool upright' }));
 
     // Déplacer et Tourner se partagent la place : un onglet à la fois, tout reste visible
     // sans faire défiler l'inspecteur.
@@ -116,7 +116,7 @@ export class Inspector {
         panel.hidden = false;
         other.hidden = true;
         tabs.querySelectorAll('.step').forEach((b) => b.setAttribute('aria-checked', String(b === button)));
-        this.commandBar.focus();
+        this.actions.releaseFocus();
       });
       return button;
     };
@@ -173,14 +173,14 @@ export class Inspector {
     label.className = 'dim-label';
     label.textContent = side.label;
     const current = () => Math.max(...this.editor.selectedShapes().map((s) => s.size[side.key]), 0);
-    const minus = phraseButton(this.commandBar, {
+    const minus = phraseButton(this.actions, {
       text: 'moins',
       icon: 'minus',
       // Sous zéro, on divise par deux plutôt que de refuser.
       phrase: () => `${side.word} ${format(current() > this.step ? current() - this.step : current() / 2)}`,
       className: 'tool dim-button',
     });
-    const plus = phraseButton(this.commandBar, {
+    const plus = phraseButton(this.actions, {
       text: 'plus',
       icon: 'plus',
       phrase: () => `${side.word} ${format(current() + this.step)}`,
@@ -209,7 +209,7 @@ export class Inspector {
       option.addEventListener('click', () => {
         this.currentAngle = value;
         picker.querySelectorAll('.step').forEach((b) => b.setAttribute('aria-checked', String(b === option)));
-        this.commandBar.focus();
+        this.actions.releaseFocus();
       });
       picker.append(option);
     }
@@ -231,7 +231,7 @@ export class Inspector {
       option.addEventListener('click', () => {
         this.currentStep = value;
         picker.querySelectorAll('.step').forEach((b) => b.setAttribute('aria-checked', String(b === option)));
-        this.commandBar.focus();
+        this.actions.releaseFocus();
       });
       picker.append(option);
     }

@@ -69,14 +69,14 @@ export class TinkercadViewer implements TinkercadControl {
     this.design = null;
     if (!quiet) this.display.showList(true);
     this.display.changed();
-    return { ok: true, message: `${library.index.length} designs Tinkercad trouvés. Dites « ouvrir » et le numéro, ou « chercher » et un mot du nom.` };
+    return { ok: true, message: `${library.index.length} designs Tinkercad trouvés. Choisissez-en un sur la page des designs.` };
   }
 
   run(op: TinkercadOp): Feedback {
     if (op.kind === 'open') {
       if (this.library && !op.folder) {
         this.display.showList(true);
-        return { ok: true, message: `${this.library.index.length} designs Tinkercad. Pour une autre sauvegarde, dites « importer tinkercad »` };
+        return { ok: true, message: `${this.library.index.length} designs Tinkercad. Pour une autre sauvegarde : bouton Importer une sauvegarde` };
       }
       this.display.requestLibrary();
       return { ok: true, message: 'Choisissez le dossier de la bibliothèque Tinkercad' };
@@ -97,7 +97,7 @@ export class TinkercadViewer implements TinkercadControl {
       return { ok: true, message: library ? `${library.index.length} designs Tinkercad` : 'Aucune sauvegarde Tinkercad importée' };
     }
     if (!library) {
-      return { ok: false, message: 'Aucune bibliothèque Tinkercad ouverte : dites « ouvrir tinkercad »' };
+      return { ok: false, message: 'Aucune sauvegarde Tinkercad ouverte : importez-la depuis la page des designs (Ctrl+O)' };
     }
     switch (op.kind) {
       case 'mode':
@@ -124,7 +124,7 @@ export class TinkercadViewer implements TinkercadControl {
     const design = this.design;
     const entry = this.current;
     if (!this.active || !design || !entry || design.id !== entry.id) {
-      return { ok: false, message: 'Affichez d’abord un design Tinkercad (« design 12 »), puis dites « modifier »' };
+      return { ok: false, message: 'Affichez d’abord un design Tinkercad (page des designs, onglet Sauvegarde Tinkercad), puis Modifier (E)' };
     }
     const importer = this.importer;
     if (!importer) return { ok: false, message: 'Conversion indisponible' };

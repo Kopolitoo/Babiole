@@ -1,23 +1,20 @@
-import type { CommandBar } from './commandBar';
+import type { Actions } from './actions';
 import { ICONS, type IconName } from './icons';
 import { shortcutLabel } from './shortcuts';
 
 export interface PhraseButtonSpec {
-  /** Texte visible : Dragon vise le bouton par ce nom (« cliquer Annuler »). */
+  /** Texte visible sous l'icône. */
   text: string;
   icon?: IconName;
-  /** Phrase envoyée, la même que l'on dirait à voix haute. */
+  /** Action envoyée au moteur (core/parser.ts), par exemple « tourner z 45 ». */
   phrase: string | (() => string);
   className?: string;
   /** Touche affichée dans l'infobulle, quand elle ne se déduit pas de la phrase. */
   shortcut?: string;
 }
 
-/**
- * Bouton qui exécute une phrase de la barre de commande.
- * L'infobulle montre la phrase, pour apprendre les commandes vocales.
- */
-export function phraseButton(commandBar: CommandBar, spec: PhraseButtonSpec): HTMLButtonElement {
+/** Bouton d'action ; son infobulle rappelle son nom et sa touche. */
+export function phraseButton(actions: Actions, spec: PhraseButtonSpec): HTMLButtonElement {
   const button = document.createElement('button');
   button.type = 'button';
   button.className = spec.className ?? 'tool';
@@ -34,11 +31,12 @@ export function phraseButton(commandBar: CommandBar, spec: PhraseButtonSpec): HT
   const phraseOf = () => (typeof spec.phrase === 'function' ? spec.phrase() : spec.phrase);
   const refreshTitle = () => {
     const key = spec.shortcut ?? shortcutLabel(phraseOf());
-    button.title = `Dire : « ${phraseOf()} »${key ? ` · Touche : ${key}` : ''}`;
+    const name = spec.text || button.getAttribute('aria-label') || '';
+    button.title = key ? `${name} · Touche : ${key}` : name;
   };
   refreshTitle();
   button.addEventListener('pointerenter', refreshTitle);
-  button.addEventListener('click', () => commandBar.runPhrase(phraseOf()));
+  button.addEventListener('click', () => actions.runPhrase(phraseOf()));
   return button;
 }
 

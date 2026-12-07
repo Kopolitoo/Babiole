@@ -8,7 +8,7 @@ import type { TinkercadViewer } from '../core/tinkercadViewer';
 import { disposeMaterials, shapesObject, thumbnailRenderer } from '../view/thumbnails';
 import { buildDesignObject, disposeObject } from '../view/tinkercadView';
 import { phraseButton } from './buttons';
-import type { CommandBar } from './commandBar';
+import type { Actions } from './actions';
 import { ICONS } from './icons';
 import { idbGet, idbPut } from './storage';
 
@@ -39,6 +39,8 @@ export class DesignsPage implements PageControl {
   private readonly grid = document.createElement('div');
   private readonly status = document.createElement('p');
   private readonly searchInfo = document.createElement('div');
+  /** Champ de recherche : le tri se fait à chaque lettre tapée. */
+  private readonly searchField = document.createElement('input');
   private readonly pageInfo = document.createElement('span');
   private readonly tabButtons = new Map<DesignsTab, HTMLButtonElement>();
   private readonly importButton: HTMLButtonElement;
@@ -55,7 +57,7 @@ export class DesignsPage implements PageControl {
     host: HTMLElement,
     private readonly editor: Editor,
     private readonly viewer: TinkercadViewer,
-    private readonly commandBar: CommandBar,
+    private readonly actions: Actions,
   ) {
     this.root.className = 'designs-page';
     this.root.hidden = true;
@@ -72,24 +74,38 @@ export class DesignsPage implements PageControl {
       ['babiole', 'Mes designs Babiole', 'mes designs'],
       ['tinkercad', 'Sauvegarde Tinkercad', 'onglet tinkercad'],
     ] as const) {
-      const button = phraseButton(commandBar, { text, phrase, className: 'page-tab' });
+      const button = phraseButton(actions, { text, phrase, className: 'page-tab' });
       button.setAttribute('role', 'tab');
       this.tabButtons.set(tab, button);
       tabs.append(button);
     }
     this.searchInfo.className = 'search-info';
+    this.searchField.type = 'search';
+    this.searchField.className = 'design-name search-field';
+    this.searchField.placeholder = 'Chercher un design (Ctrl+F)';
+    this.searchField.setAttribute('aria-label', 'Chercher un design');
+    this.searchField.spellcheck = false;
+    this.searchField.addEventListener('input', () => {
+      this.query = this.searchField.value.trim();
+      this.first = 0;
+      this.render();
+    });
+    this.searchField.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter') this.searchField.blur();
+    });
     const spacer = document.createElement('div');
     spacer.className = 'spacer';
     // Le sélecteur de dossier exige un vrai clic : la phrase l'ouvre dans ce même gestionnaire.
-    this.importButton = phraseButton(commandBar, { text: 'Importer une sauvegarde', icon: 'folder', phrase: 'importer tinkercad' });
+    this.importButton = phraseButton(actions, { text: 'Importer une sauvegarde', icon: 'folder', phrase: 'importer tinkercad' });
     head.append(
       title,
       tabs,
+      this.searchField,
       this.searchInfo,
       spacer,
-      phraseButton(commandBar, { text: 'Nouveau design', icon: 'plus', phrase: 'nouveau design' }),
+      phraseButton(actions, { text: 'Nouveau design', icon: 'plus', phrase: 'nouveau design' }),
       this.importButton,
-      phraseButton(commandBar, { text: 'Éditeur', icon: 'close', phrase: 'éditeur' }),
+      phraseButton(actions, { text: 'Éditeur', icon: 'close', phrase: 'éditeur' }),
     );
 
     this.status.className = 'page-status';
@@ -97,8 +113,8 @@ export class DesignsPage implements PageControl {
 
     const nav = document.createElement('footer');
     nav.className = 'page-nav';
-    this.previousButton = phraseButton(commandBar, { text: 'Page précédente', icon: 'previous', phrase: 'page précédente', className: 'tool tool-wide' });
-    this.nextButton = phraseButton(commandBar, { text: 'Page suivante', icon: 'next', phrase: 'page suivante', className: 'tool tool-wide' });
+    this.previousButton = phraseButton(actions, { text: 'Page précédente', icon: 'previous', phrase: 'page précédente', className: 'tool tool-wide' });
+    this.nextButton = phraseButton(actions, { text: 'Page suivante', icon: 'next', phrase: 'page suivante', className: 'tool tool-wide' });
     this.pageInfo.className = 'page-info';
     nav.append(this.previousButton, this.pageInfo, this.nextButton);
 
@@ -111,6 +127,12 @@ export class DesignsPage implements PageControl {
     editor.onCurrentChange(() => {
       if (this.isOpen) this.render();
     });
+  }
+
+  /** Ctrl+F : place le curseur dans le champ de recherche. */
+  focusSearch(): void {
+    this.searchField.focus();
+    this.searchField.select();
   }
 
   get isOpen(): boolean {
@@ -144,10 +166,10 @@ export class DesignsPage implements PageControl {
         return {
           ok: true,
           message: tab === 'babiole'
-            ? `Mes designs Babiole : ${count}. Dites « ouvrir » et le numéro`
+            ? `Mes designs Babiole : ${count}`
             : this.viewer.library
-              ? `Sauvegarde Tinkercad : ${count} designs. Dites « ouvrir » et le numéro`
-              : 'Aucune sauvegarde Tinkercad importée : dites « importer tinkercad »',
+              ? `Sauvegarde Tinkercad : ${count} designs`
+              : 'Aucune sauvegarde Tinkercad importée : bouton Importer une sauvegarde',
         };
       }
       case 'close':
@@ -156,7 +178,7 @@ export class DesignsPage implements PageControl {
         return { ok: true, message: "Retour à l'éditeur" };
       case 'next':
       case 'previous': {
-        if (!this.isOpen) return { ok: false, message: 'Ouvrez d’abord la page des designs : dites « designs »' };
+        if (!this.isOpen) return { ok: false, message: 'Ouvrez d’abord la page des designs (Ctrl+O)' };
         const total = this.cards().length;
         const target = this.first + (op.kind === 'next' ? this.perPage : -this.perPage);
         if (target < 0 || target >= total) {
@@ -270,11 +292,10 @@ export class DesignsPage implements PageControl {
     for (const [tab, button] of this.tabButtons) button.setAttribute('aria-selected', String(tab === this.tab));
     this.importButton.hidden = this.tab !== 'tinkercad';
 
+    if (document.activeElement !== this.searchField) this.searchField.value = this.query;
     this.searchInfo.replaceChildren();
     if (this.query) {
-      const label = document.createElement('span');
-      label.textContent = `Recherche : « ${this.query} »`;
-      this.searchInfo.append(label, phraseButton(this.commandBar, { text: 'Tout afficher', icon: 'close', phrase: 'tout afficher' }));
+      this.searchInfo.append(phraseButton(this.actions, { text: 'Tout afficher', icon: 'close', phrase: 'tout afficher' }));
     }
 
     const cards = this.cards();
@@ -291,18 +312,18 @@ export class DesignsPage implements PageControl {
 
   private emptyText(count: number): string {
     if (count > 0) return '';
-    if (this.query) return `Aucun design ne correspond à « ${this.query} ». Dites « tout afficher ».`;
+    if (this.query) return `Aucun design ne correspond à « ${this.query} ». Bouton Tout afficher pour revenir à la liste complète.`;
     if (this.tab === 'tinkercad') {
-      return 'Aucune sauvegarde Tinkercad importée. Dites « importer tinkercad » ou cliquez « Importer une sauvegarde », puis choisissez le dossier de la bibliothèque. Babiole la garde ensuite : inutile de la rouvrir à chaque lancement.';
+      return 'Aucune sauvegarde Tinkercad importée. Cliquez « Importer une sauvegarde », puis choisissez le dossier de la bibliothèque. Babiole la garde ensuite : inutile de la rouvrir à chaque lancement.';
     }
-    return 'Aucun design Babiole enregistré. Dans l’éditeur, dites « enregistrer » ou « enregistrer sous » suivi d’un nom.';
+    return 'Aucun design Babiole enregistré. Dans l’éditeur, donnez un nom au design en haut, puis Enregistrer (Ctrl+S).';
   }
 
   private cardElement(card: Card): HTMLElement {
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'design-card';
-    button.title = `Dire : « ouvrir ${card.number} »`;
+    button.title = `Ouvrir « ${card.title} »`;
     button.dataset.thumb = card.thumbKey;
     const current = this.tab === 'babiole' && this.editor.current && card.thumbKey.startsWith(`b:${this.editor.current.id}:`);
     const tinkercadCurrent = this.tab === 'tinkercad' && this.viewer.active && this.viewer.position === card.number - 1;
@@ -323,7 +344,7 @@ export class DesignsPage implements PageControl {
     details.className = 'card-details';
     details.textContent = card.details;
     button.append(number, picture, title, details);
-    button.addEventListener('click', () => this.commandBar.runPhrase(`ouvrir ${card.number}`));
+    button.addEventListener('click', () => this.actions.runPhrase(`ouvrir ${card.number}`));
     return button;
   }
 

@@ -145,7 +145,7 @@ export class Editor {
       if (READ_ONLY_BLOCKED.has(action.type)) {
         return {
           ok: false,
-          message: 'Ceci est l’aperçu d’un design Tinkercad, en lecture seule : dites « modifier » pour en faire un design Babiole, ou « fermer » pour revenir à votre design',
+          message: 'Ceci est l’aperçu d’un design Tinkercad, en lecture seule : bouton Modifier (E) pour en faire un design Babiole, ou Fermer (Échap) pour revenir à votre design',
         };
       }
     }
@@ -269,12 +269,12 @@ export class Editor {
       const result = this.tinkercad.copySelection();
       if (!result.ok) return result;
       this.clipboard = result.shapes;
-      return { ok: true, message: `${result.message}. Dites « éditeur » ou « fermer », puis « coller »` };
+      return { ok: true, message: `${result.message}. Fermez l’aperçu (Échap), puis collez (Ctrl+V)` };
     }
     const shapes = this.selectedShapes();
     if (shapes.length === 0) return { ok: false, message: 'Rien à copier : sélectionnez une forme' };
     this.clipboard = shapes;
-    return { ok: true, message: `${shapes.length > 1 ? `${shapes.length} formes copiées` : `Forme ${shapes[0].id} copiée`} : dites « coller »` };
+    return { ok: true, message: `${shapes.length > 1 ? `${shapes.length} formes copiées` : `Forme ${shapes[0].id} copiée`} : collez-les avec Ctrl+V` };
   }
 
   /** Colle à droite des formes existantes (ou au centre d'une scène vide) et sélectionne les copies. */
@@ -345,7 +345,7 @@ export class Editor {
     if (!nom) return { ok: false, message: 'Le nom ne peut pas être vide' };
     if (!this.current) {
       this.setCurrent({ id: newDesignId(), nom });
-      return { ok: true, message: `Design nommé « ${nom} ». Dites « enregistrer » pour le garder` };
+      return { ok: true, message: `Design nommé « ${nom} ». Enregistrez (Ctrl+S) pour le garder` };
     }
     const saved = this.store?.load(this.current.id);
     if (saved) {
@@ -381,7 +381,7 @@ export class Editor {
     const nom = this.current?.nom ?? 'Design sans nom';
     return {
       ok: true,
-      message: `« ${nom} » a des modifications non enregistrées. Dites « enregistrer », « ne pas enregistrer » ou « rester »`,
+      message: `« ${nom} » a des modifications non enregistrées : Enregistrer, Ne pas enregistrer ou Rester`,
     };
   }
 
@@ -465,7 +465,7 @@ export class Editor {
   /** Regroupe la sélection : les solides sont réunis et les perçages les creusent. */
   group(): Feedback {
     const ids = this.selectedIds();
-    if (ids.length < 2) return { ok: false, message: 'Sélectionnez au moins deux formes à regrouper (« sélectionner 1 et 2 » ou « tout sélectionner »)' };
+    if (ids.length < 2) return { ok: false, message: 'Sélectionnez au moins deux formes à regrouper (clic, Maj+clic pour en ajouter, ou Ctrl+A)' };
     const id = this.doc.allocateId();
     this.history.run(new GroupShapes(ids, id));
     this.setSelection([id]);

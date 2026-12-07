@@ -48,11 +48,10 @@ button {
 .app {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-rows: auto minmax(0, 1fr);
   grid-template-areas:
     'top top'
-    'view library'
-    'command library';
+    'view library';
   height: 100vh;
 }
 
@@ -201,11 +200,11 @@ button {
   border-color: #ffd84d;
 }
 
-/* Retour de la dernière commande, en bas de la vue, juste au-dessus de la barre de commande. */
+/* Retour de la dernière action, en bas de la vue. */
 .command-output {
   position: fixed;
   left: 108px;
-  bottom: 102px;
+  bottom: 16px;
   max-width: min(900px, calc(100vw - 560px));
   max-height: 45%;
   overflow-y: auto;
@@ -223,13 +222,8 @@ button {
 /* Sur la page des designs, le retour se place à gauche des boutons de page. */
 .page-open .command-output {
   left: 16px;
-  bottom: 98px;
+  bottom: 16px;
   max-width: calc(50vw - 380px);
-}
-
-.command-output .said {
-  font-size: 14px;
-  color: var(--muted);
 }
 
 .command-output.error {
@@ -579,67 +573,6 @@ button {
   color: var(--muted);
 }
 
-/* --- Barre de commande vocale, en bas --- */
-.command-bar {
-  grid-area: command;
-  display: flex;
-  align-items: center;
-  gap: var(--gap);
-  padding: 6px 8px;
-  background: var(--panel);
-  border-top: 1px solid var(--border);
-}
-
-#command-input {
-  flex: 1 1 240px;
-  min-width: 0;
-  min-height: 64px;
-  font-size: 26px;
-  padding: 0 16px;
-  border-radius: var(--radius);
-  border: 3px solid var(--accent);
-  background: #ffffff;
-  color: var(--text);
-  outline: none;
-}
-
-#command-input:focus {
-  box-shadow: 0 0 0 4px rgb(47 123 224 / 0.25);
-}
-
-.run {
-  min-height: var(--target);
-  min-width: 130px;
-  font-size: 19px;
-  font-weight: 600;
-  border-radius: var(--radius);
-  border: 2px solid transparent;
-  background: var(--accent);
-  color: #ffffff;
-}
-
-.run:hover {
-  background: #1f63c0;
-}
-
-.auto-run {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-height: var(--target);
-  padding: 0 12px;
-  border-radius: var(--radius);
-  background: var(--raised);
-  font-size: 15px;
-  cursor: pointer;
-}
-
-.auto-run input {
-  width: 28px;
-  height: 28px;
-  accent-color: var(--accent);
-}
-
 @media (max-width: 900px) {
   .library {
     width: 260px;
@@ -684,7 +617,7 @@ button {
   color: var(--muted);
 }
 
-/* --- Page des designs : couvre tout sauf la barre de commande --- */
+/* --- Page des designs : couvre toute la fenêtre --- */
 .designs-page {
   grid-row: 1 / 3;
   grid-column: 1 / 3;

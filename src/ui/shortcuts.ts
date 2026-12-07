@@ -106,11 +106,6 @@ export function shortcutLabel(phrase: string): string | null {
   return BY_PHRASE.get(phrase) ?? BY_PHRASE.get(phrase.split(' ')[0]) ?? null;
 }
 
-/** Touche sans Ctrl ni Alt qui écrit un caractère (lettre, chiffre, + ou −). */
-export function isPrintable(shortcut: Pick<Shortcut, 'key' | 'ctrl' | 'alt'>): boolean {
-  return !shortcut.ctrl && !shortcut.alt && shortcut.key.length === 1;
-}
-
 /** Le raccourci correspondant à une touche, avec sa phrase dans ce contexte. */
 export function findShortcut(event: KeyboardEvent, ctx: ShortcutContext): Shortcut | null {
   const key = event.key.toLowerCase();

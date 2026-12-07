@@ -2,7 +2,7 @@ import type { Feedback, PanelControl } from '../core/editor';
 import type { LibraryTab } from '../core/parser';
 import { SHAPES } from '../core/shapes';
 import { shapeThumbnails } from '../view/thumbnails';
-import type { CommandBar } from './commandBar';
+import type { Actions } from './actions';
 
 /**
  * Bibliothèque, à droite de l'écran : les formes de base (plus tard, les générateurs).
@@ -12,7 +12,7 @@ import type { CommandBar } from './commandBar';
 export class Library implements PanelControl {
   constructor(
     private readonly root: HTMLElement,
-    commandBar: CommandBar,
+    actions: Actions,
   ) {
     const heading = document.createElement('h2');
     heading.className = 'lib-heading';
@@ -26,7 +26,7 @@ export class Library implements PanelControl {
       const tile = document.createElement('button');
       tile.type = 'button';
       tile.className = 'lib-tile';
-      tile.title = `Dire : « ${spec.phrase} »`;
+      tile.title = `Ajouter : ${spec.name}`;
       const image = thumbnails.get(spec.kind);
       if (image) {
         const img = document.createElement('img');
@@ -37,7 +37,7 @@ export class Library implements PanelControl {
       const name = document.createElement('span');
       name.textContent = spec.name[0].toUpperCase() + spec.name.slice(1);
       tile.append(name);
-      tile.addEventListener('click', () => commandBar.runPhrase(spec.phrase));
+      tile.addEventListener('click', () => actions.runPhrase(spec.phrase));
       shapes.append(tile);
     }
 

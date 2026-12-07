@@ -10,7 +10,7 @@ import { encodePositions } from '../core/meshData';
 import { buildDesignObject, disposeObject } from '../view/tinkercadView';
 import type { Viewport } from '../view/viewport';
 import { phraseButton } from './buttons';
-import type { CommandBar } from './commandBar';
+import type { Actions } from './actions';
 import type { IconName } from './icons';
 import { importLibrary, restoreLibrary } from './tinkercadLibrary';
 
@@ -39,7 +39,7 @@ export class TinkercadPanel implements TinkercadDisplay {
 
   constructor(
     private readonly viewport: Viewport,
-    private readonly commandBar: CommandBar,
+    private readonly actions: Actions,
     topbarSlot: HTMLElement,
     viewportRoot: HTMLElement,
     private readonly openList: () => void,
@@ -63,7 +63,7 @@ export class TinkercadPanel implements TinkercadDisplay {
       if (library && !this.viewer.library) this.viewer.setLibrary(library, true);
     });
 
-    const b = (text: string, icon: IconName, phrase: string) => phraseButton(commandBar, { text, icon, phrase });
+    const b = (text: string, icon: IconName, phrase: string) => phraseButton(actions, { text, icon, phrase });
     this.navigation.className = 'top-group';
     this.navigation.hidden = true;
     const modes: [ViewerMode, string, IconName, string][] = [
@@ -120,7 +120,7 @@ export class TinkercadPanel implements TinkercadDisplay {
   }
 
   notify(feedback: Feedback): void {
-    this.commandBar.notify(feedback);
+    this.actions.notify(feedback);
   }
 
   changed(): void {
@@ -146,13 +146,13 @@ export class TinkercadPanel implements TinkercadDisplay {
     const badge = document.createElement('p');
     badge.className = 'tc-badge';
     badge.textContent = 'Aperçu d’un design Tinkercad, en lecture seule';
-    const actions = document.createElement('div');
-    actions.className = 'tc-actions';
-    actions.append(
-      phraseButton(this.commandBar, { text: 'Modifier dans Babiole', icon: 'edit', phrase: 'modifier' }),
-      phraseButton(this.commandBar, { text: 'Fermer l’aperçu', icon: 'close', phrase: 'fermer tinkercad' }),
+    const choices = document.createElement('div');
+    choices.className = 'tc-actions';
+    choices.append(
+      phraseButton(this.actions, { text: 'Modifier dans Babiole', icon: 'edit', phrase: 'modifier' }),
+      phraseButton(this.actions, { text: 'Fermer l’aperçu', icon: 'close', phrase: 'fermer tinkercad' }),
     );
-    this.info.append(badge, actions);
+    this.info.append(badge, choices);
     const title = document.createElement('h2');
     title.textContent = `${viewer.position + 1} / ${viewer.library.index.length} · ${entry.titre}`;
     const mode = document.createElement('p');
@@ -200,13 +200,13 @@ export class TinkercadPanel implements TinkercadDisplay {
     const list = [...this.selected].sort((a, b) => a - b);
     if (list.length === 0) return { ok: true, message: 'Plus rien de sélectionné' };
     const names = list.map((n) => `${n} (${String(this.objects[n - 1].userData.label)})`);
-    return { ok: true, message: `Sélection : ${names.join(', ')}. Dites « copier » pour l'emporter dans l'éditeur` };
+    return { ok: true, message: `Sélection : ${names.join(', ')}. Copier (Ctrl+C) pour l'emporter dans l'éditeur` };
   }
 
   /** Clic dans la vue : même effet que « sélectionner N » ; Maj ou Ctrl ajoute ou retire. */
   pick(number: number | null, additive: boolean): void {
-    if (number === null) return this.commandBar.runPhrase('aucun');
-    if (!additive) return this.commandBar.runPhrase(`sélectionner ${number}`);
+    if (number === null) return this.actions.runPhrase('aucun');
+    if (!additive) return this.actions.runPhrase(`sélectionner ${number}`);
     if (this.selected.has(number)) this.selected.delete(number);
     else this.selected.add(number);
     this.highlight();
@@ -246,7 +246,7 @@ export class TinkercadPanel implements TinkercadDisplay {
 
   copySelection(): { ok: true; shapes: Shape[]; message: string } | { ok: false; message: string } {
     const list = [...this.selected].sort((a, b) => a - b);
-    if (list.length === 0) return { ok: false, message: 'Rien à copier : sélectionnez un objet (« sélectionner 2 ») ou « tout sélectionner »' };
+    if (list.length === 0) return { ok: false, message: 'Rien à copier : cliquez un objet ou sélectionnez tout (Ctrl+A)' };
     this.shown?.updateMatrixWorld(true);
     const shapes: Shape[] = [];
     for (const n of list) {
@@ -277,7 +277,7 @@ export class TinkercadPanel implements TinkercadDisplay {
       badge.type = 'button';
       badge.className = 'shape-badge';
       badge.textContent = String(i + 1);
-      badge.title = `${String(object.userData.label)} : dire « sélectionner ${i + 1} »`;
+      badge.title = String(object.userData.label);
       badge.addEventListener('click', (e) => this.pick(i + 1, e.shiftKey || e.ctrlKey));
       const label = new CSS2DObject(badge);
       const box = new THREE.Box3().setFromObject(object);
