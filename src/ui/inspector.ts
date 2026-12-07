@@ -86,7 +86,7 @@ export class Inspector {
     this.root.hidden = shapes.length === 0 || this.hiddenWhen();
     if (this.root.hidden) return;
     const single = shapes.length === 1 ? shapes[0] : null;
-    this.title.textContent = single ? `Forme ${single.id} · ${KIND_NAMES[single.kind]}` : `${shapes.length} formes`;
+    this.title.textContent = single ? `Forme ${single.id} · ${single.nom ?? KIND_NAMES[single.kind]}` : `${shapes.length} formes`;
     const holes = shapes.filter((s) => s.hole).length;
     this.solid.setAttribute('aria-pressed', String(holes === 0));
     this.hole.setAttribute('aria-pressed', String(holes === shapes.length));

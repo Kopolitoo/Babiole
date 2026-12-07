@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import type { ShapeKind } from '../core/document';
+import type { Shape, ShapeKind } from '../core/document';
+import { decodePositions } from './meshData';
 import { shapeSpec } from '../core/shapes';
 import { presetGeometry } from './tinkercadPrimitives';
 
@@ -26,10 +27,32 @@ export function unitGeometry(kind: ShapeKind): THREE.BufferGeometry {
   return geometry;
 }
 
+const meshes = new Map<string, THREE.BufferGeometry>();
+
+/** Géométrie unitaire d'une forme : celle de son type, ou son propre maillage (objet importé). */
+export function geometryOf(shape: Pick<Shape, 'kind' | 'maillage'>): THREE.BufferGeometry {
+  if (shape.kind !== 'maillage') return unitGeometry(shape.kind);
+  const data = shape.maillage ?? '';
+  let geometry = meshes.get(data);
+  if (!geometry) {
+    geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.BufferAttribute(decodePositions(data), 3));
+    geometry.computeVertexNormals();
+    meshes.set(data, geometry);
+  }
+  return geometry;
+}
+
 /** Arêtes vives montrées autour d'une forme sélectionnée (cadre pour les formes toutes rondes). */
 export function unitEdges(kind: ShapeKind): THREE.BufferGeometry {
   let geometry = edges.get(kind);
   if (!geometry) {
+    if (kind === 'maillage') {
+      geometry = new THREE.EdgesGeometry(new THREE.BoxGeometry(1, 1, 1));
+      edges.set(kind, geometry);
+      return geometry;
+    }
+    // Formes rondes : un simple cadre.
     const smooth = kind === 'sphere' || kind === 'paraboloide' || kind === 'tore' || kind === 'demisphere';
     geometry = new THREE.EdgesGeometry(smooth ? new THREE.BoxGeometry(1, 1, 1) : unitGeometry(kind), 30);
     edges.set(kind, geometry);

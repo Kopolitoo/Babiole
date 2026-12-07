@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { parse, type Action } from '../src/core/parser';
 import { buildItems, csgTree, findDesign, generatorsUsed, multiply, IDENTITY, type TcDesignFile, type TcEditor3D } from '../src/core/tinkercad';
+import { editableShape, editableShapes } from '../src/core/tinkercadImport';
 import { TinkercadViewer, type TinkercadDisplay } from '../src/core/tinkercadViewer';
 
 const translate = (x: number, y: number, z: number) => [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, y, z, 1];
@@ -92,6 +93,7 @@ describe('commandes Tinkercad', () => {
   };
   it('reconnaît les phrases de la visionneuse', () => {
     expect(one('Ouvrir Tinkercad')).toEqual({ type: 'tinkercad', op: { kind: 'open' } });
+    expect(one('importer tinkercad')).toEqual({ type: 'tinkercad', op: { kind: 'open', folder: true } });
     expect(one('design douze')).toEqual({ type: 'tinkercad', op: { kind: 'show', query: '12' } });
     expect(one('Design Boîte à bruit.')).toEqual({ type: 'tinkercad', op: { kind: 'show', query: 'boite a bruit' } });
     expect(one('suivant')).toEqual({ type: 'tinkercad', op: { kind: 'next' } });
@@ -118,6 +120,9 @@ describe('TinkercadViewer', () => {
       showList: (v) => calls.push(`list ${v}`),
       notify: (f) => calls.push(`notify ${f.ok}`),
       changed: () => undefined,
+      select: () => ({ ok: true, message: '' }),
+      copySelection: () => ({ ok: false, message: '' }),
+      convert: async () => [],
     };
     const viewer = new TinkercadViewer(display);
     const index = [
@@ -130,7 +135,7 @@ describe('TinkercadViewer', () => {
   }
 
   it('refuse de naviguer sans bibliothèque', () => {
-    const viewer = new TinkercadViewer({ show() {}, hide() {}, requestLibrary() {}, showList() {}, notify() {}, changed() {} });
+    const viewer = new TinkercadViewer({ show() {}, hide() {}, requestLibrary() {}, showList() {}, notify() {}, changed() {}, select: () => ({ ok: true, message: '' }), copySelection: () => ({ ok: false, message: '' }), convert: async () => [] });
     expect(viewer.run({ kind: 'next' }).ok).toBe(false);
   });
 
@@ -146,5 +151,65 @@ describe('TinkercadViewer', () => {
     expect(viewer.mode).toBe('pieces');
     expect(viewer.run({ kind: 'close' }).ok).toBe(true);
     expect(calls).toContain('hide');
+  });
+});
+
+describe('editableShape', () => {
+  // Repère Tinkercad : y local vers le haut ; la matrice de nœud le couche vers z.
+  const upright = (sx: number, sy: number, sz: number, tx: number, ty: number, tz: number) => [sx, 0, 0, 0, 0, 0, sy, 0, 0, -sz, 0, 0, tx, ty, tz, 1];
+
+  it('convertit une boîte posée droite, agrandie et déplacée', () => {
+    const node = { $id: 'a', dataType: 'preset', params: { id: 'box', width: 20, height: 10, depth: 30 }, tags: { renderingMaterial: { color: 0xff0000 } } };
+    expect(editableShape(node, upright(2, 1, 1, 5, -3, 4))).toEqual({
+      kind: 'boite',
+      size: { x: 40, y: 30, z: 10 },
+      position: { x: 5, y: -3, z: 4 },
+      color: '#ff0000',
+      hole: false,
+    });
+  });
+
+  it('garde les trous et refuse les formes tournées ou inconnues', () => {
+    const hole = { $id: 'h', dataType: 'preset', params: { id: 'cylinder', radiusBottom: 5, height: 8 }, tags: { volumePolarity: -1 } };
+    expect(editableShape(hole, upright(1, 1, 1, 0, 0, 0))).toMatchObject({ kind: 'cylindre', size: { x: 10, y: 10, z: 8 }, hole: true });
+    const c = Math.SQRT1_2;
+    const turned = [c, c, 0, 0, 0, 0, 1, 0, c, -c, 0, 0, 0, 0, 0, 1];
+    // Un cylindre tourné autour de la verticale reste un cylindre.
+    expect(editableShape(hole, turned)).toMatchObject({ kind: 'cylindre', size: { x: 10, y: 10, z: 8 } });
+    const box = { $id: 'b', dataType: 'preset', params: { id: 'box' } };
+    expect(editableShape(box, turned)).toBeNull();
+    expect(editableShape({ $id: 't', dataType: 'preset', params: { id: 'text' } }, upright(1, 1, 1, 0, 0, 0))).toBeNull();
+    expect(editableShape({ $id: 'g', dataType: 'csg' }, upright(1, 1, 1, 0, 0, 0))).toBeNull();
+  });
+});
+
+describe('editableShapes', () => {
+  const upright = [1, 0, 0, 0, 0, 0, 1, 0, 0, -1, 0, 0, 0, 0, 0, 1];
+  const moved = (x: number) => [...upright.slice(0, 12), x, 0, 0, 1];
+  const ident = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
+  const box = (id: string, x: number, hole = false) => ({
+    $id: id, dataType: 'preset', matrix: moved(x), params: { id: 'box' },
+    tags: { renderingMaterial: { color: 0x00ff00 }, ...(hole ? { volumePolarity: -1 } : {}) },
+  });
+  const group = (kids: string[], tags: Record<string, unknown> = {}) => ({
+    $id: 'g', dataType: 'csg', matrix: [...ident.slice(0, 12), 100, 0, 0, 1],
+    children: Object.fromEntries(kids.map((k, i) => [String(i), { $idref: k }])), tags,
+  });
+
+  it('défait un groupe sans perçage et lui prend sa couleur unique', () => {
+    const nodes = { a: box('a', 0), b: box('b', 30), g: group(['a', 'b'], { isMulticolor: false, renderingMaterial: { color: 0xff0000 }, label: 'Pied' }) };
+    const shapes = editableShapes(nodes, nodes.g, nodes.g.matrix);
+    expect(shapes?.map((s) => [s.kind, s.position.x, s.color, s.nom])).toEqual([
+      ['boite', 100, '#ff0000', 'Pied'],
+      ['boite', 130, '#ff0000', 'Pied'],
+    ]);
+  });
+
+  it('garde entier un groupe qui contient des perçages, défait un groupe-perçage', () => {
+    const nodes = { a: box('a', 0), h: box('h', 5, true), g: group(['a', 'h'], { isMulticolor: true }) };
+    expect(editableShapes(nodes, nodes.g, nodes.g.matrix)).toBeNull();
+    const holeGroup = { ...group(['a'], { volumePolarity: -1, isMulticolor: true }) };
+    const all = editableShapes({ a: box('a', 0), g: holeGroup }, holeGroup, holeGroup.matrix);
+    expect(all?.map((s) => [s.hole, s.color])).toEqual([[true, '#00ff00']]);
   });
 });

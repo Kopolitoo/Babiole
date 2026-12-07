@@ -66,6 +66,7 @@ sélectionnée, prête à être redictée.
 | Sélectionner | « sélectionner 2 », « sélectionner 1 et 3 », « tout sélectionner », « aucun » |
 | Déplacer | « déplacer x 10 », « droite 5 », « avant 2 », « monter 3 », « descendre 1 » |
 | Modifier | « dupliquer », « supprimer », « annuler », « rétablir » |
+| Copier | « copier », « coller » (Ctrl+C, Ctrl+V), aussi depuis un design Tinkercad affiché |
 | Bibliothèque | « bibliothèque », « formes », « masquer la bibliothèque » |
 | Designs | « enregistrer », « enregistrer sous Support téléphone », « nouveau design », « designs », « mes designs », « onglet tinkercad » |
 | Voir | « vue dessus », « vue face », « vue droite », « vue iso », « zoom avant », « zoom arrière » |
@@ -110,10 +111,10 @@ Déjà fait :
 À faire :
 
 1. **Manipulation**
-   - [ ] Flèches du clavier : gauche, droite, haut, bas pour déplacer ; Ctrl+flèche haut / bas pour
+   - [x] Flèches du clavier : gauche, droite, haut, bas pour déplacer ; Ctrl+flèche haut / bas pour
      monter ou descendre.
-   - [ ] Titre du design éditable en haut de l'écran (nommer, renommer), et « renommer » à la voix.
-   - [ ] Bouton dans la colonne de gauche pour passer de la perspective à la vue 2D (orthogonale).
+   - [x] Titre du design éditable en haut de l'écran (nommer, renommer), et « renommer » à la voix.
+   - [x] Bouton dans la colonne de gauche pour passer de la perspective à la vue 2D (orthogonale).
    - [ ] Cube de vue (choisir la direction de la caméra en visant une face).
    - [ ] Couleurs (couleurs prédéfinies, transparence), miroir, tourner, aligner.
 2. **Groupement et modèle** : regrouper en union et en lot, trous calculés (manifold-3d) ; modèle des
@@ -122,7 +123,11 @@ Déjà fait :
    le disque.
 4. **Échange avec Tinkercad**
    - [x] Sauvegarder l'essentiel de ses créations en ligne, au cas où Tinkercad disparaîtrait.
-   - [ ] Ouvrir un design Tinkercad dans l'éditeur pour le modifier.
+   - [x] Copier des objets d'un design Tinkercad et les coller dans Babiole.
+   - [~] Ouvrir un design Tinkercad dans l'éditeur pour le modifier (« modifier ») : les formes
+     de base posées droites et les groupes sans perçage deviennent des formes modifiables ; les
+     formes tournées, les groupes avec perçages et les générateurs deviennent des objets importés
+     (déplaçables et redimensionnables d'un bloc) en attendant la rotation et les groupes.
    - [ ] Copier depuis Babiole vers Tinkercad, et inversement.
    - [ ] Générateurs de formes de Tinkercad dans la bibliothèque.
 5. **Glisser-déposer** (en plus des phrases et des boutons, jamais à leur place)
@@ -149,9 +154,13 @@ compte (formes, trous, groupes, couleurs, fichiers importés).
 2. Les convertir en bibliothèque :
    `node outils/tinkercad-vers-bibliotheque.mjs sauvegarde.json.gz maillages.json.gz bibliotheque-tinkercad`
 3. Dans Babiole : page Designs, onglet « Sauvegarde Tinkercad », bouton « Importer une sauvegarde »
-   (ou « ouvrir tinkercad »), choisir le
+   (ou « importer tinkercad »), choisir le
    dossier `bibliotheque-tinkercad`.
 
 Commandes : « design 12 », « design boîte à bruit », « suivant », « précédent », « liste »,
 « mode pièces » (chaque forme, trous en gris), « mode final » (objets calculés par Tinkercad),
 « fermer tinkercad ».
+
+Chaque objet du design porte une pastille numérotée : « sélectionner 2 » (ou viser la pastille),
+« copier », « éditeur », « coller » l'apporte dans le design Babiole ouvert. « Modifier » (bouton
+de la barre du haut) convertit tout le design affiché en design Babiole, enregistré dans Mes designs.

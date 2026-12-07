@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { Shape, ShapeKind } from '../core/document';
 import { SHAPES } from '../core/shapes';
-import { unitGeometry } from './shapeGeometry';
+import { geometryOf } from './shapeGeometry';
 
 const VIEW = new THREE.Vector3(1, -1.35, 0.95).normalize();
 
@@ -69,7 +69,7 @@ export function shapesObject(shapes: readonly Shape[]): THREE.Group {
       transparent: shape.hole,
       opacity: shape.hole ? 0.45 : 1,
     });
-    const mesh = new THREE.Mesh(unitGeometry(shape.kind), material);
+    const mesh = new THREE.Mesh(geometryOf(shape), material);
     mesh.scale.set(shape.size.x, shape.size.y, shape.size.z);
     mesh.position.set(shape.position.x, shape.position.y, shape.position.z + shape.size.z / 2);
     group.add(mesh);

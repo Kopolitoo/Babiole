@@ -11,6 +11,8 @@ export interface CameraControl {
   zoom(direction: 'in' | 'out'): void;
   readonly projection: Projection;
   setProjection(mode: Projection): void;
+  /** Cadre toutes les formes de la scène. */
+  frameAll?(): void;
 }
 
 /** Ce que l'éditeur demande à la visionneuse Tinkercad (lecture seule, hors historique). */
@@ -18,6 +20,10 @@ export interface TinkercadControl {
   /** Vrai quand un design Tinkercad remplace la scène de l'éditeur. */
   readonly active: boolean;
   run(op: TinkercadOp): Feedback;
+  /** Sélection des objets du design affiché (numéros, tous, ou aucun). */
+  select(ids: number[] | 'all' | 'none'): Feedback;
+  /** Objets sélectionnés, convertis en formes Babiole (objets importés). */
+  copySelection(): { ok: true; shapes: Shape[]; message: string } | { ok: false; message: string };
 }
 
 /** Ce que l'éditeur demande à l'interface (panneaux), sans dépendre du DOM. */
@@ -51,6 +57,8 @@ export class Editor {
   pages: PageControl | null = null;
   /** Où sont enregistrés les designs Babiole. */
   store: DesignStore | null = null;
+  /** Formes copiées, en attente de « coller ». */
+  clipboard: Shape[] = [];
   /** Design ouvert (null tant que la scène n'a jamais été enregistrée). */
   current: { id: string; nom: string } | null = null;
   private currentListeners = new Set<() => void>();
@@ -76,6 +84,13 @@ export class Editor {
       if (op.kind === 'previous') return this.pages.run({ kind: 'previous' });
       if (op.kind === 'close') return this.pages.run({ kind: 'close' });
       if (op.kind === 'show' && /^\d+$/.test(op.query)) return this.pages.run({ kind: 'pick', number: Number(op.query) });
+    }
+    // Pendant la visionneuse, « éditeur » la ferme et la sélection vise les objets du design Tinkercad.
+    if (this.tinkercad?.active) {
+      if (action.type === 'page' && action.op.kind === 'close' && !this.pages?.isOpen) return this.tinkercad.run({ kind: 'close' });
+      if (action.type === 'select') return this.tinkercad.select(action.ids);
+      if (action.type === 'selectAll') return this.tinkercad.select('all');
+      if (action.type === 'deselect') return this.tinkercad.select('none');
     }
     switch (action.type) {
       case 'create':
@@ -124,6 +139,10 @@ export class Editor {
         return { ok: true, message: HELP_TEXT.join('\n') };
       case 'duplicate':
         return this.duplicate();
+      case 'copy':
+        return this.copy();
+      case 'paste':
+        return this.paste();
       case 'hole':
         return this.setHole(action.hole);
       case 'resize':
@@ -170,6 +189,42 @@ export class Editor {
     this.history.run(command);
     this.setSelection(command.copyIds);
     return { ok: true, message: `${command.label} : ${command.copyIds.length > 1 ? 'formes' : 'forme'} ${command.copyIds.join(', ')}` };
+  }
+
+  copy(): Feedback {
+    if (this.tinkercad?.active) {
+      const result = this.tinkercad.copySelection();
+      if (!result.ok) return result;
+      this.clipboard = result.shapes;
+      return { ok: true, message: `${result.message}. Dites « éditeur » ou « fermer », puis « coller »` };
+    }
+    const shapes = this.selectedShapes();
+    if (shapes.length === 0) return { ok: false, message: 'Rien à copier : sélectionnez une forme' };
+    this.clipboard = shapes;
+    return { ok: true, message: `${shapes.length > 1 ? `${shapes.length} formes copiées` : `Forme ${shapes[0].id} copiée`} : dites « coller »` };
+  }
+
+  /** Colle à droite des formes existantes (ou au centre d'une scène vide) et sélectionne les copies. */
+  paste(): Feedback {
+    if (this.clipboard.length === 0) return { ok: false, message: 'Rien à coller : copiez d’abord une forme' };
+    if (this.pages?.isOpen) this.pages.run({ kind: 'close' });
+    if (this.tinkercad?.active) this.tinkercad.run({ kind: 'close' });
+    const shapes = this.clipboard;
+    const minX = Math.min(...shapes.map((s) => s.position.x - s.size.x / 2));
+    const maxX = Math.max(...shapes.map((s) => s.position.x + s.size.x / 2));
+    const minY = Math.min(...shapes.map((s) => s.position.y - s.size.y / 2));
+    const maxY = Math.max(...shapes.map((s) => s.position.y + s.size.y / 2));
+    const existing = this.doc.all();
+    const offset: Vec3 =
+      existing.length === 0
+        ? { x: Math.round(-(minX + maxX) / 2), y: Math.round(-(minY + maxY) / 2), z: 0 }
+        : { x: Math.round(Math.max(...existing.map((s) => s.position.x + s.size.x / 2)) + 10 - minX), y: Math.round(-(minY + maxY) / 2), z: 0 };
+    const label = shapes.length === 1 ? 'Collage d’une forme' : `Collage de ${shapes.length} formes`;
+    const command = new DuplicateShapes(shapes, offset, label);
+    this.history.run(command);
+    this.setSelection(command.copyIds);
+    const ids = command.copyIds;
+    return { ok: true, message: `${ids.length > 1 ? `Formes ${ids.join(', ')} collées` : `Forme ${ids[0]} collée`}` };
   }
 
   setHole(hole: boolean): Feedback {
@@ -240,6 +295,29 @@ export class Editor {
     return { ok: true, message: 'Nouveau design : la scène est vide (« annuler » rend l\'ancienne)' };
   }
 
+  /**
+   * Remplace la scène par un design converti (Tinkercad) et l'enregistre dans « Mes designs ».
+   * « annuler » rend la scène d'avant.
+   */
+  importDesign(nom: string, shapes: readonly Omit<Shape, 'id'>[]): Feedback {
+    if (this.tinkercad?.active) this.tinkercad.run({ kind: 'close' });
+    if (this.pages?.isOpen) this.pages.run({ kind: 'close' });
+    // La scène est remplacée en entier : les numéros repartent de 1.
+    const placed = shapes.map((shape, i) => ({ ...shape, id: i + 1 }));
+    this.history.run(new ReplaceScene(`Ouverture de « ${nom} »`, placed));
+    this.setSelection([]);
+    this.camera?.frameAll?.();
+    this.setCurrent({ id: newDesignId(), nom });
+    const editable = placed.filter((s) => s.kind !== 'maillage').length;
+    const imported = placed.length - editable;
+    const parts = [`« ${nom} » est dans l'éditeur`];
+    parts.push(`${editable} forme${editable > 1 ? 's' : ''} de base`);
+    if (imported) parts.push(`${imported} objet${imported > 1 ? 's' : ''} importé${imported > 1 ? 's' : ''} (groupes, formes tournées ou générateurs)`);
+    const saved = this.save();
+    parts.push(saved.ok ? 'enregistré dans Mes designs' : saved.message);
+    return { ok: true, message: parts.join(' · ') };
+  }
+
   /** Ouvre un design enregistré à la place de la scène ; « annuler » rend l'ancienne. */
   openSaved(id: string): Feedback {
     const design = this.store?.load(id);
@@ -247,6 +325,7 @@ export class Editor {
     if (this.tinkercad?.active) this.tinkercad.run({ kind: 'close' });
     this.history.run(new ReplaceScene(`Ouverture de « ${design.nom} »`, design.formes));
     this.setSelection([]);
+    this.camera?.frameAll?.();
     this.setCurrent({ id: design.id, nom: design.nom });
     return { ok: true, message: `Design « ${design.nom} » ouvert (« annuler » rend la scène d'avant)` };
   }

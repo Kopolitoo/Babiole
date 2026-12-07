@@ -80,6 +80,8 @@ export type ItemSource =
 
 export interface RenderItem {
   nodeId: string;
+  /** Objet de premier niveau auquel appartient l'élément (sélection, copie). */
+  topId: string;
   label: string;
   matrix: Mat4;
   color: string;
@@ -164,7 +166,7 @@ export function buildItems(design: Pick<TcDesignFile, 'editor3d' | 'formes'>, mo
   const items: RenderItem[] = [];
   const root = editor3d.rootNode.matrix ?? IDENTITY;
 
-  const visit = (id: string, parent: Mat4, inheritedHole: boolean, depth: number) => {
+  const visit = (id: string, parent: Mat4, inheritedHole: boolean, depth: number, topId: string) => {
     const node = editor3d.nodes[id];
     if (!node || depth > 64) return;
     const matrix = multiply(parent, node.matrix ?? IDENTITY);
@@ -172,7 +174,7 @@ export function buildItems(design: Pick<TcDesignFile, 'editor3d' | 'formes'>, mo
     const mesh = formes[id];
     const topLevel = depth === 0;
     const kids = childIds(node.children);
-    const base = { nodeId: id, label: node.tags?.label ?? shapeName(node), matrix, color: colorOf(node), opacity: node.tags?.renderingMaterial?.opacity ?? 1, hole };
+    const base = { nodeId: id, topId, label: node.tags?.label ?? shapeName(node), matrix, color: colorOf(node), opacity: node.tags?.renderingMaterial?.opacity ?? 1, hole };
 
     if (mode === 'final' && topLevel && mesh) {
       items.push({ ...base, source: { type: 'mesh', cle: mesh } });
@@ -184,7 +186,7 @@ export function buildItems(design: Pick<TcDesignFile, 'editor3d' | 'formes'>, mo
       return;
     }
     if (kids.length > 0) {
-      for (const kid of kids) visit(kid, matrix, hole, depth + 1);
+      for (const kid of kids) visit(kid, matrix, hole, depth + 1, topId);
       return;
     }
     const presetId = String(node.params?.id ?? '');
@@ -197,7 +199,7 @@ export function buildItems(design: Pick<TcDesignFile, 'editor3d' | 'formes'>, mo
     }
   };
 
-  for (const id of childIds(editor3d.rootNode.children)) visit(id, root, false, 0);
+  for (const id of childIds(editor3d.rootNode.children)) visit(id, root, false, 0, id);
   return items;
 }
 

@@ -4,7 +4,7 @@ import { CSS2DObject, CSS2DRenderer } from 'three/addons/renderers/CSS2DRenderer
 import type { Shape } from '../core/document';
 import type { CameraControl, Editor } from '../core/editor';
 import type { Projection, ViewName } from '../core/parser';
-import { unitEdges, unitGeometry } from './shapeGeometry';
+import { geometryOf, unitEdges } from './shapeGeometry';
 
 const WORKPLANE_SIZE = 200; // mm
 const HOME_TARGET = new THREE.Vector3(0, 0, 0);
@@ -40,6 +40,8 @@ export class Viewport implements CameraControl {
   private readonly views = new Map<number, ShapeView>();
   private readonly raycaster = new THREE.Raycaster();
   private pointerDown: { x: number; y: number } | null = null;
+  /** Clic sur un objet de la visionneuse (numéro, ou null pour le vide). */
+  onOverlayPick: ((number: number | null, additive: boolean) => void) | null = null;
   /** Objet affiché à la place de la scène de l'éditeur (visionneuse Tinkercad). */
   private overlay: THREE.Object3D | null = null;
 
@@ -176,7 +178,32 @@ export class Viewport implements CameraControl {
     }
     this.scene.add(object);
     object.updateMatrixWorld(true);
-    const box = new THREE.Box3().setFromObject(object);
+    this.frameBox(new THREE.Box3().setFromObject(object));
+  }
+
+  /** Cadre toutes les formes de l'éditeur (après l'ouverture d'un design). */
+  frameAll(): void {
+    if (this.overlay) return;
+    const box = new THREE.Box3();
+    for (const view of this.views.values()) {
+      view.group.updateMatrixWorld(true);
+      box.expandByObject(view.group);
+    }
+    if (box.isEmpty()) {
+      this.controls.target.copy(HOME_TARGET);
+      this.setView('iso');
+      return;
+    }
+    // Petits designs : la vue habituelle suffit et garde le plan de travail en entier.
+    if (box.max.length() < 100 && box.min.length() < 100) {
+      this.controls.target.copy(HOME_TARGET);
+      this.setView('iso');
+      return;
+    }
+    this.frameBox(box);
+  }
+
+  private frameBox(box: THREE.Box3): void {
     if (box.isEmpty()) return;
     const center = box.getCenter(new THREE.Vector3());
     const radius = Math.max(box.getSize(new THREE.Vector3()).length() / 2, 10);
@@ -238,7 +265,7 @@ export class Viewport implements CameraControl {
   }
 
   private createView(shape: Shape): ShapeView {
-    const mesh = new THREE.Mesh(unitGeometry(shape.kind), new THREE.MeshStandardMaterial({ roughness: 0.55 }));
+    const mesh = new THREE.Mesh(geometryOf(shape), new THREE.MeshStandardMaterial({ roughness: 0.55 }));
     mesh.userData.shapeId = shape.id;
     const edges = new THREE.LineSegments(unitEdges(shape.kind), new THREE.LineBasicMaterial({ color: '#0b2c5c' }));
 
@@ -261,6 +288,9 @@ export class Viewport implements CameraControl {
 
   private applyShape(view: ShapeView, shape: Shape): void {
     const { x, y, z } = shape.size;
+    // Un même numéro peut changer de forme (ouverture d'un autre design) : géométrie à jour.
+    view.mesh.geometry = geometryOf(shape);
+    view.edges.geometry = unitEdges(shape.kind);
     view.group.position.set(shape.position.x, shape.position.y, shape.position.z + z / 2);
     view.mesh.scale.set(x, y, z);
     view.edges.scale.set(x, y, z);
@@ -283,7 +313,6 @@ export class Viewport implements CameraControl {
   private handleClick(event: PointerEvent): void {
     const start = this.pointerDown;
     this.pointerDown = null;
-    if (this.overlay) return; // la visionneuse est en lecture seule
     // Un glissé fait tourner la caméra : ce n'est pas un clic de sélection.
     if (!start || Math.hypot(event.clientX - start.x, event.clientY - start.y) > 6) return;
     const rect = this.renderer.domElement.getBoundingClientRect();
@@ -292,6 +321,13 @@ export class Viewport implements CameraControl {
       -((event.clientY - rect.top) / rect.height) * 2 + 1,
     );
     this.raycaster.setFromCamera(pointer, this.active);
+    if (this.overlay) {
+      // Visionneuse : on vise un objet du design (numéro porté par son groupe).
+      let hit: THREE.Object3D | null = this.raycaster.intersectObject(this.overlay, true)[0]?.object ?? null;
+      while (hit && hit.userData.objectNumber === undefined) hit = hit.parent;
+      this.onOverlayPick?.((hit?.userData.objectNumber as number | undefined) ?? null, event.shiftKey || event.ctrlKey);
+      return;
+    }
     const meshes = [...this.views.values()].map((v) => v.mesh);
     const hit = this.raycaster.intersectObjects(meshes, false)[0];
     const id = hit?.object.userData.shapeId as number | undefined;

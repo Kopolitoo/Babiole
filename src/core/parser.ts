@@ -26,6 +26,8 @@ export type Action =
   | { type: 'zoom'; direction: 'in' | 'out' }
   | { type: 'help' }
   | { type: 'duplicate' }
+  | { type: 'copy' }
+  | { type: 'paste' }
   | { type: 'hole'; hole: boolean }
   | { type: 'resize'; size: Partial<Vec3> }
   | { type: 'library'; visible: boolean | 'toggle'; tab?: LibraryTab }
@@ -38,12 +40,15 @@ export type Action =
 
 /** Commandes de la visionneuse de designs Tinkercad sauvegardés. */
 export type TinkercadOp =
-  | { kind: 'open' }
+  /** folder : choisir un dossier même si une sauvegarde est déjà importée. */
+  | { kind: 'open'; folder?: true }
   | { kind: 'show'; query: string }
   | { kind: 'next' }
   | { kind: 'previous' }
   | { kind: 'mode'; mode: 'final' | 'calcule' | 'pieces' }
   | { kind: 'list' }
+  /** Convertir le design affiché en design Babiole modifiable. */
+  | { kind: 'edit' }
   | { kind: 'close' };
 
 /** Onglets de la bibliothèque, à droite de l'écran. */
@@ -220,7 +225,9 @@ function parseOne(phrase: string): Action | string {
   if (library) return library;
 
   // Copie, trou ou solide, dimensions
-  if (['dupliquer', 'duplique', 'copier', 'copie', 'cloner', 'clone'].includes(first)) return { type: 'duplicate' };
+  if (['dupliquer', 'duplique', 'cloner', 'clone'].includes(first)) return { type: 'duplicate' };
+  if (['copier', 'copie'].includes(first) && tokens.length <= 2) return { type: 'copy' };
+  if (['coller', 'colle'].includes(first) && tokens.length <= 2) return { type: 'paste' };
   const holeWord = ['mettre', 'met', 'transformer', 'transforme', 'rendre', 'rends'].includes(first) ? tokens[tokens.length - 1] : first;
   if (tokens.length <= 3 && holeWord in HOLE_WORDS) return { type: 'hole', hole: HOLE_WORDS[holeWord] };
   const resize = parseResize(tokens);
@@ -407,10 +414,14 @@ function parseTinkercad(tokens: string[]): Action | string | null {
   const op = (o: TinkercadOp): Action => ({ type: 'tinkercad', op: o });
   const [first, second] = tokens;
   const words = new Set(tokens);
-  if (['tinkercad', 'visionneuse'].includes(first) || (['ouvrir', 'ouvre', 'charger', 'charge', 'importer', 'importe'].includes(first) && (words.has('tinkercad') || words.has('sauvegarde')))) {
+  if (['charger', 'charge', 'importer', 'importe'].includes(first) && (words.has('tinkercad') || words.has('sauvegarde'))) {
+    return op({ kind: 'open', folder: true });
+  }
+  if (['tinkercad', 'visionneuse'].includes(first) || (['ouvrir', 'ouvre'].includes(first) && (words.has('tinkercad') || words.has('sauvegarde')))) {
     return op({ kind: 'open' });
   }
   if (['fermer', 'ferme', 'quitter', 'quitte'].includes(first)) return op({ kind: 'close' });
+  if (['modifier', 'modifie', 'editer', 'edite'].includes(first)) return op({ kind: 'edit' });
   if (['suivant', 'suivante'].includes(first) || (DESIGN_WORDS.has(first) && ['suivant', 'suivante'].includes(second))) {
     return op({ kind: 'next' });
   }
@@ -462,6 +473,7 @@ export const HELP_TEXT = [
   'Déplacer : « déplacer x 10 », « droite 5 », « avant 2 », « monter 3 », « descendre 1 »',
   'Autres formes : « cône », « pyramide », « toit », « coin », « demi-cylindre », « demi-sphère », « tore », « tube », « paraboloïde », « prisme »',
   'Dimensions : « longueur 30 », « largeur 20 », « hauteur 10 », « diamètre 15 », « taille 30 20 10 »',
+  'Copier : « copier », « coller » (aussi depuis un design Tinkercad : « sélectionner 2 » puis « copier », « éditeur », « coller »)',
   'Modifier : « dupliquer », « trou », « solide », « supprimer », « annuler », « rétablir »',
   'Bibliothèque à droite : « bibliothèque » (afficher ou masquer), « formes »',
   'Designs : « enregistrer », « enregistrer sous Support téléphone », « renommer Boîte à vis », « nouveau design », « designs » (page des designs)',
@@ -469,5 +481,6 @@ export const HELP_TEXT = [
   'Vue : « vue dessus », « vue face », « vue droite », « vue iso », « zoom avant », « zoom arrière », « vue 2D » (orthogonale), « perspective »',
   'Clavier : flèches pour déplacer la sélection, Ctrl+flèche haut ou bas pour monter ou descendre',
   'Enchaîner : « cube 20 puis monter 10 »',
-  'Tinkercad : « ouvrir tinkercad », « design 12 », « design boîte à bruit », « suivant », « précédent », « mode final », « mode calculé », « mode pièces », « liste », « fermer »',
+  'Modifier un design Tinkercad : l’afficher, puis « modifier » (le convertit en design Babiole)',
+  'Tinkercad : « importer tinkercad » (choisir le dossier), « tinkercad », « design 12 », « design boîte à bruit », « suivant », « précédent », « mode final », « mode calculé », « mode pièces », « liste », « modifier » (en design Babiole), « fermer »',
 ];

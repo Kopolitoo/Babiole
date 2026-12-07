@@ -79,7 +79,7 @@ export class DesignsPage implements PageControl {
     const spacer = document.createElement('div');
     spacer.className = 'spacer';
     // Le sélecteur de dossier exige un vrai clic : la phrase l'ouvre dans ce même gestionnaire.
-    this.importButton = phraseButton(commandBar, { text: 'Importer une sauvegarde', icon: 'folder', phrase: 'ouvrir tinkercad' });
+    this.importButton = phraseButton(commandBar, { text: 'Importer une sauvegarde', icon: 'folder', phrase: 'importer tinkercad' });
     head.append(
       title,
       tabs,
@@ -145,7 +145,7 @@ export class DesignsPage implements PageControl {
             ? `Mes designs Babiole : ${count}. Dites « ouvrir » et le numéro`
             : this.viewer.library
               ? `Sauvegarde Tinkercad : ${count} designs. Dites « ouvrir » et le numéro`
-              : 'Aucune sauvegarde Tinkercad importée : dites « ouvrir tinkercad »',
+              : 'Aucune sauvegarde Tinkercad importée : dites « importer tinkercad »',
         };
       }
       case 'close':
@@ -290,7 +290,7 @@ export class DesignsPage implements PageControl {
     if (count > 0) return '';
     if (this.query) return `Aucun design ne correspond à « ${this.query} ». Dites « tout afficher ».`;
     if (this.tab === 'tinkercad') {
-      return 'Aucune sauvegarde Tinkercad importée. Dites « ouvrir tinkercad » ou cliquez « Importer une sauvegarde », puis choisissez le dossier de la bibliothèque. Babiole la garde ensuite : inutile de la rouvrir à chaque lancement.';
+      return 'Aucune sauvegarde Tinkercad importée. Dites « importer tinkercad » ou cliquez « Importer une sauvegarde », puis choisissez le dossier de la bibliothèque. Babiole la garde ensuite : inutile de la rouvrir à chaque lancement.';
     }
     return 'Aucun design Babiole enregistré. Dans l’éditeur, dites « enregistrer » ou « enregistrer sous » suivi d’un nom.';
   }

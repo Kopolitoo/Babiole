@@ -17,7 +17,8 @@ import { Viewport } from './view/viewport';
  * de commande vocale en bas.
  */
 const editor = new Editor();
-editor.store = createDesignStore();
+const store = createDesignStore();
+editor.store = store;
 const commandBar = new CommandBar(document.querySelector<HTMLElement>('#command-bar')!, editor);
 
 // Un clic sur une forme passe par la même phrase qu'à la voix, avec le même retour.
@@ -29,7 +30,8 @@ const viewport = new Viewport(viewportRoot, editor, (id, additive) => {
   commandBar.focus();
 });
 
-const tinkercadSlot = buildTopbar(document.querySelector<HTMLElement>('#topbar')!, editor, commandBar);
+const topbar = buildTopbar(document.querySelector<HTMLElement>('#topbar')!, editor, commandBar);
+const tinkercadSlot = topbar.slot;
 buildViewNav(viewportRoot, commandBar, viewport);
 
 const library = new Library(document.querySelector<HTMLElement>('#library')!, commandBar);
@@ -47,14 +49,19 @@ const tinkercad = new TinkercadPanel(
   () => {
     inspector?.refresh();
     page?.refresh();
+    topbar.refresh();
   },
 );
 editor.tinkercad = tinkercad.viewer;
+tinkercad.viewer.importer = (nom, shapes) => editor.importDesign(nom, shapes);
+viewport.onOverlayPick = (number, additive) => tinkercad.pick(number, additive);
 inspector = new Inspector(viewportRoot, editor, commandBar, () => tinkercad.viewer.active);
 
 // Page plein écran des designs (Babiole et sauvegarde Tinkercad).
 page = new DesignsPage(document.querySelector<HTMLElement>('.app')!, editor, tinkercad.viewer, commandBar);
 editor.pages = page;
+void store.ready?.then(() => page?.refresh());
+if ('onError' in store) store.onError = (message) => commandBar.notify({ ok: false, message });
 
 // Flèches : déplacer la sélection du pas choisi dans l'inspecteur (Ctrl+haut / bas : monter, descendre).
 // Actives quand le champ de commande est vide ; sans sélection, haut / bas rappellent les phrases dites.
@@ -95,6 +102,8 @@ window.addEventListener('keydown', (event) => {
   else if (ctrl && (key === 'y' || (key === 'z' && event.shiftKey))) phrase = 'rétablir';
   else if (ctrl && key === 'd') phrase = 'dupliquer';
   else if (ctrl && key === 's') phrase = 'enregistrer';
+  else if (ctrl && key === 'c') phrase = 'copier';
+  else if (ctrl && key === 'v') phrase = 'coller';
   else if (event.key === 'Delete') phrase = 'supprimer';
   if (phrase) {
     event.preventDefault();

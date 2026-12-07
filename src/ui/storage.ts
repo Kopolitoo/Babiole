@@ -1,6 +1,7 @@
 /**
- * Stockage dans le navigateur : designs Babiole (localStorage), sauvegarde Tinkercad
- * importée et vignettes (IndexedDB, qui accepte de gros fichiers).
+ * Stockage dans le navigateur : designs Babiole, sauvegarde Tinkercad importée et vignettes,
+ * dans IndexedDB qui accepte de gros volumes (les objets importés sont des maillages).
+ * Les premiers designs, enregistrés dans localStorage, y sont recopiés au démarrage.
  * Tout reste sur l'ordinateur ; rien ne part sur Internet.
  */
 import { MemoryDesignStore, copyDesign, isSavedDesign, sortSummaries, summarize, type DesignStore, type DesignSummary, type SavedDesign } from '../core/designs';
@@ -30,8 +31,54 @@ export class LocalDesignStore implements DesignStore {
   }
 }
 
-/** localStorage peut être refusé (navigation privée) : on garde alors les designs en mémoire. */
-export function createDesignStore(): DesignStore {
+/**
+ * Designs dans IndexedDB, avec une copie en mémoire pour que la lecture reste immédiate.
+ * L'écriture part en arrière-plan ; un échec est signalé par `onError`.
+ */
+export class IdbDesignStore implements DesignStore {
+  private readonly cache = new Map<string, SavedDesign>();
+  readonly ready: Promise<void>;
+  onError: ((message: string) => void) | null = null;
+
+  constructor() {
+    this.ready = this.loadAll();
+  }
+
+  list(): DesignSummary[] {
+    return sortSummaries([...this.cache.values()].map(summarize));
+  }
+
+  load(id: string): SavedDesign | null {
+    const design = this.cache.get(id);
+    return design ? copyDesign(design) : null;
+  }
+
+  save(design: SavedDesign): void {
+    const copy = copyDesign(design);
+    this.cache.set(copy.id, copy);
+    idbPut('designs', copy.id, copy).catch((error: unknown) => this.onError?.(`Enregistrement de « ${copy.nom} » impossible : ${String(error)}`));
+  }
+
+  private async loadAll(): Promise<void> {
+    for (const design of await idbAll<SavedDesign>('designs')) if (isSavedDesign(design)) this.cache.set(design.id, design);
+    // Reprise des designs enregistrés avant (localStorage), une seule fois.
+    try {
+      const old = new LocalDesignStore();
+      for (const summary of old.list()) {
+        if (this.cache.has(summary.id)) continue;
+        const design = old.load(summary.id);
+        if (design) this.save(design);
+      }
+      localStorage.removeItem(DESIGNS_KEY);
+    } catch {
+      /* rien à reprendre */
+    }
+  }
+}
+
+/** IndexedDB, sinon localStorage, sinon la mémoire (navigation privée). */
+export function createDesignStore(): DesignStore & { ready?: Promise<void>; onError?: ((message: string) => void) | null } {
+  if (typeof indexedDB !== 'undefined') return new IdbDesignStore();
   try {
     const store = new LocalDesignStore();
     store.list();
@@ -45,15 +92,16 @@ export function createDesignStore(): DesignStore {
 
 // --- IndexedDB ---
 
-export type IdbStoreName = 'tinkercad' | 'vignettes';
+export type IdbStoreName = 'tinkercad' | 'vignettes' | 'designs';
 let database: Promise<IDBDatabase> | null = null;
 
 function open(): Promise<IDBDatabase> {
   database ??= new Promise((resolve, reject) => {
-    const request = indexedDB.open('babiole', 1);
+    const request = indexedDB.open('babiole', 2);
     request.onupgradeneeded = () => {
-      request.result.createObjectStore('tinkercad');
-      request.result.createObjectStore('vignettes');
+      for (const name of ['tinkercad', 'vignettes', 'designs']) {
+        if (!request.result.objectStoreNames.contains(name)) request.result.createObjectStore(name);
+      }
     };
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error);
@@ -74,6 +122,15 @@ export async function idbGet<T>(store: IdbStoreName, key: string): Promise<T | u
   return new Promise((resolve, reject) => {
     const request = db.transaction(store).objectStore(store).get(key);
     request.onsuccess = () => resolve(request.result as T | undefined);
+    request.onerror = () => reject(request.error);
+  });
+}
+
+export async function idbAll<T>(store: IdbStoreName): Promise<T[]> {
+  const db = await open();
+  return new Promise((resolve, reject) => {
+    const request = db.transaction(store).objectStore(store).getAll();
+    request.onsuccess = () => resolve(request.result as T[]);
     request.onerror = () => reject(request.error);
   });
 }

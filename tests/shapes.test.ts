@@ -44,6 +44,8 @@ describe('inspecteur : trou, dimensions, copie', () => {
     expect(actions('diamètre 12')).toEqual([{ type: 'resize', size: { x: 12, y: 12 } }]);
     expect(actions('taille 30 20 10')).toEqual([{ type: 'resize', size: { x: 30, y: 20, z: 10 } }]);
     expect(actions('dupliquer')).toEqual([{ type: 'duplicate' }]);
+    expect(actions('copier')).toEqual([{ type: 'copy' }]);
+    expect(actions('coller')).toEqual([{ type: 'paste' }]);
     expect(parse('hauteur').ok).toBe(false);
     expect(parse('hauteur 0').ok).toBe(false);
     expect(parse('taille 10 20').ok).toBe(false);

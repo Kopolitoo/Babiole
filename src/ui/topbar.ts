@@ -6,7 +6,8 @@ import type { CommandBar } from './commandBar';
  * Barre d'outils du haut : actions d'édition à gauche, visionneuse Tinkercad,
  * bibliothèque et aide à droite. Renvoie l'emplacement réservé à la visionneuse.
  */
-export function buildTopbar(root: HTMLElement, editor: Editor, commandBar: CommandBar): HTMLElement {
+export function buildTopbar(root: HTMLElement, editor: Editor, commandBar: CommandBar): { slot: HTMLElement; refresh: () => void } {
+  const viewerActive = () => editor.tinkercad?.active === true;
   const b = (text: string, icon: Parameters<typeof phraseButton>[1]['icon'], phrase: string) =>
     phraseButton(commandBar, { text, icon, phrase });
 
@@ -36,6 +37,8 @@ export function buildTopbar(root: HTMLElement, editor: Editor, commandBar: Comma
 
   const undo = b('Annuler', 'undo', 'annuler');
   const redo = b('Rétablir', 'redo', 'rétablir');
+  const copy = b('Copier', 'copy', 'copier');
+  const paste = b('Coller', 'paste', 'coller');
   const duplicate = b('Dupliquer', 'duplicate', 'dupliquer');
   const remove = b('Supprimer', 'trash', 'supprimer');
   const all = b('Tout', 'selectAll', 'tout sélectionner');
@@ -51,7 +54,7 @@ export function buildTopbar(root: HTMLElement, editor: Editor, commandBar: Comma
     name,
     group('top-group', b('Designs', 'grid', 'designs'), b('Nouveau', 'file', 'nouveau design'), save),
     group('top-group', undo, redo),
-    group('top-group', duplicate, remove),
+    group('top-group', copy, paste, duplicate, remove),
     group('top-group', all, none),
     spacer,
     tinkercad,
@@ -62,6 +65,8 @@ export function buildTopbar(root: HTMLElement, editor: Editor, commandBar: Comma
     const selected = editor.selectedIds().length > 0;
     setIdle(undo, !editor.history.canUndo);
     setIdle(redo, !editor.history.canRedo);
+    setIdle(copy, !selected && !viewerActive());
+    setIdle(paste, editor.clipboard.length === 0);
     setIdle(duplicate, !selected);
     setIdle(remove, !selected);
     setIdle(none, !selected);
@@ -76,5 +81,5 @@ export function buildTopbar(root: HTMLElement, editor: Editor, commandBar: Comma
   editor.onCurrentChange(refreshName);
   refresh();
   refreshName();
-  return tinkercad;
+  return { slot: tinkercad, refresh };
 }

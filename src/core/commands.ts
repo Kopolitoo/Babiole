@@ -2,7 +2,10 @@ import { type SceneDocument, type Shape, type ShapeInit, type ShapeKind, type Ve
 import type { Command } from './history';
 import { SHAPES, shapeSpec } from './shapes';
 
-export const KIND_NAMES = Object.fromEntries(SHAPES.map((s) => [s.kind, s.name])) as Record<ShapeKind, string>;
+export const KIND_NAMES = {
+  ...Object.fromEntries(SHAPES.map((s) => [s.kind, s.name])),
+  maillage: 'objet importé',
+} as Record<ShapeKind, string>;
 
 export function defaultShape(kind: ShapeKind, size: Vec3, position: Vec3 = { x: 0, y: 0, z: 0 }): ShapeInit {
   return { kind, size, position, color: shapeSpec(kind).color, hole: false };
@@ -114,8 +117,9 @@ export class DuplicateShapes implements Command {
   constructor(
     private readonly originals: readonly Shape[],
     private readonly offset: Vec3,
+    label?: string,
   ) {
-    this.label = originals.length === 1 ? `Copie de la forme ${originals[0].id}` : `Copie de ${originals.length} formes`;
+    this.label = label ?? (originals.length === 1 ? `Copie de la forme ${originals[0].id}` : `Copie de ${originals.length} formes`);
   }
 
   get copyIds(): number[] {

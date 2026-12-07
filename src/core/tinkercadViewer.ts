@@ -3,6 +3,7 @@
  * Sans Three.js ni DOM : la lecture des fichiers et l'affichage sont fournis de l'extérieur.
  */
 import type { Feedback, TinkercadControl } from './editor';
+import type { Shape } from './document';
 import type { TinkercadOp } from './parser';
 import { findDesign, type TcDesignFile, type TcIndexEntry, type ViewerMode } from './tinkercad';
 
@@ -24,6 +25,12 @@ export interface TinkercadDisplay {
   notify(feedback: Feedback): void;
   /** Prévient l'interface que l'état a changé (design, mode, liste). */
   changed(): void;
+  /** Sélectionne des objets du design affiché (numéros affichés sur les objets). */
+  select(ids: number[] | 'all' | 'none'): Feedback;
+  /** Convertit tout le design affiché en formes Babiole (une fois les calculs finis). */
+  convert(): Promise<Shape[]>;
+  /** Convertit les objets sélectionnés en formes Babiole. */
+  copySelection(): { ok: true; shapes: Shape[]; message: string } | { ok: false; message: string };
 }
 
 const MODE_MESSAGES: Record<ViewerMode, string> = {
@@ -39,6 +46,8 @@ export class TinkercadViewer implements TinkercadControl {
   design: TcDesignFile | null = null;
   active = false;
   private loading = 0;
+  /** Reçoit un design converti pour l'éditeur (fourni par l'application). */
+  importer: ((nom: string, shapes: Shape[]) => Feedback) | null = null;
 
   constructor(private readonly display: TinkercadDisplay) {}
 
@@ -61,6 +70,10 @@ export class TinkercadViewer implements TinkercadControl {
 
   run(op: TinkercadOp): Feedback {
     if (op.kind === 'open') {
+      if (this.library && !op.folder) {
+        this.display.showList(true);
+        return { ok: true, message: `${this.library.index.length} designs Tinkercad. Pour une autre sauvegarde, dites « importer tinkercad »` };
+      }
       this.display.requestLibrary();
       return { ok: true, message: 'Choisissez le dossier de la bibliothèque Tinkercad' };
     }
@@ -72,6 +85,7 @@ export class TinkercadViewer implements TinkercadControl {
       this.display.changed();
       return { ok: true, message: "Retour à l'éditeur" };
     }
+    if (op.kind === 'edit') return this.edit();
     const library = this.library;
     if (op.kind === 'list') {
       // La page des designs explique comment ouvrir une sauvegarde s'il n'y en a pas.
@@ -100,6 +114,34 @@ export class TinkercadViewer implements TinkercadControl {
         return this.goTo(found);
       }
     }
+  }
+
+  private edit(): Feedback {
+    const design = this.design;
+    const entry = this.current;
+    if (!this.active || !design || !entry || design.id !== entry.id) {
+      return { ok: false, message: 'Affichez d’abord un design Tinkercad (« design 12 »), puis dites « modifier »' };
+    }
+    const importer = this.importer;
+    if (!importer) return { ok: false, message: 'Conversion indisponible' };
+    this.display.convert().then(
+      (shapes) => {
+        if (shapes.length === 0) return this.display.notify({ ok: false, message: `« ${entry.titre} » ne contient rien à convertir` });
+        this.display.notify(importer(entry.titre, shapes));
+      },
+      (error: unknown) => this.display.notify({ ok: false, message: `Conversion impossible : ${String(error)}` }),
+    );
+    return { ok: true, message: `Conversion de « ${entry.titre} » en design Babiole…` };
+  }
+
+  select(ids: number[] | 'all' | 'none'): Feedback {
+    if (!this.design) return { ok: false, message: 'Aucun design affiché' };
+    return this.display.select(ids);
+  }
+
+  copySelection(): { ok: true; shapes: Shape[]; message: string } | { ok: false; message: string } {
+    if (!this.design) return { ok: false, message: 'Aucun design affiché' };
+    return this.display.copySelection();
   }
 
   goTo(position: number): Feedback {

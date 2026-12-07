@@ -16,7 +16,9 @@ export type ShapeKind =
   | 'tube'
   | 'coin'
   | 'paraboloide'
-  | 'prisme';
+  | 'prisme'
+  /** Objet importé (copié depuis un design Tinkercad) : un maillage, voir `maillage`. */
+  | 'maillage';
 
 export interface Vec3 {
   x: number;
@@ -35,6 +37,13 @@ export interface Shape {
   color: string;
   /** Un trou sera soustrait des autres formes lors du groupement (étape 3). */
   hole: boolean;
+  /**
+   * Pour un objet importé : triangles (x, y, z en Float32, base64) ramenés dans une boîte
+   * de 1 × 1 × 1 centrée ; la taille de la forme les met à l'échelle.
+   */
+  maillage?: string;
+  /** Nom d'origine d'un objet importé (étiquette Tinkercad). */
+  nom?: string;
 }
 
 export type ShapeInit = Omit<Shape, 'id'>;
