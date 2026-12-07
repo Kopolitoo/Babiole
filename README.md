@@ -73,6 +73,29 @@ sélectionnée, prête à être redictée.
 | Enchaîner | « cube 20 puis monter 10 » |
 | Aide | « aide » |
 
+Chaque design a son propre historique : « annuler » ne revient jamais sur un autre design. Avant
+d'ouvrir un autre design (ou d'en commencer un nouveau), si le design ouvert a des modifications non
+enregistrées, Babiole demande : « enregistrer » (ou « oui »), « ne pas enregistrer » (ou « non »),
+« rester » (ou Échap).
+
+### Raccourcis clavier
+
+Comme dans Tinkercad, chaque bouton a sa touche, affichée dans son infobulle. Le champ de commande
+garde le focus pour Dragon : les raccourcis jouent quand il est vide. Une lettre ou un chiffre seul
+y devient le raccourci s'il reste seul un court instant (une phrase dictée ou tapée n'est pas gênée).
+
+| Touche | Action | Touche | Action |
+| --- | --- | --- | --- |
+| F | cadrer | Origine | vue d'accueil |
+| 1 / 2 / 3 | vue dessus / face / côté | 5 | vue 2D ou perspective |
+| + / − | zoom | B | bibliothèque |
+| H / S | perçage / solide | Flèches, Ctrl+↑↓ | déplacer, monter, descendre |
+| Ctrl+Z / Ctrl+Y | annuler / rétablir | Ctrl+S | enregistrer |
+| Ctrl+C / Ctrl+V / Ctrl+D | copier / coller / dupliquer | Suppr | supprimer |
+| Ctrl+A / Échap | tout / aucun (Échap ferme aussi l'aperçu ou la page) | Ctrl+O / Alt+N | designs / nouveau |
+| E / L | modifier / liste (Tinkercad) | Page préc. / suiv. | design ou page précédent / suivant |
+| Alt+1 / 2 / 3 | mode pièces / final / calculé | F1 | aide |
+
 Les nombres peuvent être en chiffres ou en lettres (« vingt-deux », « deux virgule cinq »).
 Les accents, majuscules et la ponctuation ajoutée par Dragon sont ignorés.
 

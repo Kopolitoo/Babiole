@@ -14,6 +14,7 @@ export interface Command {
 export class History {
   private done: Command[] = [];
   private undone: Command[] = [];
+  private listeners = new Set<() => void>();
 
   constructor(
     private readonly doc: SceneDocument,
@@ -25,6 +26,28 @@ export class History {
     this.done.push(command);
     if (this.done.length > this.limit) this.done.shift();
     this.undone = [];
+    this.emit();
+  }
+
+  /** Oublie tout l'historique : chaque design a le sien, repris à zéro à l'ouverture. */
+  clear(): void {
+    this.done = [];
+    this.undone = [];
+    this.emit();
+  }
+
+  /** Dernière commande faite (sert de repère pour « modifié depuis l'enregistrement »). */
+  get last(): Command | null {
+    return this.done[this.done.length - 1] ?? null;
+  }
+
+  onChange(listener: () => void): () => void {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  }
+
+  private emit(): void {
+    for (const listener of this.listeners) listener();
   }
 
   /** Renvoie la commande annulée, ou null s'il n'y a rien à annuler. */
@@ -33,6 +56,7 @@ export class History {
     if (!command) return null;
     command.revert(this.doc);
     this.undone.push(command);
+    this.emit();
     return command;
   }
 
@@ -41,6 +65,7 @@ export class History {
     if (!command) return null;
     command.apply(this.doc);
     this.done.push(command);
+    this.emit();
     return command;
   }
 

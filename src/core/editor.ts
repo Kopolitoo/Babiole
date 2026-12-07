@@ -1,7 +1,7 @@
 import { AddShape, DuplicateShapes, KIND_NAMES, MoveShapes, RemoveShapes, ReplaceScene, UpdateShapes, defaultShape } from './commands';
 import { newDesignId, type DesignStore, type PageOp } from './designs';
 import { SceneDocument, type Shape, type ShapeKind, type Vec3 } from './document';
-import { History } from './history';
+import { History, type Command } from './history';
 import { HELP_TEXT, parse, type Action, type LibraryTab, type Projection, type TinkercadOp, type ViewName } from './parser';
 import { sizeFromDims } from './shapes';
 
@@ -69,6 +69,24 @@ export class Editor {
   /** Design ouvert (null tant que la scène n'a jamais été enregistrée). */
   current: { id: string; nom: string } | null = null;
   private currentListeners = new Set<() => void>();
+  /** Dernière commande au moment de l'enregistrement ou de l'ouverture. */
+  private cleanAt: Command | null = null;
+  /**
+   * Changement de design en attente d'une réponse : enregistrer, ne pas enregistrer, rester.
+   * label complète « avant… » : « d’ouvrir « Support » », « de commencer un nouveau design ».
+   */
+  pendingSwitch: { label: string; run: () => Feedback } | null = null;
+  private pendingListeners = new Set<() => void>();
+
+  /** Modifications depuis l'ouverture ou le dernier enregistrement ? */
+  get dirty(): boolean {
+    return this.history.last !== this.cleanAt && this.doc.all().length > 0;
+  }
+
+  onPendingChange(listener: () => void): () => void {
+    this.pendingListeners.add(listener);
+    return () => this.pendingListeners.delete(listener);
+  }
 
   /** Exécute une phrase. Si une partie est incomprise, rien n'est exécuté. */
   runText(text: string): Feedback {
@@ -79,11 +97,34 @@ export class Editor {
       const feedback = this.run(action);
       messages.push(feedback.message);
       if (!feedback.ok) return { ok: false, message: messages.join(' · ') };
+      // Une question attend sa réponse : la suite de la phrase n'est pas exécutée.
+      if (this.pendingSwitch) break;
     }
     return { ok: true, message: messages.join(' · ') };
   }
 
   run(action: Action): Feedback {
+    // Question en cours (modifications non enregistrées avant de changer de design).
+    const pending = this.pendingSwitch;
+    if (pending) {
+      if (action.type === 'save') {
+        const saved = this.save(action.name);
+        if (!saved.ok) return saved;
+        this.setPending(null);
+        return { ok: true, message: `${saved.message} · ${pending.run().message}` };
+      }
+      if (action.type === 'confirm' && action.answer === 'discard') {
+        this.setPending(null);
+        return pending.run();
+      }
+      if ((action.type === 'confirm' && action.answer === 'cancel') || action.type === 'undo') {
+        this.setPending(null);
+        return { ok: true, message: `On reste sur « ${this.current?.nom ?? 'Design sans nom'} »` };
+      }
+      // Toute autre commande : la question est abandonnée, on reste sur ce design.
+      this.setPending(null);
+    }
+    if (action.type === 'confirm') return { ok: false, message: 'Aucune question en attente' };
     // Sur la page des designs, « suivant », « fermer » et « design 3 » visent la page.
     if (this.pages?.isOpen && action.type === 'tinkercad') {
       const { op } = action;
@@ -121,7 +162,7 @@ export class Editor {
       case 'selectAll': {
         const ids = this.doc.all().map((s) => s.id);
         this.setSelection(ids);
-        return { ok: true, message: ids.length ? `${ids.length} formes sélectionnées` : 'La scène est vide' };
+        return { ok: true, message: ids.length ? (ids.length > 1 ? `${ids.length} formes sélectionnées` : "1 forme sélectionnée") : 'La scène est vide' };
       }
       case 'deselect':
         this.setSelection([]);
@@ -138,8 +179,7 @@ export class Editor {
         const command = this.history.undo();
         this.pruneSelection();
         if (!command) return { ok: false, message: 'Rien à annuler' };
-        const back = command instanceof ReplaceScene ? ` · de retour sur « ${this.current?.nom ?? 'Design sans nom'} » : « enregistrer » le garde` : '';
-        return { ok: true, message: `Annulé : ${command.label}${back}` };
+        return { ok: true, message: `Annulé : ${command.label}` };
       }
       case 'redo': {
         const command = this.history.redo();
@@ -286,6 +326,7 @@ export class Editor {
       return { ok: false, message: `Enregistrement impossible : ${error instanceof Error ? error.message : String(error)}` };
     }
     this.setCurrent(target);
+    this.cleanAt = this.history.last;
     return { ok: true, message: `Design « ${target.nom} » enregistré (${shapes.length} forme${shapes.length > 1 ? 's' : ''})` };
   }
 
@@ -311,12 +352,42 @@ export class Editor {
   }
 
   newDesign(): Feedback {
+    return this.guardSwitch('de commencer un nouveau design', () => {
+      if (this.pages?.isOpen) this.pages.run({ kind: 'close' });
+      if (this.tinkercad?.active) this.tinkercad.run({ kind: 'close' });
+      this.switchScene('Nouveau design', [], null);
+      return { ok: true, message: 'Nouveau design : la scène est vide' };
+    });
+  }
+
+  /**
+   * Avant de quitter le design ouvert : s'il a des modifications non enregistrées, on demande
+   * d'abord (« enregistrer », « ne pas enregistrer » ou « rester »).
+   */
+  private guardSwitch(label: string, run: () => Feedback): Feedback {
+    if (!this.dirty) return run();
     if (this.pages?.isOpen) this.pages.run({ kind: 'close' });
     if (this.tinkercad?.active) this.tinkercad.run({ kind: 'close' });
-    if (this.doc.all().length > 0) this.history.run(new ReplaceScene('Nouveau design', [], this.switchTo(null)));
-    else this.setCurrent(null);
+    this.setPending({ label, run });
+    const nom = this.current?.nom ?? 'Design sans nom';
+    return {
+      ok: true,
+      message: `« ${nom} » a des modifications non enregistrées. Dites « enregistrer », « ne pas enregistrer » ou « rester »`,
+    };
+  }
+
+  /** Remplace la scène par un autre design, qui part avec un historique vide. */
+  private switchScene(label: string, shapes: readonly Shape[], next: { id: string; nom: string } | null): void {
+    if (this.doc.all().length > 0 || shapes.length > 0) this.history.run(new ReplaceScene(label, shapes));
+    this.history.clear();
+    this.cleanAt = null;
     this.setSelection([]);
-    return { ok: true, message: 'Nouveau design : la scène est vide (« annuler » rend l\'ancienne)' };
+    this.setCurrent(next);
+  }
+
+  private setPending(pending: { label: string; run: () => Feedback } | null): void {
+    this.pendingSwitch = pending;
+    for (const listener of this.pendingListeners) listener();
   }
 
   /**
@@ -324,12 +395,15 @@ export class Editor {
    * « annuler » rend la scène d'avant.
    */
   importDesign(nom: string, shapes: readonly Omit<Shape, 'id'>[]): Feedback {
+    return this.guardSwitch(`d’ouvrir « ${nom} »`, () => this.doImport(nom, shapes));
+  }
+
+  private doImport(nom: string, shapes: readonly Omit<Shape, 'id'>[]): Feedback {
     if (this.tinkercad?.active) this.tinkercad.run({ kind: 'close' });
     if (this.pages?.isOpen) this.pages.run({ kind: 'close' });
     // La scène est remplacée en entier : les numéros repartent de 1.
     const placed = shapes.map((shape, i) => ({ ...shape, id: i + 1 }));
-    this.history.run(new ReplaceScene(`Ouverture de « ${nom} »`, placed, this.switchTo({ id: newDesignId(), nom })));
-    this.setSelection([]);
+    this.switchScene(`Ouverture de « ${nom} »`, placed, { id: newDesignId(), nom });
     this.camera?.frameAll?.();
     const editable = placed.filter((s) => s.kind !== 'maillage').length;
     const imported = placed.length - editable;
@@ -345,24 +419,18 @@ export class Editor {
   openSaved(id: string): Feedback {
     const design = this.store?.load(id);
     if (!design) return { ok: false, message: 'Design introuvable' };
-    if (this.tinkercad?.active) this.tinkercad.run({ kind: 'close' });
-    const previous = this.current;
-    this.history.run(new ReplaceScene(`Ouverture de « ${design.nom} »`, design.formes, this.switchTo({ id: design.id, nom: design.nom })));
-    this.setSelection([]);
-    this.camera?.frameAll?.();
-    const back = previous ? ` : « annuler » revient à « ${previous.nom} », avec vos changements` : ' (« annuler » rend la scène d’avant)';
-    return { ok: true, message: `Design « ${design.nom} » ouvert${back}` };
+    return this.guardSwitch(`d’ouvrir « ${design.nom} »`, () => {
+      if (this.tinkercad?.active) this.tinkercad.run({ kind: 'close' });
+      if (this.pages?.isOpen) this.pages.run({ kind: 'close' });
+      this.switchScene(`Ouverture de « ${design.nom} »`, design.formes, { id: design.id, nom: design.nom });
+      this.camera?.frameAll?.();
+      return { ok: true, message: `Design « ${design.nom} » ouvert` };
+    });
   }
 
   onCurrentChange(listener: () => void): () => void {
     this.currentListeners.add(listener);
     return () => this.currentListeners.delete(listener);
-  }
-
-  /** Le design ouvert suit le remplacement de scène, dans les deux sens. */
-  private switchTo(after: { id: string; nom: string } | null): (applied: boolean) => void {
-    const before = this.current;
-    return (applied) => this.setCurrent(applied ? after : before);
   }
 
   private setCurrent(current: { id: string; nom: string } | null): void {

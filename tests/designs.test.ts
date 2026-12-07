@@ -37,22 +37,28 @@ describe('enregistrer et ouvrir', () => {
     expect(editor.current!.nom).toBe('Copie');
   });
 
-  it('ouvre un design à la place de la scène, et « annuler » rend l’ancienne', () => {
+  it('ouvre un design à la place de la scène, avec un historique à lui', () => {
     const editor = editorWithStore();
     editor.runText('cube puis cône puis enregistrer sous Deux formes');
     const id = editor.current!.id;
+    expect(editor.dirty).toBe(false);
     editor.runText('nouveau design');
     expect(editor.doc.all()).toHaveLength(0);
     expect(editor.current).toBeNull();
+    expect(editor.history.canUndo).toBe(false);
     editor.runText('tore');
-    expect(editor.openSaved(id).ok).toBe(true);
+    expect(editor.dirty).toBe(true);
+    // Modifications non enregistrées : on demande d'abord.
+    expect(editor.openSaved(id).message).toContain('non enregistrées');
+    expect(editor.pendingSwitch).not.toBeNull();
+    expect(editor.doc.all().map((s) => s.kind)).toEqual(['tore']);
+    editor.runText('ne pas enregistrer');
     expect(editor.doc.all().map((s) => s.kind)).toEqual(['boite', 'cone']);
     expect(editor.current!.nom).toBe('Deux formes');
-    editor.runText('annuler');
-    expect(editor.doc.all().map((s) => s.kind)).toEqual(['tore']);
-    expect(editor.current).toBeNull();
+    expect(editor.history.canUndo).toBe(false);
+    expect(editor.runText('annuler').ok).toBe(false);
     // Les numéros ne sont jamais réutilisés, même après une ouverture.
-    editor.runText('rétablir puis sphère');
+    editor.runText('sphère');
     expect(editor.doc.all().map((s) => s.id)).toEqual([1, 2, 4]);
   });
 });
@@ -117,21 +123,26 @@ describe('renommer, vue 2D', () => {
 });
 
 describe('annuler une ouverture, aperçu Tinkercad, cadrer', () => {
-  it('« annuler » après une ouverture revient au design modifié, qu’on peut enregistrer', () => {
+  it('avant d’ouvrir un autre design : enregistrer, ne pas enregistrer ou rester', () => {
     const editor = editorWithStore();
     editor.runText('cube puis enregistrer sous Premier');
     const premier = editor.current!.id;
-    editor.runText('sphère puis enregistrer sous Second');
+    editor.runText('nouveau design puis sphère puis enregistrer sous Second');
     const second = editor.current!.id;
     editor.openSaved(premier);
     editor.runText('cône'); // modifié, pas enregistré
-    editor.openSaved(second);
-    expect(editor.current!.nom).toBe('Second');
-    expect(editor.runText('annuler').message).toContain('de retour sur « Premier »');
+    expect(editor.openSaved(second).message).toContain('« Premier » a des modifications non enregistrées');
+    expect(editor.runText('rester').message).toContain('On reste sur « Premier »');
     expect(editor.current!.nom).toBe('Premier');
+    expect(editor.history.canUndo).toBe(true); // l'historique du design est intact
+    editor.openSaved(second);
     editor.runText('enregistrer');
+    expect(editor.current!.nom).toBe('Second');
     expect(editor.store!.load(premier)!.formes.map((s) => s.kind)).toEqual(['boite', 'cone']);
-    expect(editor.store!.load(second)!.formes.map((s) => s.kind)).toEqual(['boite', 'sphere']);
+    expect(editor.store!.load(second)!.formes.map((s) => s.kind)).toEqual(['sphere']);
+    expect(editor.dirty).toBe(false);
+    expect(actions('non')).toEqual([{ type: 'confirm', answer: 'discard' }]);
+    expect(actions('oui')).toEqual([{ type: 'save' }]);
   });
 
   it('pendant l’aperçu Tinkercad, la scène est en lecture seule et « enregistrer » convertit', () => {

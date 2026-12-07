@@ -36,6 +36,8 @@ export type Action =
   | { type: 'newDesign' }
   | { type: 'rename'; name: string }
   | { type: 'projection'; mode: Projection | 'toggle' }
+  /** Réponse à « enregistrer les modifications ? » : save passe par « enregistrer ». */
+  | { type: 'confirm'; answer: 'discard' | 'cancel' }
   /** Centrer la vue et le zoom sur la sélection, ou sur toute la scène. */
   | { type: 'frame' }
   | { type: 'tinkercad'; op: TinkercadOp };
@@ -213,6 +215,8 @@ function parseOne(phrase: string): Action | string {
   const projection = parseProjection(tokens);
   if (projection) return projection;
   if (isFrame(tokens)) return { type: 'frame' };
+  const answer = parseConfirm(tokens);
+  if (answer) return answer;
 
   // Annuler / rétablir
   if (['annuler', 'annule', 'defaire', 'defais', 'retour'].includes(first)) return { type: 'undo' };
@@ -481,6 +485,7 @@ export const HELP_TEXT = [
   'Bibliothèque à droite : « bibliothèque » (afficher ou masquer), « formes »',
   'Designs : « enregistrer », « enregistrer sous Support téléphone », « renommer Boîte à vis », « nouveau design », « designs » (page des designs)',
   'Page des designs : « mes designs », « onglet tinkercad », « ouvrir 3 », « page suivante », « chercher fauteuil », « tout afficher », « éditeur »',
+  'Clavier (lettres et chiffres quand le champ de commande est vide) : F cadrer, H perçage, S solide, 1 dessus, 2 face, 3 côté, 5 vue 2D, Origine accueil, + et − zoom, B bibliothèque, E modifier, L liste, Page préc. / suiv., flèches déplacer, Ctrl+S enregistrer, Ctrl+Z annuler, Ctrl+Y rétablir, Ctrl+C copier, Ctrl+V coller, Ctrl+D dupliquer, Ctrl+A tout, Suppr supprimer, Échap aucun / fermer, Ctrl+O designs, Alt+N nouveau, F1 aide',
   'Vue : « vue dessus », « vue face », « vue droite », « vue iso », « zoom avant », « zoom arrière », « vue 2D » (orthogonale), « perspective », « cadrer » (centre la vue sur la sélection ou sur tout)',
   'Clavier : flèches pour déplacer la sélection, Ctrl+flèche haut ou bas pour monter ou descendre',
   'Enchaîner : « cube 20 puis monter 10 »',
@@ -496,4 +501,15 @@ function isFrame(tokens: string[]): boolean {
   if (FRAME_WORDS.has(tokens[0])) return true;
   const text = tokens.join(' ');
   return text === 'tout voir' || text === 'voir tout' || /^vue d ?ensemble$/.test(text);
+}
+
+/** Réponses à la question posée avant de quitter un design modifié. */
+function parseConfirm(tokens: string[]): Action | null {
+  const text = tokens.join(' ');
+  if (text === 'oui') return { type: 'save' };
+  if (['non', 'ne pas enregistrer', 'ne pas sauvegarder', 'sans enregistrer', 'sans sauvegarder', 'ignorer', 'abandonner les modifications', 'ignorer les modifications'].includes(text)) {
+    return { type: 'confirm', answer: 'discard' };
+  }
+  if (['rester', 'reste', 'je reste', 'rester ici', 'rester sur ce design'].includes(text)) return { type: 'confirm', answer: 'cancel' };
+  return null;
 }

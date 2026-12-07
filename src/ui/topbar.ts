@@ -88,6 +88,7 @@ export function buildTopbar(root: HTMLElement, editor: Editor, commandBar: Comma
     name.title = 'Cliquer pour renommer, ou dire « renommer » suivi du nom';
   }
   editor.doc.onChange(refresh);
+  editor.history.onChange(refresh);
   editor.onSelectionChange(refresh);
   editor.onCurrentChange(refreshName);
   refresh();

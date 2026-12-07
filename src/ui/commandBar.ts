@@ -41,6 +41,15 @@ export class CommandBar {
     this.input.focus({ preventScroll: true });
   }
 
+  get value(): string {
+    return this.input.value;
+  }
+
+  clear(): void {
+    window.clearTimeout(this.timer);
+    this.input.value = '';
+  }
+
   get isEmpty(): boolean {
     return this.input.value.trim() === '';
   }

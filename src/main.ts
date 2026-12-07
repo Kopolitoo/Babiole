@@ -8,6 +8,8 @@ import { Library } from './ui/library';
 import { createDesignStore } from './ui/storage';
 import { TinkercadPanel } from './ui/tinkercadPanel';
 import { buildTopbar } from './ui/topbar';
+import { findShortcut, isPrintable } from './ui/shortcuts';
+import { buildSavePrompt } from './ui/savePrompt';
 import { buildViewNav } from './ui/viewNav';
 import { Viewport } from './view/viewport';
 
@@ -33,6 +35,7 @@ const viewport = new Viewport(viewportRoot, editor, (id, additive) => {
 const topbar = buildTopbar(document.querySelector<HTMLElement>('#topbar')!, editor, commandBar);
 const tinkercadSlot = topbar.slot;
 buildViewNav(viewportRoot, commandBar, viewport);
+buildSavePrompt(viewportRoot, editor, commandBar);
 
 const library = new Library(document.querySelector<HTMLElement>('#library')!, commandBar);
 editor.panels = library;
@@ -90,25 +93,41 @@ window.addEventListener(
   { capture: true },
 );
 
-// Raccourcis clavier, actifs quand le champ de commande est vide.
+// Raccourcis clavier, comme dans Tinkercad (liste dans ui/shortcuts.ts).
+// Le champ de commande a presque toujours le focus (Dragon y écrit) : les raccourcis ne
+// jouent que s'il est vide. Une lettre ou un chiffre seul s'y écrit d'abord ; s'il est
+// toujours seul un instant après (pas une phrase dictée ou tapée), il devient le raccourci.
+const SINGLE_KEY_DELAY_MS = 450;
 window.addEventListener('keydown', (event) => {
   const target = event.target as HTMLElement;
-  if (target instanceof HTMLInputElement && target.id !== 'command-input') return; // saisie du nom, par exemple
-  if (!commandBar.isEmpty) return;
-  const ctrl = event.ctrlKey || event.metaKey;
-  const key = event.key.toLowerCase();
-  let phrase: string | null = null;
-  if (ctrl && key === 'z' && !event.shiftKey) phrase = 'annuler';
-  else if (ctrl && (key === 'y' || (key === 'z' && event.shiftKey))) phrase = 'rétablir';
-  else if (ctrl && key === 'd') phrase = 'dupliquer';
-  else if (ctrl && key === 's') phrase = 'enregistrer';
-  else if (ctrl && key === 'c') phrase = 'copier';
-  else if (ctrl && key === 'v') phrase = 'coller';
-  else if (event.key === 'Delete') phrase = 'supprimer';
-  if (phrase) {
-    event.preventDefault();
-    commandBar.runPhrase(phrase);
+  const inCommand = target.id === 'command-input';
+  const inOtherField = (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) && !inCommand;
+  if (inOtherField || event.repeat) return; // saisie du nom, par exemple
+  if (inCommand && !commandBar.isEmpty) return;
+  const shortcut = findShortcut(event, {
+    viewerActive: tinkercad.viewer.active,
+    pageOpen: page?.isOpen ?? false,
+    hasSelection: editor.selectedIds().length > 0 || (tinkercad.viewer.active && tinkercad.hasSelection),
+    pendingQuestion: editor.pendingSwitch !== null,
+  });
+  if (!shortcut?.phrase) return;
+  const phrase = shortcut.phrase;
+  if (isPrintable(shortcut) && inCommand) {
+    const typed = event.key;
+    window.setTimeout(() => {
+      if (commandBar.value !== typed) return;
+      commandBar.clear();
+      commandBar.runPhrase(phrase);
+    }, SINGLE_KEY_DELAY_MS);
+    return;
   }
+  event.preventDefault();
+  commandBar.runPhrase(phrase);
+});
+
+// Fermer l'onglet avec des modifications non enregistrées : le navigateur demande confirmation.
+window.addEventListener('beforeunload', (event) => {
+  if (editor.dirty) event.preventDefault();
 });
 
 commandBar.focus();

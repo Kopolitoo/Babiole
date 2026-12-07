@@ -27,6 +27,10 @@ export class TinkercadPanel implements TinkercadDisplay {
   private objects: THREE.Group[] = [];
   private badges: HTMLElement[] = [];
   private readonly selected = new Set<number>();
+
+  get hasSelection(): boolean {
+    return this.selected.size > 0;
+  }
   private ready: Promise<unknown> = Promise.resolve();
   private design: TcDesignFile | null = null;
   private readonly navigation = document.createElement('div');

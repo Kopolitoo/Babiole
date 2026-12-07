@@ -830,3 +830,34 @@ button {
   text-align: center;
   font-size: 19px;
 }
+
+/* --- Question « enregistrer les modifications ? » --- */
+.save-prompt {
+  position: absolute;
+  z-index: 5;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  max-width: 760px;
+  padding: 20px 24px;
+  border-radius: var(--radius);
+  border-left: 8px solid #e8853e;
+  background: #fff;
+  box-shadow: var(--shadow);
+}
+
+.save-prompt h2 {
+  margin: 0 0 16px;
+  font-size: 22px;
+}
+
+.save-prompt-actions {
+  display: flex;
+  gap: 12px;
+}
+
+.save-prompt-actions .tool {
+  flex: 1;
+  border-color: var(--border);
+  font-size: 16px;
+}

@@ -1,5 +1,6 @@
 import type { CommandBar } from './commandBar';
 import { ICONS, type IconName } from './icons';
+import { shortcutLabel } from './shortcuts';
 
 export interface PhraseButtonSpec {
   /** Texte visible : Dragon vise le bouton par ce nom (« cliquer Annuler »). */
@@ -29,7 +30,10 @@ export function phraseButton(commandBar: CommandBar, spec: PhraseButtonSpec): HT
   text.textContent = spec.text;
   button.append(text);
   const phraseOf = () => (typeof spec.phrase === 'function' ? spec.phrase() : spec.phrase);
-  const refreshTitle = () => (button.title = `Dire : « ${phraseOf()} »`);
+  const refreshTitle = () => {
+    const key = shortcutLabel(phraseOf());
+    button.title = `Dire : « ${phraseOf()} »${key ? ` · Touche : ${key}` : ''}`;
+  };
   refreshTitle();
   button.addEventListener('pointerenter', refreshTitle);
   button.addEventListener('click', () => commandBar.runPhrase(phraseOf()));
