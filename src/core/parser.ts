@@ -4,6 +4,7 @@
  * à la ponctuation ajoutée, et accepte les nombres écrits en lettres.
  */
 import type { ShapeKind, Vec3 } from './document';
+import type { DesignsTab, PageOp } from './designs';
 import { SHAPE_WORDS } from './shapes';
 
 export type Axis = 'x' | 'y' | 'z';
@@ -25,6 +26,9 @@ export type Action =
   | { type: 'hole'; hole: boolean }
   | { type: 'resize'; size: Partial<Vec3> }
   | { type: 'library'; visible: boolean | 'toggle'; tab?: LibraryTab }
+  | { type: 'page'; op: PageOp }
+  | { type: 'save'; name?: string }
+  | { type: 'newDesign' }
   | { type: 'tinkercad'; op: TinkercadOp };
 
 /** Commandes de la visionneuse de designs Tinkercad sauvegardés. */
@@ -38,7 +42,7 @@ export type TinkercadOp =
   | { kind: 'close' };
 
 /** Onglets de la bibliothèque, à droite de l'écran. */
-export type LibraryTab = 'formes' | 'designs';
+export type LibraryTab = 'formes';
 
 export type ParseResult = { ok: true; actions: Action[] } | { ok: false; error: string };
 
@@ -192,10 +196,18 @@ function parseOne(phrase: string): Action | string {
   const first = tokens[0];
   const rest = tokens.slice(1).join(' ');
 
+  // Page des designs : avant « annuler » (qui prend « retour ») et la suppression (« effacer »).
+  const page = parsePage(tokens);
+  if (page) return page;
+
   // Annuler / rétablir
   if (['annuler', 'annule', 'defaire', 'defais', 'retour'].includes(first)) return { type: 'undo' };
   if (['retablir', 'retablis', 'refaire', 'refais'].includes(first)) return { type: 'redo' };
   if (['aide', 'aider', 'commandes'].includes(first)) return { type: 'help' };
+
+  if (['nouveau', 'nouvelle'].includes(first) && ['design', 'scene', 'projet', 'dessin'].includes(tokens[1]) && tokens.length === 2) {
+    return { type: 'newDesign' };
+  }
 
   // Bibliothèque (panneau de droite) : avant la visionneuse, qui prend « fermer ».
   const library = parseLibrary(tokens);
@@ -317,16 +329,51 @@ function parseLibrary(all: string[]): Action | null {
   const tokens = all.filter((t) => !FILLER.has(t));
   const [first] = tokens;
   if (first === 'formes' && tokens.length === 1) return { type: 'library', visible: true, tab: 'formes' };
-  if (first === 'onglet') {
-    if (tokens[1] === 'formes' || tokens[1] === 'forme') return { type: 'library', visible: true, tab: 'formes' };
-    if (DESIGN_WORDS.has(tokens[1]) || tokens[1] === 'tinkercad') return { type: 'library', visible: true, tab: 'designs' };
-  }
+  if (first === 'onglet' && (tokens[1] === 'formes' || tokens[1] === 'forme')) return { type: 'library', visible: true, tab: 'formes' };
   const index = tokens.findIndex((t) => t === 'bibliotheque' || t === 'catalogue');
   if (index === -1 || index > 1) return null;
   if (index === 0) return { type: 'library', visible: 'toggle' };
   if (['afficher', 'affiche', 'montrer', 'montre', 'ouvrir', 'ouvre'].includes(first)) return { type: 'library', visible: true };
   if (['masquer', 'masque', 'cacher', 'cache', 'fermer', 'ferme', 'replier', 'replie'].includes(first)) return { type: 'library', visible: false };
   return null;
+}
+
+const PAGE_TABS: Record<string, DesignsTab> = { babiole: 'babiole', tinkercad: 'tinkercad', designs: 'tinkercad', design: 'tinkercad' };
+
+function parsePage(tokens: string[]): Action | null {
+  const op = (o: PageOp): Action => ({ type: 'page', op: o });
+  const words = tokens.filter((t) => !FILLER.has(t));
+  const [first, second] = words;
+  if (first === 'mes' && DESIGN_WORDS.has(second)) return op({ kind: 'open', tab: 'babiole' });
+  if (DESIGN_WORDS.has(first) && words.length === 1) return op({ kind: 'open' });
+  if (first === 'designs' && second in PAGE_TABS) return op({ kind: 'open', tab: PAGE_TABS[second] });
+  if (first === 'onglet' && second in PAGE_TABS) return op({ kind: 'open', tab: PAGE_TABS[second] });
+  if (first === 'page' && ['suivante', 'suivant'].includes(second)) return op({ kind: 'next' });
+  if (first === 'page' && ['precedente', 'precedent'].includes(second)) return op({ kind: 'previous' });
+  if (first === 'editeur' || (['retour', 'revenir', 'retourner'].includes(first) && second === 'editeur')) return op({ kind: 'close' });
+  if (['fermer', 'ferme', 'quitter'].includes(first) && ['page', 'designs'].includes(second)) return op({ kind: 'close' });
+  if (['chercher', 'cherche', 'rechercher', 'recherche', 'filtrer', 'filtre', 'trouver', 'trouve'].includes(first)) {
+    return op({ kind: 'search', query: words.slice(1).join(' ') });
+  }
+  if ((['effacer', 'efface', 'vider', 'vide'].includes(first) && second === 'recherche') || (first === 'tout' && second === 'afficher')) {
+    return op({ kind: 'search', query: '' });
+  }
+  if (['ouvrir', 'ouvre'].includes(first) && words.length >= 2) {
+    const n = readNumber(words, 1);
+    if (n && n.next === words.length && n.value >= 1) return op({ kind: 'pick', number: Math.round(n.value) });
+  }
+  return null;
+}
+
+/**
+ * « enregistrer sous Support téléphone » : le nom est pris dans le texte d'origine,
+ * avec ses accents et majuscules. Renvoie null si la phrase n'est pas un enregistrement.
+ */
+function parseSave(text: string): Action | null {
+  const match = /^\s*(?:enregistrer|enregistre|sauvegarder|sauvegarde)\b(?:\s+(?:sous|comme))?(?:\s+(?:le\s+)?(?:nom|design))?\s*(.*)$/i.exec(text);
+  if (!match) return null;
+  const name = match[1].replace(/[«»"“”]/g, '').replace(/[.!?,;:]+$/, '').trim();
+  return name ? { type: 'save', name } : { type: 'save' };
 }
 
 const DESIGN_WORDS = new Set(['design', 'designs', 'modele', 'modeles', 'conception', 'conceptions']);
@@ -345,7 +392,7 @@ function parseTinkercad(tokens: string[]): Action | string | null {
   if (['precedent', 'precedente'].includes(first) || (DESIGN_WORDS.has(first) && ['precedent', 'precedente'].includes(second))) {
     return op({ kind: 'previous' });
   }
-  if (first === 'liste' || (DESIGN_WORDS.has(first) && tokens.length === 1)) return op({ kind: 'list' });
+  if (first === 'liste') return op({ kind: 'list' });
   if (first === 'mode' || first === 'pieces' || first === 'final' || first === 'detail' || first === 'calcule') {
     const word = first === 'mode' ? second : first;
     if (word === 'pieces' || word === 'piece' || word === 'detail') return op({ kind: 'mode', mode: 'pieces' });
@@ -366,12 +413,17 @@ function parseTinkercad(tokens: string[]): Action | string | null {
 
 /** Plusieurs commandes peuvent s'enchaîner avec « puis » ou « ensuite ». */
 export function parse(text: string): ParseResult {
-  const normalized = normalize(text);
-  if (!normalized) return { ok: false, error: 'Phrase vide' };
-  const phrases = normalized.split(/\b(?:puis|ensuite|et puis)\b/).map((p) => p.trim()).filter(Boolean);
+  if (!normalize(text)) return { ok: false, error: 'Phrase vide' };
+  // Découpe sur le texte d'origine : un nom de design garde ses accents.
+  const phrases = text.split(/(?<![\p{L}\d])(?:et puis|puis|ensuite)(?![\p{L}\d])/iu).filter((p) => normalize(p));
   const actions: Action[] = [];
-  for (const phrase of phrases) {
-    const result = parseOne(phrase);
+  for (const raw of phrases) {
+    const save = parseSave(raw);
+    if (save) {
+      actions.push(save);
+      continue;
+    }
+    const result = parseOne(normalize(raw));
     if (typeof result === 'string') return { ok: false, error: result };
     actions.push(result);
   }
@@ -385,7 +437,9 @@ export const HELP_TEXT = [
   'Autres formes : « cône », « pyramide », « toit », « coin », « demi-cylindre », « demi-sphère », « tore », « tube », « paraboloïde », « prisme »',
   'Dimensions : « longueur 30 », « largeur 20 », « hauteur 10 », « diamètre 15 », « taille 30 20 10 »',
   'Modifier : « dupliquer », « trou », « solide », « supprimer », « annuler », « rétablir »',
-  'Bibliothèque à droite : « bibliothèque » (afficher ou masquer), « formes », « liste » (designs Tinkercad)',
+  'Bibliothèque à droite : « bibliothèque » (afficher ou masquer), « formes »',
+  'Designs : « enregistrer », « enregistrer sous Support téléphone », « nouveau design », « designs » (page des designs)',
+  'Page des designs : « mes designs », « onglet tinkercad », « ouvrir 3 », « page suivante », « chercher fauteuil », « tout afficher », « éditeur »',
   'Vue : « vue dessus », « vue face », « vue droite », « vue iso », « zoom avant », « zoom arrière »',
   'Enchaîner : « cube 20 puis monter 10 »',
   'Tinkercad : « ouvrir tinkercad », « design 12 », « design boîte à bruit », « suivant », « précédent », « mode final », « mode calculé », « mode pièces », « liste », « fermer »',

@@ -46,14 +46,17 @@ export class TinkercadViewer implements TinkercadControl {
     return this.library && this.position >= 0 ? (this.library.index[this.position] ?? null) : null;
   }
 
-  setLibrary(library: TinkercadLibrary): Feedback {
+  /**
+   * @param quiet au démarrage, la bibliothèque déjà importée est reprise
+   *   sans quitter l'éditeur ni ouvrir la liste.
+   */
+  setLibrary(library: TinkercadLibrary, quiet = false): Feedback {
     this.library = library;
     this.position = -1;
     this.design = null;
-    this.active = true;
-    this.display.showList(true);
+    if (!quiet) this.display.showList(true);
     this.display.changed();
-    return { ok: true, message: `${library.index.length} designs Tinkercad trouvés. Dites « design » suivi d'un numéro ou d'un nom.` };
+    return { ok: true, message: `${library.index.length} designs Tinkercad trouvés. Dites « ouvrir » et le numéro, ou « chercher » et un mot du nom.` };
   }
 
   run(op: TinkercadOp): Feedback {
@@ -70,15 +73,15 @@ export class TinkercadViewer implements TinkercadControl {
       return { ok: true, message: "Retour à l'éditeur" };
     }
     const library = this.library;
+    if (op.kind === 'list') {
+      // La page des designs explique comment ouvrir une sauvegarde s'il n'y en a pas.
+      this.display.showList(true);
+      return { ok: true, message: library ? `${library.index.length} designs Tinkercad` : 'Aucune sauvegarde Tinkercad importée' };
+    }
     if (!library) {
       return { ok: false, message: 'Aucune bibliothèque Tinkercad ouverte : dites « ouvrir tinkercad »' };
     }
     switch (op.kind) {
-      case 'list':
-        this.active = true;
-        this.display.showList(true);
-        this.display.changed();
-        return { ok: true, message: `${library.index.length} designs` };
       case 'mode':
         this.mode = op.mode;
         if (this.design) this.display.show(this.design, this.mode);

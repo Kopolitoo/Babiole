@@ -1,0 +1,91 @@
+import { describe, expect, it } from 'vitest';
+import { MemoryDesignStore, type PageOp } from '../src/core/designs';
+import { Editor, type PageControl } from '../src/core/editor';
+import { parse, type Action } from '../src/core/parser';
+
+function actions(text: string): Action[] {
+  const result = parse(text);
+  if (!result.ok) throw new Error(result.error);
+  return result.actions;
+}
+
+function editorWithStore(): Editor {
+  const editor = new Editor();
+  editor.store = new MemoryDesignStore();
+  return editor;
+}
+
+describe('enregistrer et ouvrir', () => {
+  it('comprend les phrases, en gardant accents et majuscules du nom', () => {
+    expect(actions('Enregistrer')).toEqual([{ type: 'save' }]);
+    expect(actions('Enregistrer sous Support téléphone.')).toEqual([{ type: 'save', name: 'Support téléphone' }]);
+    expect(actions('sauvegarder « Boîte à bruit »')).toEqual([{ type: 'save', name: 'Boîte à bruit' }]);
+    expect(actions('nouveau design')).toEqual([{ type: 'newDesign' }]);
+  });
+
+  it('enregistre, écrase, puis crée un autre design avec « enregistrer sous »', () => {
+    const editor = editorWithStore();
+    expect(editor.runText('enregistrer').ok).toBe(false); // scène vide
+    editor.runText('cube');
+    expect(editor.runText('enregistrer').message).toContain('Sans titre 1');
+    const first = editor.current!.id;
+    editor.runText('sphère puis enregistrer');
+    expect(editor.store!.list()).toHaveLength(1);
+    expect(editor.store!.load(first)!.formes).toHaveLength(2);
+    editor.runText('enregistrer sous Copie');
+    expect(editor.store!.list().map((d) => d.nom).sort()).toEqual(['Copie', 'Sans titre 1']);
+    expect(editor.current!.nom).toBe('Copie');
+  });
+
+  it('ouvre un design à la place de la scène, et « annuler » rend l’ancienne', () => {
+    const editor = editorWithStore();
+    editor.runText('cube puis cône puis enregistrer sous Deux formes');
+    const id = editor.current!.id;
+    editor.runText('nouveau design');
+    expect(editor.doc.all()).toHaveLength(0);
+    expect(editor.current).toBeNull();
+    editor.runText('tore');
+    expect(editor.openSaved(id).ok).toBe(true);
+    expect(editor.doc.all().map((s) => s.kind)).toEqual(['boite', 'cone']);
+    expect(editor.current!.nom).toBe('Deux formes');
+    editor.runText('annuler');
+    expect(editor.doc.all().map((s) => s.kind)).toEqual(['tore']);
+    // Les numéros ne sont jamais réutilisés, même après une ouverture.
+    editor.runText('rétablir puis sphère');
+    expect(editor.doc.all().map((s) => s.id)).toEqual([1, 2, 4]);
+  });
+});
+
+describe('page des designs', () => {
+  it('comprend les phrases', () => {
+    const op = (text: string) => (actions(text)[0] as { op: PageOp }).op;
+    expect(op('designs')).toEqual({ kind: 'open' });
+    expect(op('mes designs')).toEqual({ kind: 'open', tab: 'babiole' });
+    expect(op('onglet tinkercad')).toEqual({ kind: 'open', tab: 'tinkercad' });
+    expect(op('page suivante')).toEqual({ kind: 'next' });
+    expect(op('page précédente')).toEqual({ kind: 'previous' });
+    expect(op('chercher fauteuil vis')).toEqual({ kind: 'search', query: 'fauteuil vis' });
+    expect(op('effacer la recherche')).toEqual({ kind: 'search', query: '' });
+    expect(op('tout afficher')).toEqual({ kind: 'search', query: '' });
+    expect(op('ouvrir douze')).toEqual({ kind: 'pick', number: 12 });
+    expect(op('retour à l’éditeur')).toEqual({ kind: 'close' });
+    // « retour » seul reste « annuler », « ouvrir tinkercad » ouvre toujours un dossier.
+    expect(actions('retour')).toEqual([{ type: 'undo' }]);
+    expect(actions('ouvrir tinkercad')).toEqual([{ type: 'tinkercad', op: { kind: 'open' } }]);
+  });
+
+  it('quand la page est ouverte, « suivant », « fermer » et « design 3 » la visent', () => {
+    const editor = new Editor();
+    const received: PageOp[] = [];
+    const page: PageControl = {
+      isOpen: true,
+      run(op) {
+        received.push(op);
+        return { ok: true, message: 'ok' };
+      },
+    };
+    editor.pages = page;
+    editor.runText('suivant puis précédent puis design 3 puis fermer');
+    expect(received).toEqual([{ kind: 'next' }, { kind: 'previous' }, { kind: 'pick', number: 3 }, { kind: 'close' }]);
+  });
+});

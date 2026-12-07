@@ -24,6 +24,9 @@ export default defineConfig({
       },
     }),
   ],
+  // Toujours la même adresse : les designs enregistrés dans le navigateur y sont rattachés.
+  server: { port: 5173, strictPort: true },
+  preview: { port: 4173, strictPort: true },
   build: {
     // Three.js pèse lourd ; l'appli est mise en cache une fois pour toutes.
     chunkSizeWarningLimit: 1000,

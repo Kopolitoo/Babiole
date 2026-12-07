@@ -1,4 +1,5 @@
-import { AddShape, DuplicateShapes, KIND_NAMES, MoveShapes, RemoveShapes, UpdateShapes, defaultShape } from './commands';
+import { AddShape, DuplicateShapes, KIND_NAMES, MoveShapes, RemoveShapes, ReplaceScene, UpdateShapes, defaultShape } from './commands';
+import { newDesignId, type DesignStore, type PageOp } from './designs';
 import { SceneDocument, type Shape, type ShapeKind, type Vec3 } from './document';
 import { History } from './history';
 import { HELP_TEXT, parse, type Action, type LibraryTab, type TinkercadOp, type ViewName } from './parser';
@@ -22,6 +23,12 @@ export interface PanelControl {
   showLibrary(visible: boolean | 'toggle', tab?: LibraryTab): Feedback;
 }
 
+/** Ce que l'éditeur demande à la page des designs (plein écran). */
+export interface PageControl {
+  readonly isOpen: boolean;
+  run(op: PageOp): Feedback;
+}
+
 export interface Feedback {
   ok: boolean;
   message: string;
@@ -39,6 +46,12 @@ export class Editor {
   camera: CameraControl | null = null;
   tinkercad: TinkercadControl | null = null;
   panels: PanelControl | null = null;
+  pages: PageControl | null = null;
+  /** Où sont enregistrés les designs Babiole. */
+  store: DesignStore | null = null;
+  /** Design ouvert (null tant que la scène n'a jamais été enregistrée). */
+  current: { id: string; nom: string } | null = null;
+  private currentListeners = new Set<() => void>();
 
   /** Exécute une phrase. Si une partie est incomprise, rien n'est exécuté. */
   runText(text: string): Feedback {
@@ -54,6 +67,14 @@ export class Editor {
   }
 
   run(action: Action): Feedback {
+    // Sur la page des designs, « suivant », « fermer » et « design 3 » visent la page.
+    if (this.pages?.isOpen && action.type === 'tinkercad') {
+      const { op } = action;
+      if (op.kind === 'next') return this.pages.run({ kind: 'next' });
+      if (op.kind === 'previous') return this.pages.run({ kind: 'previous' });
+      if (op.kind === 'close') return this.pages.run({ kind: 'close' });
+      if (op.kind === 'show' && /^\d+$/.test(op.query)) return this.pages.run({ kind: 'pick', number: Number(op.query) });
+    }
     switch (action.type) {
       case 'create':
         return this.create(action.kind, action.dims);
@@ -107,6 +128,12 @@ export class Editor {
         return this.resize(action.size);
       case 'library':
         return this.panels ? this.panels.showLibrary(action.visible, action.tab) : { ok: false, message: 'Bibliothèque indisponible' };
+      case 'page':
+        return this.pages ? this.pages.run(action.op) : { ok: false, message: 'Page des designs indisponible' };
+      case 'save':
+        return this.save(action.name);
+      case 'newDesign':
+        return this.newDesign();
       case 'tinkercad':
         return this.tinkercad ? this.tinkercad.run(action.op) : { ok: false, message: 'Visionneuse Tinkercad indisponible' };
     }
@@ -153,6 +180,61 @@ export class Editor {
     const names: Record<keyof Vec3, string> = { x: 'longueur', y: 'largeur', z: 'hauteur' };
     const parts = (Object.keys(size) as (keyof Vec3)[]).map((k) => `${names[k]} ${size[k]} mm`);
     return { ok: true, message: `${target[0].toUpperCase()}${target.slice(1)} : ${parts.join(', ')}` };
+  }
+
+  /** « enregistrer » écrase le design ouvert ; « enregistrer sous Nom » en crée un nouveau. */
+  save(name?: string): Feedback {
+    if (!this.store) return { ok: false, message: 'Enregistrement indisponible' };
+    const shapes = this.doc.all();
+    if (shapes.length === 0) return { ok: false, message: 'La scène est vide : rien à enregistrer' };
+    const target =
+      name === undefined && this.current
+        ? this.current
+        : { id: newDesignId(), nom: name ?? this.untitledName() };
+    try {
+      this.store.save({ format: 'babiole-design', version: 1, id: target.id, nom: target.nom, modifie: new Date().toISOString(), formes: shapes });
+    } catch (error) {
+      return { ok: false, message: `Enregistrement impossible : ${error instanceof Error ? error.message : String(error)}` };
+    }
+    this.setCurrent(target);
+    return { ok: true, message: `Design « ${target.nom} » enregistré (${shapes.length} forme${shapes.length > 1 ? 's' : ''})` };
+  }
+
+  newDesign(): Feedback {
+    if (this.pages?.isOpen) this.pages.run({ kind: 'close' });
+    if (this.tinkercad?.active) this.tinkercad.run({ kind: 'close' });
+    if (this.doc.all().length > 0) this.history.run(new ReplaceScene('Nouveau design', []));
+    this.setSelection([]);
+    this.setCurrent(null);
+    return { ok: true, message: 'Nouveau design : la scène est vide (« annuler » rend l\'ancienne)' };
+  }
+
+  /** Ouvre un design enregistré à la place de la scène ; « annuler » rend l'ancienne. */
+  openSaved(id: string): Feedback {
+    const design = this.store?.load(id);
+    if (!design) return { ok: false, message: 'Design introuvable' };
+    if (this.tinkercad?.active) this.tinkercad.run({ kind: 'close' });
+    this.history.run(new ReplaceScene(`Ouverture de « ${design.nom} »`, design.formes));
+    this.setSelection([]);
+    this.setCurrent({ id: design.id, nom: design.nom });
+    return { ok: true, message: `Design « ${design.nom} » ouvert (« annuler » rend la scène d'avant)` };
+  }
+
+  onCurrentChange(listener: () => void): () => void {
+    this.currentListeners.add(listener);
+    return () => this.currentListeners.delete(listener);
+  }
+
+  private setCurrent(current: { id: string; nom: string } | null): void {
+    this.current = current;
+    for (const listener of this.currentListeners) listener();
+  }
+
+  private untitledName(): string {
+    const names = new Set(this.store?.list().map((d) => d.nom));
+    let n = 1;
+    while (names.has(`Sans titre ${n}`)) n++;
+    return `Sans titre ${n}`;
   }
 
   selectedShapes(): Shape[] {

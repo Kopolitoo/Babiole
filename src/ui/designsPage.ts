@@ -1,0 +1,368 @@
+import type { DesignsTab, PageOp } from '../core/designs';
+import type { Editor, Feedback, PageControl } from '../core/editor';
+import { normalize } from '../core/parser';
+import type { TcIndexEntry } from '../core/tinkercad';
+import type { TinkercadViewer } from '../core/tinkercadViewer';
+import { disposeMaterials, shapesObject, thumbnailRenderer } from '../view/thumbnails';
+import { buildDesignObject, disposeObject } from '../view/tinkercadView';
+import { phraseButton } from './buttons';
+import type { CommandBar } from './commandBar';
+import { ICONS } from './icons';
+import { idbGet, idbPut } from './storage';
+
+/** Une carte de la page : un design Babiole ou un design de la sauvegarde Tinkercad. */
+interface Card {
+  /** Numéro dit pour l'ouvrir (« ouvrir 12 ») ; pour Tinkercad, celui de « design 12 ». */
+  number: number;
+  title: string;
+  details: string;
+  /** Clé de la vignette en cache (change quand le design change). */
+  thumbKey: string;
+  thumbnail: () => Promise<string | null>;
+  open: () => Feedback;
+}
+
+const THUMB_SIZE = 220;
+const CARD_MIN_WIDTH = 240;
+const CARD_HEIGHT = 280;
+const DATE = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+
+/**
+ * Page plein écran pour parcourir les designs, comme le tableau de bord de Tinkercad :
+ * un onglet pour les designs Babiole enregistrés, un pour la sauvegarde Tinkercad importée.
+ * De grandes cartes numérotées, par pages (pas de défilement à viser au regard).
+ */
+export class DesignsPage implements PageControl {
+  private readonly root = document.createElement('section');
+  private readonly grid = document.createElement('div');
+  private readonly status = document.createElement('p');
+  private readonly searchInfo = document.createElement('div');
+  private readonly pageInfo = document.createElement('span');
+  private readonly tabButtons = new Map<DesignsTab, HTMLButtonElement>();
+  private readonly importButton: HTMLButtonElement;
+  private readonly previousButton: HTMLButtonElement;
+  private readonly nextButton: HTMLButtonElement;
+  private tab: DesignsTab | null = null;
+  private query = '';
+  private first = 0;
+  private perPage = 12;
+  private ticket = 0;
+  private readonly thumbs = new Map<string, string>();
+
+  constructor(
+    host: HTMLElement,
+    private readonly editor: Editor,
+    private readonly viewer: TinkercadViewer,
+    private readonly commandBar: CommandBar,
+  ) {
+    this.root.className = 'designs-page';
+    this.root.hidden = true;
+    this.root.setAttribute('aria-label', 'Designs');
+
+    const head = document.createElement('header');
+    head.className = 'page-head';
+    const title = document.createElement('h1');
+    title.textContent = 'Designs';
+    const tabs = document.createElement('div');
+    tabs.className = 'page-tabs';
+    tabs.setAttribute('role', 'tablist');
+    for (const [tab, text, phrase] of [
+      ['babiole', 'Mes designs Babiole', 'mes designs'],
+      ['tinkercad', 'Sauvegarde Tinkercad', 'onglet tinkercad'],
+    ] as const) {
+      const button = phraseButton(commandBar, { text, phrase, className: 'page-tab' });
+      button.setAttribute('role', 'tab');
+      this.tabButtons.set(tab, button);
+      tabs.append(button);
+    }
+    this.searchInfo.className = 'search-info';
+    const spacer = document.createElement('div');
+    spacer.className = 'spacer';
+    // Le sélecteur de dossier exige un vrai clic : la phrase l'ouvre dans ce même gestionnaire.
+    this.importButton = phraseButton(commandBar, { text: 'Importer une sauvegarde', icon: 'folder', phrase: 'ouvrir tinkercad' });
+    head.append(
+      title,
+      tabs,
+      this.searchInfo,
+      spacer,
+      phraseButton(commandBar, { text: 'Nouveau design', icon: 'plus', phrase: 'nouveau design' }),
+      this.importButton,
+      phraseButton(commandBar, { text: 'Éditeur', icon: 'close', phrase: 'éditeur' }),
+    );
+
+    this.status.className = 'page-status';
+    this.grid.className = 'page-grid';
+
+    const nav = document.createElement('footer');
+    nav.className = 'page-nav';
+    this.previousButton = phraseButton(commandBar, { text: 'Page précédente', icon: 'previous', phrase: 'page précédente', className: 'tool tool-wide' });
+    this.nextButton = phraseButton(commandBar, { text: 'Page suivante', icon: 'next', phrase: 'page suivante', className: 'tool tool-wide' });
+    this.pageInfo.className = 'page-info';
+    nav.append(this.previousButton, this.pageInfo, this.nextButton);
+
+    this.root.append(head, this.status, this.grid, nav);
+    host.append(this.root);
+
+    new ResizeObserver(() => {
+      if (this.isOpen && this.measure()) this.render();
+    }).observe(this.grid);
+    editor.onCurrentChange(() => {
+      if (this.isOpen) this.render();
+    });
+  }
+
+  get isOpen(): boolean {
+    return !this.root.hidden;
+  }
+
+  private setOpen(open: boolean): void {
+    this.root.hidden = !open;
+    document.body.classList.toggle('page-open', open);
+    if (!open) this.ticket++; // arrête le calcul des vignettes
+  }
+
+  /** Après l'import d'une sauvegarde, ou un enregistrement : rafraîchit si la page est visible. */
+  refresh(): void {
+    if (this.isOpen) this.render();
+  }
+
+  run(op: PageOp): Feedback {
+    switch (op.kind) {
+      case 'open': {
+        const tab = op.tab ?? this.tab ?? (this.editor.store?.list().length || !this.viewer.library ? 'babiole' : 'tinkercad');
+        if (tab !== this.tab) {
+          this.query = '';
+          this.first = 0;
+        }
+        this.tab = tab;
+        this.setOpen(true);
+        this.measure();
+        this.render();
+        const count = this.cards().length;
+        return {
+          ok: true,
+          message: tab === 'babiole'
+            ? `Mes designs Babiole : ${count}. Dites « ouvrir » et le numéro`
+            : this.viewer.library
+              ? `Sauvegarde Tinkercad : ${count} designs. Dites « ouvrir » et le numéro`
+              : 'Aucune sauvegarde Tinkercad importée : dites « ouvrir tinkercad »',
+        };
+      }
+      case 'close':
+        if (!this.isOpen) return { ok: false, message: 'La page des designs est déjà fermée' };
+        this.setOpen(false);
+        return { ok: true, message: "Retour à l'éditeur" };
+      case 'next':
+      case 'previous': {
+        if (!this.isOpen) return { ok: false, message: 'Ouvrez d’abord la page des designs : dites « designs »' };
+        const total = this.cards().length;
+        const target = this.first + (op.kind === 'next' ? this.perPage : -this.perPage);
+        if (target < 0 || target >= total) {
+          return { ok: false, message: op.kind === 'next' ? 'Vous êtes à la dernière page' : 'Vous êtes à la première page' };
+        }
+        this.first = target;
+        this.render();
+        return { ok: true, message: this.pageText(total) };
+      }
+      case 'search': {
+        if (!this.isOpen) this.run({ kind: 'open' });
+        this.query = op.query;
+        this.first = 0;
+        this.render();
+        const count = this.cards().length;
+        if (!op.query) return { ok: true, message: `Tous les designs : ${count}` };
+        return { ok: count > 0, message: count ? `${count} design${count > 1 ? 's' : ''} pour « ${op.query} »` : `Aucun design pour « ${op.query} »` };
+      }
+      case 'pick': {
+        if (!this.isOpen) this.run({ kind: 'open' });
+        const card = this.allCards().find((c) => c.number === op.number);
+        if (!card) return { ok: false, message: `Pas de design numéro ${op.number} dans cet onglet` };
+        this.setOpen(false);
+        return card.open();
+      }
+    }
+  }
+
+  // --- Cartes ---
+
+  private allCards(): Card[] {
+    return this.tab === 'tinkercad' ? this.tinkercadCards() : this.babioleCards();
+  }
+
+  private cards(): Card[] {
+    const words = normalize(this.query).split(' ').filter(Boolean);
+    const all = this.allCards();
+    if (words.length === 0) return all;
+    return all.filter((card) => {
+      const title = normalize(card.title);
+      return words.every((w) => title.includes(w));
+    });
+  }
+
+  private babioleCards(): Card[] {
+    const store = this.editor.store;
+    if (!store) return [];
+    return store.list().map((summary, i) => ({
+      number: i + 1,
+      title: summary.nom,
+      details: `${summary.nombre} forme${summary.nombre > 1 ? 's' : ''} · ${formatDate(summary.modifie) ?? ''}`,
+      thumbKey: `b:${summary.id}:${summary.modifie}`,
+      thumbnail: async () => {
+        const design = store.load(summary.id);
+        if (!design) return null;
+        const object = shapesObject(design.formes);
+        const image = thumbnailRenderer().render(object, THUMB_SIZE);
+        disposeMaterials(object);
+        return image;
+      },
+      open: () => this.editor.openSaved(summary.id),
+    }));
+  }
+
+  private tinkercadCards(): Card[] {
+    const library = this.viewer.library;
+    if (!library) return [];
+    return library.index.map((entry: TcIndexEntry, i) => ({
+      number: i + 1,
+      title: entry.titre,
+      details: formatDate(entry.mtime) ?? `${entry.nbNoeuds} formes`,
+      thumbKey: `tc:${entry.id}:${entry.mtime ?? ''}`,
+      thumbnail: async () => {
+        const design = await library.load(entry);
+        const { object, ready } = buildDesignObject(design, 'final');
+        await ready;
+        const image = thumbnailRenderer().render(object, THUMB_SIZE);
+        disposeObject(object);
+        return image;
+      },
+      open: () => this.viewer.goTo(i),
+    }));
+  }
+
+  // --- Affichage ---
+
+  /** Combien de cartes tiennent sans défilement. Renvoie true si ce nombre a changé. */
+  private measure(): boolean {
+    const { clientWidth: width, clientHeight: height } = this.grid;
+    if (width === 0 || height === 0) return false;
+    const columns = Math.max(1, Math.floor((width + 12) / (CARD_MIN_WIDTH + 12)));
+    const rows = Math.max(1, Math.floor((height + 12) / (CARD_HEIGHT + 12)));
+    const perPage = columns * rows;
+    if (perPage === this.perPage) return false;
+    this.perPage = perPage;
+    this.first = Math.floor(this.first / perPage) * perPage;
+    this.grid.style.setProperty('--columns', String(columns));
+    this.grid.style.setProperty('--rows', String(rows));
+    return true;
+  }
+
+  private pageText(total: number): string {
+    const pages = Math.max(1, Math.ceil(total / this.perPage));
+    const page = Math.floor(this.first / this.perPage) + 1;
+    return `Page ${page} sur ${pages} · ${total} design${total > 1 ? 's' : ''}`;
+  }
+
+  private render(): void {
+    const ticket = ++this.ticket;
+    for (const [tab, button] of this.tabButtons) button.setAttribute('aria-selected', String(tab === this.tab));
+    this.importButton.hidden = this.tab !== 'tinkercad';
+
+    this.searchInfo.replaceChildren();
+    if (this.query) {
+      const label = document.createElement('span');
+      label.textContent = `Recherche : « ${this.query} »`;
+      this.searchInfo.append(label, phraseButton(this.commandBar, { text: 'Tout afficher', icon: 'close', phrase: 'tout afficher' }));
+    }
+
+    const cards = this.cards();
+    const shown = cards.slice(this.first, this.first + this.perPage);
+    this.status.textContent = this.emptyText(cards.length);
+    this.status.hidden = this.status.textContent === '';
+    this.pageInfo.textContent = cards.length ? this.pageText(cards.length) : '';
+    this.previousButton.classList.toggle('idle', this.first === 0);
+    this.nextButton.classList.toggle('idle', this.first + this.perPage >= cards.length);
+
+    this.grid.replaceChildren(...shown.map((card) => this.cardElement(card)));
+    void this.loadThumbnails(shown, ticket);
+  }
+
+  private emptyText(count: number): string {
+    if (count > 0) return '';
+    if (this.query) return `Aucun design ne correspond à « ${this.query} ». Dites « tout afficher ».`;
+    if (this.tab === 'tinkercad') {
+      return 'Aucune sauvegarde Tinkercad importée. Dites « ouvrir tinkercad » ou cliquez « Importer une sauvegarde », puis choisissez le dossier de la bibliothèque. Babiole la garde ensuite : inutile de la rouvrir à chaque lancement.';
+    }
+    return 'Aucun design Babiole enregistré. Dans l’éditeur, dites « enregistrer » ou « enregistrer sous » suivi d’un nom.';
+  }
+
+  private cardElement(card: Card): HTMLElement {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'design-card';
+    button.title = `Dire : « ouvrir ${card.number} »`;
+    button.dataset.thumb = card.thumbKey;
+    const current = this.tab === 'babiole' && this.editor.current && card.thumbKey.startsWith(`b:${this.editor.current.id}:`);
+    const tinkercadCurrent = this.tab === 'tinkercad' && this.viewer.active && this.viewer.position === card.number - 1;
+    if (current || tinkercadCurrent) button.classList.add('current');
+
+    const number = document.createElement('span');
+    number.className = 'card-number';
+    number.textContent = String(card.number);
+    const picture = document.createElement('div');
+    picture.className = 'card-picture';
+    const cached = this.thumbs.get(card.thumbKey);
+    if (cached) picture.append(image(cached));
+    else picture.innerHTML = `<span class="card-loading">${ICONS.cube}</span>`;
+    const title = document.createElement('span');
+    title.className = 'card-title';
+    title.textContent = card.title;
+    const details = document.createElement('span');
+    details.className = 'card-details';
+    details.textContent = card.details;
+    button.append(number, picture, title, details);
+    button.addEventListener('click', () => this.commandBar.runPhrase(`ouvrir ${card.number}`));
+    return button;
+  }
+
+  /** Vignettes de la page visible, une à la fois ; mises en cache dans le navigateur. */
+  private async loadThumbnails(cards: Card[], ticket: number): Promise<void> {
+    for (const card of cards) {
+      if (ticket !== this.ticket) return;
+      if (this.thumbs.has(card.thumbKey)) continue;
+      let url: string | null | undefined = await idbGet<string>('vignettes', card.thumbKey).catch(() => undefined);
+      if (!url) {
+        url = await card.thumbnail().catch(() => null);
+        if (url) void idbPut('vignettes', card.thumbKey, url).catch(() => undefined);
+      }
+      if (!url) continue;
+      this.thumbs.set(card.thumbKey, url);
+      const picture = this.grid.querySelector(`[data-thumb="${CSS.escape(card.thumbKey)}"] .card-picture`);
+      picture?.replaceChildren(image(url));
+    }
+  }
+}
+
+/**
+ * Date lisible. Tinkercad donne des nanosecondes depuis 1970 (« 1795626312532000000 »),
+ * Babiole une date ISO. Renvoie null si la date est illisible.
+ */
+function formatDate(value: string | undefined): string | null {
+  if (!value) return null;
+  let date: Date;
+  if (/^\d+$/.test(value)) {
+    let n = Number(value);
+    if (n > 1e17) n /= 1e6; // nanosecondes
+    else if (n > 1e14) n /= 1e3; // microsecondes
+    date = new Date(n);
+  } else {
+    date = new Date(value);
+  }
+  return Number.isNaN(date.getTime()) ? null : DATE.format(date);
+}
+
+function image(url: string): HTMLImageElement {
+  const img = document.createElement('img');
+  img.src = url;
+  img.alt = '';
+  return img;
+}

@@ -1,27 +1,25 @@
 import type * as THREE from 'three';
 import type { Feedback } from '../core/editor';
-import { generatorsUsed, type TcDesignFile, type TcIndexEntry, type ViewerMode } from '../core/tinkercad';
-import { TinkercadViewer, type TinkercadDisplay, type TinkercadLibrary } from '../core/tinkercadViewer';
+import { generatorsUsed, type TcDesignFile, type ViewerMode } from '../core/tinkercad';
+import { TinkercadViewer, type TinkercadDisplay } from '../core/tinkercadViewer';
 import { buildDesignObject, disposeObject } from '../view/tinkercadView';
 import type { Viewport } from '../view/viewport';
 import { phraseButton } from './buttons';
 import type { CommandBar } from './commandBar';
 import type { IconName } from './icons';
-import type { Library } from './library';
+import { importLibrary, restoreLibrary } from './tinkercadLibrary';
 
 /**
- * Interface de la visionneuse Tinkercad : boutons dans la barre du haut, bandeau
- * d'information sur la vue 3D et liste des designs dans la bibliothèque de droite.
+ * Interface de la visionneuse Tinkercad : boutons dans la barre du haut et bandeau
+ * d'information sur la vue 3D. La liste des designs est dans la page des designs.
  * Chaque bouton envoie la phrase que l'on dirait à voix haute.
  */
 export class TinkercadPanel implements TinkercadDisplay {
   readonly viewer = new TinkercadViewer(this);
   private readonly picker: HTMLInputElement;
   private readonly info: HTMLElement;
-  private readonly list: HTMLElement;
   private shown: THREE.Object3D | null = null;
   private readonly navigation = document.createElement('div');
-  private readonly closeButton: HTMLButtonElement;
   private readonly modeButtons = new Map<ViewerMode, HTMLButtonElement>();
 
   constructor(
@@ -29,7 +27,7 @@ export class TinkercadPanel implements TinkercadDisplay {
     private readonly commandBar: CommandBar,
     topbarSlot: HTMLElement,
     viewportRoot: HTMLElement,
-    private readonly library: Library,
+    private readonly openList: () => void,
     private readonly onChanged: () => void,
   ) {
     this.picker = document.createElement('input');
@@ -44,8 +42,11 @@ export class TinkercadPanel implements TinkercadDisplay {
     this.info.className = 'tc-info';
     this.info.hidden = true;
     viewportRoot.append(this.info);
-    this.list = library.designs;
-    this.renderList();
+
+    // La sauvegarde importée lors d'un lancement précédent est reprise sans rouvrir le dossier.
+    void restoreLibrary().then((library) => {
+      if (library && !this.viewer.library) this.viewer.setLibrary(library, true);
+    });
 
     const b = (text: string, icon: IconName, phrase: string) => phraseButton(commandBar, { text, icon, phrase });
     this.navigation.className = 'top-group';
@@ -55,16 +56,14 @@ export class TinkercadPanel implements TinkercadDisplay {
       ['final', 'Final', 'final', 'mode final'],
       ['calcule', 'Calculé', 'gear', 'mode calculé'],
     ];
-    this.navigation.append(b('Précédent', 'previous', 'précédent'), b('Suivant', 'next', 'suivant'));
+    this.navigation.append(b('Liste', 'list', 'liste'), b('Précédent', 'previous', 'précédent'), b('Suivant', 'next', 'suivant'));
     for (const [mode, text, icon, phrase] of modes) {
       const button = b(text, icon, phrase);
       this.modeButtons.set(mode, button);
       this.navigation.append(button);
     }
-    this.closeButton = b('Fermer', 'close', 'fermer tinkercad');
-    this.navigation.append(this.closeButton);
-    // Le sélecteur de dossier exige un vrai clic : la phrase l'ouvre dans ce même gestionnaire.
-    topbarSlot.append(b('Designs', 'folder', 'ouvrir tinkercad'), this.navigation);
+    this.navigation.append(b('Fermer', 'close', 'fermer tinkercad'));
+    topbarSlot.append(this.navigation);
   }
 
   // --- TinkercadDisplay ---
@@ -95,7 +94,7 @@ export class TinkercadPanel implements TinkercadDisplay {
   }
 
   showList(visible: boolean): void {
-    if (visible) this.library.showLibrary(true, 'designs');
+    if (visible) this.openList();
   }
 
   notify(feedback: Feedback): void {
@@ -104,9 +103,8 @@ export class TinkercadPanel implements TinkercadDisplay {
 
   changed(): void {
     this.renderInfo();
-    this.renderList();
-    this.navigation.hidden = !this.viewer.library;
-    this.closeButton.hidden = !this.viewer.active;
+    // Les boutons de la visionneuse n'apparaissent que pendant qu'elle est ouverte.
+    this.navigation.hidden = !this.viewer.active;
     for (const [mode, button] of this.modeButtons) {
       button.setAttribute('aria-pressed', String(this.viewer.active && mode === this.viewer.mode));
     }
@@ -114,44 +112,6 @@ export class TinkercadPanel implements TinkercadDisplay {
   }
 
   // --- Interface ---
-
-  private renderList(): void {
-    const library = this.viewer.library;
-    this.list.replaceChildren();
-    if (!library) {
-      const help = document.createElement('p');
-      help.className = 'lib-help';
-      help.textContent =
-        'Ouvrez le dossier de votre sauvegarde Tinkercad pour parcourir vos designs. Dites « ouvrir tinkercad ».';
-      this.list.append(help, phraseButton(this.commandBar, { text: 'Ouvrir une sauvegarde', icon: 'folder', phrase: 'ouvrir tinkercad', className: 'tool tool-wide' }));
-      return;
-    }
-    const heading = document.createElement('p');
-    heading.className = 'lib-help';
-    heading.textContent = `${library.index.length} designs : dites « design » et le numéro ou le nom`;
-    const grid = document.createElement('div');
-    grid.className = 'tc-list-grid';
-    library.index.forEach((entry, i) => {
-      const item = document.createElement('button');
-      item.type = 'button';
-      item.className = 'tc-list-item';
-      if (i === this.viewer.position) {
-        item.classList.add('current');
-        item.setAttribute('aria-current', 'true');
-      }
-      const number = document.createElement('span');
-      number.className = 'tc-number';
-      number.textContent = String(i + 1);
-      const title = document.createElement('span');
-      title.textContent = entry.titre;
-      item.append(number, title);
-      item.title = `Dire : « design ${i + 1} »`;
-      item.addEventListener('click', () => this.commandBar.runPhrase(`design ${i + 1}`));
-      grid.append(item);
-    });
-    this.list.append(heading, grid);
-    this.list.querySelector('.current')?.scrollIntoView({ block: 'nearest' });
-  }
 
   private renderInfo(): void {
     const { viewer } = this;
@@ -191,38 +151,18 @@ export class TinkercadPanel implements TinkercadDisplay {
   private async readPicked(): Promise<void> {
     const files = [...(this.picker.files ?? [])];
     try {
-      const library = await libraryFromFiles(files);
-      this.notify(this.viewer.setLibrary(library));
+      if (files.length === 0) return;
+      this.notify({ ok: true, message: `Copie de la sauvegarde Tinkercad dans Babiole (${files.length} fichiers)…` });
+      const { library, kept } = await importLibrary(files);
+      const feedback = this.viewer.setLibrary(library);
+      this.notify({
+        ...feedback,
+        message: kept
+          ? `${feedback.message} Elle est copiée dans Babiole : inutile de rouvrir le dossier la prochaine fois.`
+          : `${feedback.message} (copie dans Babiole impossible : il faudra rouvrir le dossier au prochain lancement)`,
+      });
     } catch (error) {
       this.notify({ ok: false, message: error instanceof Error ? error.message : String(error) });
     }
   }
-}
-
-/** Bibliothèque lue depuis un dossier choisi par l'utilisateur. */
-export async function libraryFromFiles(files: File[]): Promise<TinkercadLibrary> {
-  const byPath = new Map<string, File>();
-  for (const file of files) {
-    // webkitRelativePath commence par le nom du dossier choisi : on l'enlève.
-    const path = (file.webkitRelativePath || file.name).split('/').slice(1).join('/') || file.name;
-    byPath.set(path, file);
-  }
-  const indexFile = byPath.get('index.json');
-  if (!indexFile) {
-    throw new Error("Ce dossier n'est pas une bibliothèque Tinkercad : index.json est introuvable");
-  }
-  const parsed = JSON.parse(await indexFile.text()) as { format?: string; designs?: TcIndexEntry[] };
-  if (parsed.format !== 'babiole-tinkercad-bibliotheque' || !Array.isArray(parsed.designs)) {
-    throw new Error("index.json n'est pas celui d'une bibliothèque Tinkercad");
-  }
-  const index = parsed.designs;
-  return {
-    index,
-    async load(entry: TcIndexEntry): Promise<TcDesignFile> {
-      const file = byPath.get(entry.fichier);
-      if (!file) throw new Error(`fichier ${entry.fichier} absent du dossier`);
-      const stream = file.stream().pipeThrough(new DecompressionStream('gzip'));
-      return JSON.parse(await new Response(stream).text()) as TcDesignFile;
-    },
-  };
 }

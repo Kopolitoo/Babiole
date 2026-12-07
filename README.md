@@ -36,6 +36,20 @@ Disposition inspirée de Tinkercad, pour garder un maximum de place à la vue 3D
   « bibliothèque » l'affiche ou la masque ;
 - **en bas**, la barre de commande vocale ; le retour de chaque commande s'affiche juste au-dessus.
 
+## Page des designs
+
+« designs » (ou le bouton Designs en haut) ouvre une page plein écran, comme le tableau de bord
+de Tinkercad, avec deux onglets :
+
+- **Mes designs Babiole** : les designs enregistrés par « enregistrer » ou
+  « enregistrer sous Support téléphone » (Ctrl+S). Ils restent dans le navigateur, sur l'ordinateur ;
+- **Sauvegarde Tinkercad** : la bibliothèque produite par l'outil de conversion. Elle est copiée
+  dans Babiole au premier import : inutile de rouvrir le dossier aux lancements suivants.
+
+Grandes cartes numérotées avec vignette, par pages (pas de défilement) : « ouvrir 12 »,
+« page suivante », « page précédente », « chercher fauteuil », « tout afficher », « éditeur ».
+Ouvrir un design Babiole remplace la scène ; « annuler » rend la scène d'avant.
+
 ## Piloter à la voix
 
 Tout se fait depuis la barre de commande en bas de l'écran. Dictez une phrase :
@@ -52,7 +66,8 @@ sélectionnée, prête à être redictée.
 | Sélectionner | « sélectionner 2 », « sélectionner 1 et 3 », « tout sélectionner », « aucun » |
 | Déplacer | « déplacer x 10 », « droite 5 », « avant 2 », « monter 3 », « descendre 1 » |
 | Modifier | « dupliquer », « supprimer », « annuler », « rétablir » |
-| Bibliothèque | « bibliothèque », « formes », « onglet designs », « masquer la bibliothèque » |
+| Bibliothèque | « bibliothèque », « formes », « masquer la bibliothèque » |
+| Designs | « enregistrer », « enregistrer sous Support téléphone », « nouveau design », « designs », « mes designs », « onglet tinkercad » |
 | Voir | « vue dessus », « vue face », « vue droite », « vue iso », « zoom avant », « zoom arrière » |
 | Enchaîner | « cube 20 puis monter 10 » |
 | Aide | « aide » |
@@ -107,7 +122,8 @@ compte (formes, trous, groupes, couleurs, fichiers importés).
    (format interne `babiole-tinkercad-backup` et maillages `babiole-tinkercad-maillages`).
 2. Les convertir en bibliothèque :
    `node outils/tinkercad-vers-bibliotheque.mjs sauvegarde.json.gz maillages.json.gz bibliotheque-tinkercad`
-3. Dans Babiole : bouton « Designs » de la barre du haut (ou « ouvrir tinkercad »), choisir le
+3. Dans Babiole : page Designs, onglet « Sauvegarde Tinkercad », bouton « Importer une sauvegarde »
+   (ou « ouvrir tinkercad »), choisir le
    dossier `bibliotheque-tinkercad`.
 
 Commandes : « design 12 », « design boîte à bruit », « suivant », « précédent », « liste »,

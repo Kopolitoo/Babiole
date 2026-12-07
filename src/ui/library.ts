@@ -5,23 +5,19 @@ import { shapeThumbnails } from '../view/thumbnails';
 import type { CommandBar } from './commandBar';
 
 /**
- * Bibliothèque, à droite de l'écran : formes de base et designs Tinkercad.
+ * Bibliothèque, à droite de l'écran : les formes de base (plus tard, les générateurs).
  * Une tuile envoie la phrase que l'on dirait à voix haute.
+ * Les designs se parcourent dans la page des designs.
  */
 export class Library implements PanelControl {
-  /** Contenu de l'onglet des designs, rempli par la visionneuse Tinkercad. */
-  readonly designs = document.createElement('div');
-  private readonly tabs = new Map<LibraryTab, { button: HTMLButtonElement; panel: HTMLElement }>();
-  private tab: LibraryTab = 'formes';
-
   constructor(
     private readonly root: HTMLElement,
     commandBar: CommandBar,
   ) {
-    const tabBar = document.createElement('div');
-    tabBar.className = 'lib-tabs';
-    tabBar.setAttribute('role', 'tablist');
-    root.append(tabBar);
+    const heading = document.createElement('h2');
+    heading.className = 'lib-heading';
+    heading.textContent = 'Formes de base';
+    root.append(heading);
 
     const shapes = document.createElement('div');
     shapes.className = 'lib-grid';
@@ -45,44 +41,16 @@ export class Library implements PanelControl {
       shapes.append(tile);
     }
 
-    this.designs.className = 'lib-designs';
-
-    for (const [tab, text, phrase, panel] of [
-      ['formes', 'Formes de base', 'formes', shapes],
-      ['designs', 'Designs Tinkercad', 'onglet designs', this.designs],
-    ] as const) {
-      const button = document.createElement('button');
-      button.type = 'button';
-      button.className = 'lib-tab';
-      button.setAttribute('role', 'tab');
-      button.textContent = text;
-      button.title = `Dire : « ${phrase} »`;
-      button.addEventListener('click', () => commandBar.runPhrase(phrase));
-      tabBar.append(button);
-      panel.setAttribute('role', 'tabpanel');
-      root.append(panel);
-      this.tabs.set(tab, { button, panel });
-    }
-    this.select(this.tab);
+    root.append(shapes);
   }
 
   get visible(): boolean {
     return !this.root.hidden;
   }
 
-  showLibrary(visible: boolean | 'toggle', tab?: LibraryTab): Feedback {
+  showLibrary(visible: boolean | 'toggle', _tab?: LibraryTab): Feedback {
     const show = visible === 'toggle' ? !this.visible : visible;
     this.root.hidden = !show;
-    if (tab) this.select(tab);
-    if (!show) return { ok: true, message: 'Bibliothèque masquée' };
-    return { ok: true, message: this.tab === 'formes' ? 'Bibliothèque : formes de base' : 'Bibliothèque : designs Tinkercad' };
-  }
-
-  private select(tab: LibraryTab): void {
-    this.tab = tab;
-    for (const [name, { button, panel }] of this.tabs) {
-      button.setAttribute('aria-selected', String(name === tab));
-      panel.hidden = name !== tab;
-    }
+    return { ok: true, message: show ? 'Bibliothèque affichée' : 'Bibliothèque masquée' };
   }
 }

@@ -140,6 +140,27 @@ export class DuplicateShapes implements Command {
   }
 }
 
+/** Remplace toute la scène (ouvrir un design, nouveau design) ; « annuler » rend l'ancienne. */
+export class ReplaceScene implements Command {
+  private before: Shape[] = [];
+
+  constructor(
+    readonly label: string,
+    private readonly shapes: readonly Shape[],
+  ) {}
+
+  apply(doc: SceneDocument): void {
+    this.before = doc.all();
+    for (const shape of this.before) doc.remove(shape.id);
+    for (const shape of this.shapes) doc.insert(shape);
+  }
+
+  revert(doc: SceneDocument): void {
+    for (const shape of doc.all()) doc.remove(shape.id);
+    for (const shape of this.before) doc.insert(shape);
+  }
+}
+
 /** Évite les 9.999999 dus aux flottants : précision au millième de millimètre. */
 function round(value: number): number {
   return Math.round(value * 1000) / 1000;

@@ -78,7 +78,6 @@ describe('bibliothèque', () => {
     expect(actions('masquer la bibliothèque')).toEqual([{ type: 'library', visible: false }]);
     expect(actions('afficher bibliothèque')).toEqual([{ type: 'library', visible: true }]);
     expect(actions('formes')).toEqual([{ type: 'library', visible: true, tab: 'formes' }]);
-    expect(actions('onglet designs')).toEqual([{ type: 'library', visible: true, tab: 'designs' }]);
     // « fermer » seul reste la fermeture de la visionneuse.
     expect(actions('fermer')).toEqual([{ type: 'tinkercad', op: { kind: 'close' } }]);
   });
