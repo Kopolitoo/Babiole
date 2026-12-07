@@ -99,10 +99,36 @@ tests/          tests unitaires (Vitest)
 
 ## Feuille de route
 
-1. **Fondations** : scène, sélection, annuler / rétablir, barre de commande vocale, hors-ligne.
-2. Formes de base complètes, redimensionner, tourner, dupliquer, aligner.
-3. Groupement et trous (manifold-3d), import et export STL / OBJ, sauvegarde des projets.
-4. Confort : clic par fixation du regard, raccourcis vocaux, essais avec Dragon et Tobii.
+Déjà fait :
+
+- [x] Fondations : scène, sélection, annuler / rétablir, barre de commande vocale, hors-ligne.
+- [x] Interface inspirée de Tinkercad : barre du haut, caméra à gauche, inspecteur, bibliothèque à droite.
+- [x] 13 formes de base, dimensions, solide / perçage, dupliquer.
+- [x] Sauvegarde des designs Tinkercad en ligne, visionneuse avec calcul des trous et groupes.
+- [x] Page des designs : designs Babiole enregistrés et sauvegarde Tinkercad importée.
+
+À faire :
+
+1. **Manipulation**
+   - [ ] Flèches du clavier : gauche, droite, haut, bas pour déplacer ; Ctrl+flèche haut / bas pour
+     monter ou descendre.
+   - [ ] Titre du design éditable en haut de l'écran (nommer, renommer), et « renommer » à la voix.
+   - [ ] Bouton dans la colonne de gauche pour passer de la perspective à la vue 2D (orthogonale).
+   - [ ] Cube de vue (choisir la direction de la caméra en visant une face).
+   - [ ] Couleurs (couleurs prédéfinies, transparence), miroir, tourner, aligner.
+2. **Groupement et modèle** : regrouper en union et en lot, trous calculés (manifold-3d) ; modèle des
+   formes aligné sur celui de Tinkercad (matrices, groupes, maillages).
+3. **Fichiers** : import et export STL / OBJ, export et import des designs Babiole en fichiers sur
+   le disque.
+4. **Échange avec Tinkercad**
+   - [x] Sauvegarder l'essentiel de ses créations en ligne, au cas où Tinkercad disparaîtrait.
+   - [ ] Ouvrir un design Tinkercad dans l'éditeur pour le modifier.
+   - [ ] Copier depuis Babiole vers Tinkercad, et inversement.
+   - [ ] Générateurs de formes de Tinkercad dans la bibliothèque.
+5. **Glisser-déposer** (en plus des phrases et des boutons, jamais à leur place)
+   - [ ] Faire glisser une forme de la bibliothèque vers le plan de travail.
+   - [ ] La poser sur une face d'un volume déjà présent, pour l'y coller.
+6. **Confort** : clic par fixation du regard, raccourcis vocaux, essais avec Dragon et Tobii.
 
 ## Licence
 
