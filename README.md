@@ -63,6 +63,7 @@ sélectionnée, prête à être redictée.
 | Autres formes | « cône », « pyramide », « toit », « coin », « demi-cylindre », « demi-sphère », « tore », « tube », « paraboloïde », « prisme » |
 | Dimensions | « longueur 30 », « largeur 20 », « hauteur 10 », « diamètre 15 », « taille 30 20 10 » |
 | Trou | « trou » (ou « perçage »), « solide » |
+| Tourner | « tourner 45 » (autour de la verticale), « tourner x 90 », « tourner y moins 15 », « redresser » |
 | Sélectionner | « sélectionner 2 », « sélectionner 1 et 3 », « tout sélectionner », « aucun » |
 | Déplacer | « déplacer x 10 », « droite 5 », « avant 2 », « monter 3 », « descendre 1 » |
 | Modifier | « dupliquer », « supprimer », « annuler », « rétablir » |
@@ -95,6 +96,7 @@ y devient le raccourci s'il reste seul un court instant (une phrase dictée ou t
 | Ctrl+A / Échap | tout / aucun (Échap ferme aussi l'aperçu ou la page) | Ctrl+O / Alt+N | designs / nouveau |
 | E / L | modifier / liste (Tinkercad) | Page préc. / suiv. | design ou page précédent / suivant |
 | Alt+1 / 2 / 3 | mode pièces / final / calculé | F1 | aide |
+| R / Maj+R | tourner autour de Z | T, G (Maj : autre sens) | tourner autour de X, Y ; Alt+R redresser |
 
 Les nombres peuvent être en chiffres ou en lettres (« vingt-deux », « deux virgule cinq »).
 Les accents, majuscules et la ponctuation ajoutée par Dragon sont ignorés.
@@ -139,7 +141,8 @@ Déjà fait :
    - [x] Titre du design éditable en haut de l'écran (nommer, renommer), et « renommer » à la voix.
    - [x] Bouton dans la colonne de gauche pour passer de la perspective à la vue 2D (orthogonale).
    - [ ] Cube de vue (choisir la direction de la caméra en visant une face).
-   - [ ] Couleurs (couleurs prédéfinies, transparence), miroir, tourner, aligner.
+   - [x] Tourner (onglet Tourner de l'inspecteur, angles 15, 45 ou 90°, touches R, T, G).
+   - [ ] Couleurs (couleurs prédéfinies, transparence), miroir, aligner.
 2. **Groupement et modèle** : regrouper en union et en lot, trous calculés (manifold-3d) ; modèle des
    formes aligné sur celui de Tinkercad (matrices, groupes, maillages).
 3. **Fichiers** : import et export STL / OBJ, export et import des designs Babiole en fichiers sur
@@ -148,9 +151,9 @@ Déjà fait :
    - [x] Sauvegarder l'essentiel de ses créations en ligne, au cas où Tinkercad disparaîtrait.
    - [x] Copier des objets d'un design Tinkercad et les coller dans Babiole.
    - [~] Ouvrir un design Tinkercad dans l'éditeur pour le modifier (« modifier ») : les formes
-     de base posées droites et les groupes sans perçage deviennent des formes modifiables ; les
-     formes tournées, les groupes avec perçages et les générateurs deviennent des objets importés
-     (déplaçables et redimensionnables d'un bloc) en attendant la rotation et les groupes.
+     de base (tournées, en miroir ou non) et les groupes sans perçage deviennent des formes
+     modifiables ; les groupes avec perçages et les générateurs deviennent des objets importés
+     (déplaçables et redimensionnables d'un bloc) en attendant les groupes.
    - [ ] Copier depuis Babiole vers Tinkercad, et inversement.
    - [ ] Générateurs de formes de Tinkercad dans la bibliothèque.
 5. **Glisser-déposer** (en plus des phrases et des boutons, jamais à leur place)

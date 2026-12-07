@@ -381,6 +381,26 @@ button {
   background: var(--raised);
 }
 
+.inspector .angles {
+  margin: 0 0 8px;
+  font-size: 15px;
+  color: var(--muted);
+}
+
+.inspector-tabs {
+  grid-template-columns: repeat(2, 1fr);
+  margin: 12px 0 var(--gap);
+}
+
+.inspector-panel > .step-picker {
+  margin-bottom: var(--gap);
+}
+
+.inspector .upright {
+  grid-column: 1 / -1;
+  background: var(--raised);
+}
+
 /* --- Bibliothèque (à droite) --- */
 .library {
   grid-area: library;

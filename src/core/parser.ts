@@ -16,6 +16,9 @@ export type ViewName = 'dessus' | 'dessous' | 'face' | 'arriere' | 'gauche' | 'd
 export type Action =
   | { type: 'create'; kind: ShapeKind; dims: number[] }
   | { type: 'move'; axis: Axis; amount: number }
+  /** Tourner autour d'un axe du monde (degrés) ; reset : remettre droit. */
+  | { type: 'rotate'; axis: Axis; degrees: number }
+  | { type: 'resetRotation' }
   | { type: 'select'; ids: number[] }
   | { type: 'selectAll' }
   | { type: 'deselect' }
@@ -285,6 +288,10 @@ function parseOne(phrase: string): Action | string {
     return { type: 'create', kind, dims: values };
   }
 
+  // Rotation : « tourner 45 », « tourner x 90 », « pivoter de moins 15 degrés autour de y »
+  const rotation = parseRotate(tokens);
+  if (rotation) return rotation;
+
   // Déplacement : « déplacer x 10 », « droite 5 », « monter 3 », « déplacer gauche »
   tokens = MOVE_VERBS.has(first) ? tokens.slice(1) : tokens;
   const dirIndex = tokens.findIndex((t) => t in DIRECTIONS);
@@ -485,7 +492,8 @@ export const HELP_TEXT = [
   'Bibliothèque à droite : « bibliothèque » (afficher ou masquer), « formes »',
   'Designs : « enregistrer », « enregistrer sous Support téléphone », « renommer Boîte à vis », « nouveau design », « designs » (page des designs)',
   'Page des designs : « mes designs », « onglet tinkercad », « ouvrir 3 », « page suivante », « chercher fauteuil », « tout afficher », « éditeur »',
-  'Clavier (lettres et chiffres quand le champ de commande est vide) : F cadrer, H perçage, S solide, 1 dessus, 2 face, 3 côté, 5 vue 2D, Origine accueil, + et − zoom, B bibliothèque, E modifier, L liste, Page préc. / suiv., flèches déplacer, Ctrl+S enregistrer, Ctrl+Z annuler, Ctrl+Y rétablir, Ctrl+C copier, Ctrl+V coller, Ctrl+D dupliquer, Ctrl+A tout, Suppr supprimer, Échap aucun / fermer, Ctrl+O designs, Alt+N nouveau, F1 aide',
+  'Clavier (lettres et chiffres quand le champ de commande est vide) : F cadrer, H perçage, S solide, R / Maj+R tourner (T et G autour de x et y, Alt+R redresser), 1 dessus, 2 face, 3 côté, 5 vue 2D, Origine accueil, + et − zoom, B bibliothèque, E modifier, L liste, Page préc. / suiv., flèches déplacer, Ctrl+S enregistrer, Ctrl+Z annuler, Ctrl+Y rétablir, Ctrl+C copier, Ctrl+V coller, Ctrl+D dupliquer, Ctrl+A tout, Suppr supprimer, Échap aucun / fermer, Ctrl+O designs, Alt+N nouveau, F1 aide',
+  'Tourner : « tourner 45 » (autour de la verticale), « tourner x 90 », « tourner y moins 15 », « redresser »',
   'Vue : « vue dessus », « vue face », « vue droite », « vue iso », « zoom avant », « zoom arrière », « vue 2D » (orthogonale), « perspective », « cadrer » (centre la vue sur la sélection ou sur tout)',
   'Clavier : flèches pour déplacer la sélection, Ctrl+flèche haut ou bas pour monter ou descendre',
   'Enchaîner : « cube 20 puis monter 10 »',
@@ -512,4 +520,25 @@ function parseConfirm(tokens: string[]): Action | null {
   }
   if (['rester', 'reste', 'je reste', 'rester ici', 'rester sur ce design'].includes(text)) return { type: 'confirm', answer: 'cancel' };
   return null;
+}
+
+const ROTATE_VERBS = new Set(['tourner', 'tourne', 'pivoter', 'pivote', 'rotation', 'faire', 'fais']);
+const ROTATE_FILLER = new Set(['autour', 'axe', 'l', 'de', 'du', 'd', 'degre', 'degres', 'tourner', 'pivoter', 'rotation']);
+
+function parseRotate(tokens: string[]): Action | string | null {
+  const text = tokens.join(' ');
+  if (['redresser', 'redresse', 'remettre droit', 'remets droit', 'remettre a plat', 'annuler la rotation', 'sans rotation', 'rotation zero'].includes(text)) {
+    return { type: 'resetRotation' };
+  }
+  if (!ROTATE_VERBS.has(tokens[0]) || (['faire', 'fais'].includes(tokens[0]) && !tokens.includes('tourner') && !tokens.includes('pivoter'))) return null;
+  let axis: Axis = 'z';
+  const rest: string[] = [];
+  for (const t of tokens.slice(1)) {
+    if (t === 'x' || t === 'y' || t === 'z') axis = t;
+    else if (!ROTATE_FILLER.has(t) && !FILLER.has(t)) rest.push(t);
+  }
+  if (rest.length === 0) return { type: 'rotate', axis, degrees: 90 };
+  const { values, next } = readNumbers(rest, 0);
+  if (next < rest.length || values.length !== 1) return 'Dites par exemple « tourner 45 » ou « tourner x 90 »';
+  return { type: 'rotate', axis, degrees: values[0] };
 }

@@ -71,6 +71,9 @@ export function shapesObject(shapes: readonly Shape[]): THREE.Group {
     });
     const mesh = new THREE.Mesh(geometryOf(shape), material);
     mesh.scale.set(shape.size.x, shape.size.y, shape.size.z);
+    const r = shape.rotation ?? { x: 0, y: 0, z: 0 };
+    const D = THREE.MathUtils.DEG2RAD;
+    mesh.rotation.set(r.x * D, r.y * D, r.z * D, 'XYZ');
     mesh.position.set(shape.position.x, shape.position.y, shape.position.z + shape.size.z / 2);
     group.add(mesh);
   }

@@ -176,8 +176,18 @@ describe('editableShape', () => {
     const turned = [c, c, 0, 0, 0, 0, 1, 0, c, -c, 0, 0, 0, 0, 0, 1];
     // Un cylindre tourné autour de la verticale reste un cylindre.
     expect(editableShape(hole, turned)).toMatchObject({ kind: 'cylindre', size: { x: 10, y: 10, z: 8 } });
+    // Une boîte tournée garde sa rotation (45° autour de la verticale).
     const box = { $id: 'b', dataType: 'preset', params: { id: 'box' } };
-    expect(editableShape(box, turned)).toBeNull();
+    expect(editableShape(box, turned)).toMatchObject({ kind: 'boite', size: { x: 20, y: 20, z: 20 }, rotation: { x: 0, y: 0, z: 45 } });
+    // Un miroir sur une forme symétrique ne change rien ; un cisaillement est refusé.
+    expect(editableShape(box, upright(-1, 1, 1, 0, 0, 0))).toMatchObject({ kind: 'boite', size: { x: 20, y: 20, z: 20 } });
+    expect(editableShape(box, upright(-1, 1, 1, 0, 0, 0))?.rotation).toBeUndefined();
+    expect(editableShape(box, [1, 0, 0, 0, 0.5, 0, 1, 0, 0, -1, 0, 0, 0, 0, 0, 1])).toBeNull();
+    // Un toit couché sur le côté (90° autour de x) : centre conservé.
+    const roof = { $id: 'r', dataType: 'preset', params: { id: 'roof' } };
+    const lying = editableShape(roof, [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
+    expect(lying).toMatchObject({ kind: 'toit', size: { x: 20, y: 20, z: 10 }, rotation: { x: -90, y: 0, z: 0 } });
+    expect(lying!.position).toEqual({ x: 0, y: 5, z: 5 });
     expect(editableShape({ $id: 't', dataType: 'preset', params: { id: 'text' } }, upright(1, 1, 1, 0, 0, 0))).toBeNull();
     expect(editableShape({ $id: 'g', dataType: 'csg' }, upright(1, 1, 1, 0, 0, 0))).toBeNull();
   });

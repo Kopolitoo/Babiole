@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { parse } from '../src/core/parser';
 import { findShortcut, shortcutLabel, type ShortcutContext } from '../src/ui/shortcuts';
 
-const ctx: ShortcutContext = { viewerActive: false, pageOpen: false, hasSelection: false, pendingQuestion: false };
+const ctx: ShortcutContext = { viewerActive: false, pageOpen: false, hasSelection: false, pendingQuestion: false, angle: 45 };
 const key = (k: string, extra: Partial<KeyboardEvent> = {}) =>
   ({ key: k, code: '', ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, ...extra }) as KeyboardEvent;
 
@@ -15,6 +15,9 @@ describe('raccourcis clavier', () => {
     expect(findShortcut(key('z', { ctrlKey: true, shiftKey: true }), ctx)?.phrase).toBe('rétablir');
     expect(findShortcut(key('&', { code: 'Digit1' }), ctx)?.phrase).toBe('vue dessus'); // AZERTY
     expect(findShortcut(key('x'), ctx)).toBeNull();
+    expect(findShortcut(key('r'), ctx)?.phrase).toBe('tourner z 45');
+    expect(findShortcut(key('R', { shiftKey: true }), ctx)?.phrase).toBe('tourner z -45');
+    expect(parse('tourner z -45').ok).toBe(true);
   });
 
   it('Échap dépend du contexte', () => {

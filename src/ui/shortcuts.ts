@@ -20,6 +20,8 @@ export interface ShortcutContext {
   pageOpen: boolean;
   hasSelection: boolean;
   pendingQuestion: boolean;
+  /** Angle de rotation choisi dans l'inspecteur (degrés). */
+  angle: number;
 }
 
 type Entry = Omit<Shortcut, 'phrase'> & { phrase: string | ((ctx: ShortcutContext) => string | null) };
@@ -61,6 +63,14 @@ const ENTRIES: Entry[] = [
   // Inspecteur
   { key: 'h', label: 'H', phrase: 'trou' },
   { key: 's', label: 'S', phrase: 'solide' },
+  // Inspecteur : rotation (Maj pour l'autre sens), de l'angle choisi
+  { key: 'r', shift: false, label: 'R', phrase: (ctx) => `tourner z ${ctx.angle}` },
+  { key: 'r', shift: true, label: 'Maj+R', phrase: (ctx) => `tourner z -${ctx.angle}` },
+  { key: 't', shift: false, label: 'T', phrase: (ctx) => `tourner x ${ctx.angle}` },
+  { key: 't', shift: true, label: 'Maj+T', phrase: (ctx) => `tourner x -${ctx.angle}` },
+  { key: 'g', shift: false, label: 'G', phrase: (ctx) => `tourner y ${ctx.angle}` },
+  { key: 'g', shift: true, label: 'Maj+G', phrase: (ctx) => `tourner y -${ctx.angle}` },
+  { key: 'r', alt: true, label: 'Alt+R', phrase: 'redresser' },
   // Aperçu Tinkercad et page des designs
   { key: 'e', label: 'E', phrase: 'modifier' },
   { key: 'l', label: 'L', phrase: 'liste' },
@@ -108,8 +118,9 @@ export function findShortcut(event: KeyboardEvent, ctx: ShortcutContext): Shortc
   for (const entry of ENTRIES) {
     const sameKey = entry.key === key || (digit !== undefined && entry.key === digit);
     if (!sameKey || !!entry.ctrl !== ctrl || !!entry.alt !== event.altKey) continue;
-    // Maj ne compte que pour les combinaisons avec Ctrl (Ctrl+Maj+Z) ; « + » demande Maj sur certains claviers.
-    if (ctrl && !!entry.shift !== event.shiftKey) continue;
+    // Maj ne compte qu'avec Ctrl (Ctrl+Maj+Z) ou quand l'entrée le précise (R / Maj+R) :
+    // « + » ou un chiffre demandent Maj sur certains claviers.
+    if ((ctrl || entry.shift !== undefined) && !!entry.shift !== event.shiftKey) continue;
     const phrase = typeof entry.phrase === 'function' ? entry.phrase(ctx) : entry.phrase;
     return { ...entry, phrase };
   }

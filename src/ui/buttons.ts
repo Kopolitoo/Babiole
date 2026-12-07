@@ -9,6 +9,8 @@ export interface PhraseButtonSpec {
   /** Phrase envoyée, la même que l'on dirait à voix haute. */
   phrase: string | (() => string);
   className?: string;
+  /** Touche affichée dans l'infobulle, quand elle ne se déduit pas de la phrase. */
+  shortcut?: string;
 }
 
 /**
@@ -31,7 +33,7 @@ export function phraseButton(commandBar: CommandBar, spec: PhraseButtonSpec): HT
   button.append(text);
   const phraseOf = () => (typeof spec.phrase === 'function' ? spec.phrase() : spec.phrase);
   const refreshTitle = () => {
-    const key = shortcutLabel(phraseOf());
+    const key = spec.shortcut ?? shortcutLabel(phraseOf());
     button.title = `Dire : « ${phraseOf()} »${key ? ` · Touche : ${key}` : ''}`;
   };
   refreshTitle();

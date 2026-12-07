@@ -318,6 +318,10 @@ export class Viewport implements CameraControl {
     view.group.position.set(shape.position.x, shape.position.y, shape.position.z + z / 2);
     view.mesh.scale.set(x, y, z);
     view.edges.scale.set(x, y, z);
+    const r = shape.rotation ?? { x: 0, y: 0, z: 0 };
+    const D = THREE.MathUtils.DEG2RAD;
+    view.mesh.rotation.set(r.x * D, r.y * D, r.z * D, 'XYZ');
+    view.edges.rotation.copy(view.mesh.rotation);
     view.label.position.set(0, 0, z / 2 + 4);
     const material = view.mesh.material as THREE.MeshStandardMaterial;
     material.color.set(shape.hole ? '#9aa4b1' : shape.color);

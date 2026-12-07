@@ -109,6 +109,7 @@ window.addEventListener('keydown', (event) => {
     pageOpen: page?.isOpen ?? false,
     hasSelection: editor.selectedIds().length > 0 || (tinkercad.viewer.active && tinkercad.hasSelection),
     pendingQuestion: editor.pendingSwitch !== null,
+    angle: inspector?.angle ?? 45,
   });
   if (!shortcut?.phrase) return;
   const phrase = shortcut.phrase;

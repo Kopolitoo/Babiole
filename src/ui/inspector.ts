@@ -6,6 +6,16 @@ import type { CommandBar } from './commandBar';
 import type { IconName } from './icons';
 
 const STEPS = [1, 5, 10];
+const ANGLES = [15, 45, 90];
+/** Boutons de rotation : sens trigonométrique (↺) = angle positif autour de l'axe. */
+const TURNS: { text: string; icon: IconName; axis: 'x' | 'y' | 'z'; sign: 1 | -1 }[] = [
+  { text: 'Z ↺', icon: 'rotateLeft', axis: 'z', sign: 1 },
+  { text: 'X ↺', icon: 'rotateLeft', axis: 'x', sign: 1 },
+  { text: 'Y ↺', icon: 'rotateLeft', axis: 'y', sign: 1 },
+  { text: 'Z ↻', icon: 'rotateRight', axis: 'z', sign: -1 },
+  { text: 'X ↻', icon: 'rotateRight', axis: 'x', sign: -1 },
+  { text: 'Y ↻', icon: 'rotateRight', axis: 'y', sign: -1 },
+];
 const SIDES: { key: keyof Vec3; label: string; word: string }[] = [
   { key: 'x', label: 'Longueur', word: 'longueur' },
   { key: 'y', label: 'Largeur', word: 'largeur' },
@@ -32,6 +42,15 @@ export class Inspector {
   private readonly dims = document.createElement('div');
   private readonly values = new Map<keyof Vec3, HTMLElement>();
   private currentStep = 5;
+  private currentAngle = 45;
+  /** Affiche l'onglet Déplacer ou Tourner. */
+  showTab: (which: 'move' | 'turn') => void = () => {};
+  private readonly angles = document.createElement('p');
+
+  /** Angle choisi (15, 45 ou 90°), aussi utilisé par les raccourcis de rotation. */
+  get angle(): number {
+    return this.currentAngle;
+  }
 
   /** Pas choisi (1, 5 ou 10 mm), aussi utilisé par les flèches du clavier. */
   get step(): number {
@@ -64,19 +83,61 @@ export class Inspector {
       moveGrid.append(phraseButton(commandBar, { text: move.text, icon: move.icon, phrase: () => `${move.word} ${this.step}` }));
     }
 
-    this.root.append(
-      this.title,
-      group('kind-row', this.solid, this.hole),
-      heading('Dimensions'),
-      this.dims,
-      heading('Pas'),
-      this.stepPicker(),
-      heading('Déplacer'),
-      moveGrid,
-    );
+    const turnGrid = document.createElement('div');
+    turnGrid.className = 'move-grid';
+    for (const turn of TURNS) {
+      const button = phraseButton(commandBar, {
+        text: turn.text,
+        icon: turn.icon,
+        phrase: () => `tourner ${turn.axis} ${turn.sign * this.currentAngle}`,
+        shortcut: SHORTCUT_OF_TURN[`${turn.axis}${turn.sign}`],
+      });
+      button.setAttribute('aria-label', `Tourner autour de ${turn.axis.toUpperCase()} ${turn.sign > 0 ? 'vers la gauche' : 'vers la droite'}`);
+      turnGrid.append(button);
+    }
+    this.angles.className = 'angles';
+
+    turnGrid.append(phraseButton(commandBar, { text: 'Remettre droit', icon: 'upright', phrase: 'redresser', className: 'tool upright' }));
+
+    // Déplacer et Tourner se partagent la place : un onglet à la fois, tout reste visible
+    // sans faire défiler l'inspecteur.
+    const movePanel = group('inspector-panel', this.stepPicker(), moveGrid);
+    const turnPanel = group('inspector-panel', this.angles, this.anglePicker(), turnGrid);
+    const tabs = document.createElement('div');
+    tabs.className = 'step-picker inspector-tabs';
+    tabs.setAttribute('role', 'tablist');
+    const tab = (text: string, panel: HTMLElement, other: HTMLElement) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'step';
+      button.textContent = text;
+      button.setAttribute('role', 'tab');
+      button.addEventListener('click', () => {
+        panel.hidden = false;
+        other.hidden = true;
+        tabs.querySelectorAll('.step').forEach((b) => b.setAttribute('aria-checked', String(b === button)));
+        this.commandBar.focus();
+      });
+      return button;
+    };
+    const moveTab = tab('Déplacer', movePanel, turnPanel);
+    const turnTab = tab('Tourner', turnPanel, movePanel);
+    moveTab.setAttribute('aria-checked', 'true');
+    turnTab.setAttribute('aria-checked', 'false');
+    turnPanel.hidden = true;
+    tabs.append(moveTab, turnTab);
+    // Une rotation dictée ouvre l'onglet Tourner, un déplacement l'onglet Déplacer.
+    this.showTab = (which) => (which === 'turn' ? turnTab : moveTab).click();
+
+    this.root.append(this.title, group('kind-row', this.solid, this.hole), heading('Dimensions'), this.dims, tabs, movePanel, turnPanel);
     viewportRoot.append(this.root);
 
     editor.doc.onChange(() => this.refresh());
+    editor.history.onChange(() => {
+      const label = editor.history.last?.label ?? '';
+      if (/^(Rotation|Remise droite)/.test(label)) this.showTab('turn');
+      else if (/^Déplacement/.test(label)) this.showTab('move');
+    });
     editor.onSelectionChange(() => this.refresh());
     this.refresh();
   }
@@ -92,6 +153,11 @@ export class Inspector {
     this.hole.setAttribute('aria-pressed', String(holes === shapes.length));
     if (single) this.solid.style.setProperty('--shape-color', single.color);
     else this.solid.style.removeProperty('--shape-color');
+    const turned = single?.rotation;
+    this.angles.textContent = single
+      ? `Rotation : X ${format(turned?.x ?? 0)}°, Y ${format(turned?.y ?? 0)}°, Z ${format(turned?.z ?? 0)}°`
+      : '';
+    this.angles.hidden = !single;
     for (const side of SIDES) {
       const sizes = new Set(shapes.map((s) => s.size[side.key]));
       this.values.get(side.key)!.textContent = sizes.size === 1 ? `${format([...sizes][0])} mm` : 'variable';
@@ -127,6 +193,28 @@ export class Inspector {
     return group('dim-row', minus, text, plus);
   }
 
+  private anglePicker(): HTMLElement {
+    const picker = document.createElement('div');
+    picker.className = 'step-picker';
+    picker.setAttribute('role', 'radiogroup');
+    picker.setAttribute('aria-label', 'Angle de rotation');
+    for (const value of ANGLES) {
+      const option = document.createElement('button');
+      option.type = 'button';
+      option.className = 'step';
+      option.textContent = `${value}°`;
+      option.setAttribute('role', 'radio');
+      option.setAttribute('aria-checked', String(value === this.currentAngle));
+      option.addEventListener('click', () => {
+        this.currentAngle = value;
+        picker.querySelectorAll('.step').forEach((b) => b.setAttribute('aria-checked', String(b === option)));
+        this.commandBar.focus();
+      });
+      picker.append(option);
+    }
+    return picker;
+  }
+
   private stepPicker(): HTMLElement {
     const picker = document.createElement('div');
     picker.className = 'step-picker';
@@ -149,6 +237,9 @@ export class Inspector {
     return picker;
   }
 }
+
+/** Touches des boutons de rotation (voir ui/shortcuts.ts). */
+const SHORTCUT_OF_TURN: Record<string, string> = { z1: 'R', 'z-1': 'Maj+R', x1: 'T', 'x-1': 'Maj+T', y1: 'G', 'y-1': 'Maj+G' };
 
 function heading(text: string): HTMLElement {
   const h = document.createElement('h3');

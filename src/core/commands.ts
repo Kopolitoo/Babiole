@@ -104,7 +104,8 @@ export class UpdateShapes implements Command {
   revert(doc: SceneDocument): void {
     for (const shape of this.before) {
       const { id, ...init } = shape;
-      doc.update(id, init);
+      // rotation peut être absente avant : on l'écrit quand même pour l'effacer.
+      doc.update(id, { ...init, rotation: shape.rotation });
     }
   }
 }

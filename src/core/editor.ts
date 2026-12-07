@@ -3,6 +3,7 @@ import { newDesignId, type DesignStore, type PageOp } from './designs';
 import { SceneDocument, type Shape, type ShapeKind, type Vec3 } from './document';
 import { History, type Command } from './history';
 import { HELP_TEXT, parse, type Action, type LibraryTab, type Projection, type TinkercadOp, type ViewName } from './parser';
+import { isRotated, rotateAbout } from './rotation';
 import { sizeFromDims } from './shapes';
 
 /** Ce que l'éditeur demande à la vue 3D, sans dépendre de Three.js. */
@@ -51,7 +52,7 @@ export interface Feedback {
  * boutons et raccourcis passent tous par ici.
  */
 /** Actions qui modifient la scène : refusées pendant l'aperçu d'un design Tinkercad. */
-const READ_ONLY_BLOCKED = new Set<Action['type']>(['create', 'move', 'delete', 'duplicate', 'hole', 'resize', 'rename', 'undo', 'redo']);
+const READ_ONLY_BLOCKED = new Set<Action['type']>(['create', 'move', 'rotate', 'resetRotation', 'delete', 'duplicate', 'hole', 'resize', 'rename', 'undo', 'redo']);
 
 export class Editor {
   readonly doc = new SceneDocument();
@@ -153,6 +154,10 @@ export class Editor {
         return this.create(action.kind, action.dims);
       case 'move':
         return this.move(action.axis, action.amount);
+      case 'rotate':
+        return this.rotate(action.axis, action.degrees);
+      case 'resetRotation':
+        return this.resetRotation();
       case 'select': {
         const missing = action.ids.filter((id) => !this.doc.has(id));
         if (missing.length > 0) return { ok: false, message: `Pas de forme numéro ${missing.join(', ')}` };
@@ -409,7 +414,7 @@ export class Editor {
     const imported = placed.length - editable;
     const parts = [`« ${nom} » est dans l'éditeur`];
     parts.push(`${editable} forme${editable > 1 ? 's' : ''} de base`);
-    if (imported) parts.push(`${imported} objet${imported > 1 ? 's' : ''} importé${imported > 1 ? 's' : ''} (groupes, formes tournées ou générateurs)`);
+    if (imported) parts.push(`${imported} objet${imported > 1 ? 's' : ''} importé${imported > 1 ? 's' : ''} (groupes avec perçages, générateurs, textes…)`);
     const saved = this.save();
     parts.push(saved.ok ? 'enregistré dans Mes designs' : saved.message);
     return { ok: true, message: parts.join(' · ') };
@@ -449,6 +454,22 @@ export class Editor {
     return this.selectedIds()
       .map((id) => this.doc.get(id))
       .filter((s): s is Shape => s !== undefined);
+  }
+
+  /** Tourne chaque forme sélectionnée autour de son centre, d'un angle autour d'un axe du monde. */
+  rotate(axis: 'x' | 'y' | 'z', degrees: number): Feedback {
+    const shapes = this.selectedShapes();
+    if (shapes.length === 0) return { ok: false, message: 'Rien à tourner : sélectionnez une forme' };
+    const patches = shapes.map((s) => ({ id: s.id, patch: { rotation: rotateAbout(s.rotation, axis, degrees) } }));
+    this.history.run(new UpdateShapes(`Rotation de ${degrees}° autour de ${axis.toUpperCase()}`, patches));
+    return { ok: true, message: `Tourné de ${degrees}° autour de ${axis.toUpperCase()}` };
+  }
+
+  resetRotation(): Feedback {
+    const shapes = this.selectedShapes().filter((s) => isRotated(s.rotation));
+    if (shapes.length === 0) return { ok: false, message: 'Aucune forme sélectionnée n’est tournée' };
+    this.history.run(new UpdateShapes('Remise droite', shapes.map((s) => ({ id: s.id, patch: { rotation: { x: 0, y: 0, z: 0 } } }))));
+    return { ok: true, message: 'Remis droit' };
   }
 
   move(axis: 'x' | 'y' | 'z', amount: number): Feedback {

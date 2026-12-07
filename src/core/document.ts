@@ -44,6 +44,11 @@ export interface Shape {
   maillage?: string;
   /** Nom d'origine d'un objet importé (étiquette Tinkercad). */
   nom?: string;
+  /**
+   * Orientation en degrés autour de x, y, z (ordre « XYZ » de Three.js), autour du centre de
+   * la forme ; position et taille restent celles de la forme avant rotation. Absent = droite.
+   */
+  rotation?: Vec3;
 }
 
 export type ShapeInit = Omit<Shape, 'id'>;
@@ -107,5 +112,7 @@ export class SceneDocument {
 }
 
 export function cloneShape(shape: Shape): Shape {
-  return { ...shape, size: { ...shape.size }, position: { ...shape.position } };
+  const copy: Shape = { ...shape, size: { ...shape.size }, position: { ...shape.position } };
+  if (shape.rotation) copy.rotation = { ...shape.rotation };
+  return copy;
 }
