@@ -74,3 +74,24 @@ tests/          tests unitaires (Vitest)
 ## Licence
 
 MIT
+
+## Lancer sous Windows
+
+Double-cliquer sur `Lancer-Babiole.bat` : il installe ou met à jour les dépendances, démarre
+Babiole et l'ouvre dans le navigateur par défaut. Fermer la fenêtre noire arrête Babiole.
+
+## Visionneuse Tinkercad
+
+Babiole sait afficher, en lecture seule, des designs Tinkercad sauvegardés depuis son propre
+compte (formes, trous, groupes, couleurs, fichiers importés).
+
+1. Sauvegarder ses designs avec les scripts de sauvegarde lancés dans le navigateur
+   (format interne `babiole-tinkercad-backup` et maillages `babiole-tinkercad-maillages`).
+2. Les convertir en bibliothèque :
+   `node outils/tinkercad-vers-bibliotheque.mjs sauvegarde.json.gz maillages.json.gz bibliotheque-tinkercad`
+3. Dans Babiole : bouton « Ouvrir » de la section Tinkercad (ou « ouvrir tinkercad »), choisir le
+   dossier `bibliotheque-tinkercad`.
+
+Commandes : « design 12 », « design boîte à bruit », « suivant », « précédent », « liste »,
+« mode pièces » (chaque forme, trous en gris), « mode final » (objets calculés par Tinkercad),
+« fermer tinkercad ».

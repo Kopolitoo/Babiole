@@ -96,16 +96,24 @@ export class CommandBar {
     this.recentIndex = -1;
   }
 
-  private show(feedback: Feedback, phrase: string): void {
+  /** Affiche un message arrivé plus tard (fin d'un chargement, par exemple). */
+  notify(feedback: Feedback): void {
+    this.show(feedback, null);
+  }
+
+  private show(feedback: Feedback, phrase: string | null): void {
     this.output.classList.toggle('error', !feedback.ok);
     this.output.replaceChildren();
-    const said = document.createElement('div');
-    said.className = 'said';
-    said.textContent = `« ${phrase} »`;
     const message = document.createElement('div');
     message.className = 'message';
     message.textContent = feedback.message;
-    this.output.append(said, message);
+    if (phrase !== null) {
+      const said = document.createElement('div');
+      said.className = 'said';
+      said.textContent = `« ${phrase} »`;
+      this.output.append(said);
+    }
+    this.output.append(message);
   }
 }
 

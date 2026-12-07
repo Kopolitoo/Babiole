@@ -1,12 +1,17 @@
 import { AddShape, KIND_NAMES, MoveShapes, RemoveShapes, defaultShape } from './commands';
 import { SceneDocument, type ShapeKind, type Vec3 } from './document';
 import { History } from './history';
-import { HELP_TEXT, parse, type Action, type ViewName } from './parser';
+import { HELP_TEXT, parse, type Action, type TinkercadOp, type ViewName } from './parser';
 
 /** Ce que l'éditeur demande à la vue 3D, sans dépendre de Three.js. */
 export interface CameraControl {
   setView(view: ViewName): void;
   zoom(direction: 'in' | 'out'): void;
+}
+
+/** Ce que l'éditeur demande à la visionneuse Tinkercad (lecture seule, hors historique). */
+export interface TinkercadControl {
+  run(op: TinkercadOp): Feedback;
 }
 
 export interface Feedback {
@@ -26,6 +31,7 @@ export class Editor {
   private selection = new Set<number>();
   private selectionListeners = new Set<() => void>();
   camera: CameraControl | null = null;
+  tinkercad: TinkercadControl | null = null;
 
   /** Exécute une phrase. Si une partie est incomprise, rien n'est exécuté. */
   runText(text: string): Feedback {
@@ -86,6 +92,8 @@ export class Editor {
         return { ok: true, message: action.direction === 'in' ? 'Zoom avant' : 'Zoom arrière' };
       case 'help':
         return { ok: true, message: HELP_TEXT.join('\n') };
+      case 'tinkercad':
+        return this.tinkercad ? this.tinkercad.run(action.op) : { ok: false, message: 'Visionneuse Tinkercad indisponible' };
     }
   }
 
