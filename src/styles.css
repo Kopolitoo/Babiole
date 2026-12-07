@@ -515,6 +515,37 @@ button {
   background: rgb(255 255 255 / 0.92);
   box-shadow: var(--shadow);
   pointer-events: none;
+  border-left: 8px solid #e8853e;
+}
+
+.tc-info .tc-badge {
+  font-weight: 700;
+  color: #b45a12;
+}
+
+.tc-actions {
+  float: right;
+  display: flex;
+  gap: 8px;
+  margin-left: 16px;
+  pointer-events: auto;
+}
+
+.tc-actions .tool {
+  min-width: 120px;
+  border-color: var(--border);
+  background: #fff;
+}
+
+/* Aperçu Tinkercad : bibliothèque et outils d'édition grisés, l'aperçu est en lecture seule. */
+.apercu-tinkercad .library {
+  opacity: 0.35;
+  pointer-events: none;
+}
+
+.apercu-tinkercad .design-name {
+  background: #fdf0e4;
+  color: #b45a12;
 }
 
 .tc-info h2 {

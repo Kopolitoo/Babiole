@@ -69,7 +69,7 @@ sélectionnée, prête à être redictée.
 | Copier | « copier », « coller » (Ctrl+C, Ctrl+V), aussi depuis un design Tinkercad affiché |
 | Bibliothèque | « bibliothèque », « formes », « masquer la bibliothèque » |
 | Designs | « enregistrer », « enregistrer sous Support téléphone », « nouveau design », « designs », « mes designs », « onglet tinkercad » |
-| Voir | « vue dessus », « vue face », « vue droite », « vue iso », « zoom avant », « zoom arrière » |
+| Voir | « vue dessus », « vue face », « vue droite », « vue iso », « zoom avant », « zoom arrière », « cadrer » (sélection, ou toute la scène) |
 | Enchaîner | « cube 20 puis monter 10 » |
 | Aide | « aide » |
 
@@ -164,3 +164,6 @@ Commandes : « design 12 », « design boîte à bruit », « suivant », « pr�
 Chaque objet du design porte une pastille numérotée : « sélectionner 2 » (ou viser la pastille),
 « copier », « éditeur », « coller » l'apporte dans le design Babiole ouvert. « Modifier » (bouton
 de la barre du haut) convertit tout le design affiché en design Babiole, enregistré dans Mes designs.
+Pendant l'aperçu, le titre affiche « Tinkercad · nom du design », la bibliothèque et les outils
+d'édition sont grisés ; « enregistrer » fait comme « modifier ». Après l'ouverture d'un autre
+design, « annuler » revient au design précédent, modifications comprises, et « enregistrer » le garde.

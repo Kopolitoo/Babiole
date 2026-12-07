@@ -120,6 +120,8 @@ export class TinkercadPanel implements TinkercadDisplay {
 
   changed(): void {
     this.renderInfo();
+    // Pendant l'aperçu, ce qui ne concerne que l'éditeur est grisé (voir styles.css).
+    document.body.classList.toggle('apercu-tinkercad', this.viewer.active);
     // Les boutons de la visionneuse n'apparaissent que pendant qu'elle est ouverte.
     this.navigation.hidden = !this.viewer.active;
     for (const [mode, button] of this.modeButtons) {
@@ -136,6 +138,16 @@ export class TinkercadPanel implements TinkercadDisplay {
     this.info.hidden = !viewer.active || !entry;
     this.info.replaceChildren();
     if (!entry || !viewer.library) return;
+    const badge = document.createElement('p');
+    badge.className = 'tc-badge';
+    badge.textContent = 'Aperçu d’un design Tinkercad, en lecture seule';
+    const actions = document.createElement('div');
+    actions.className = 'tc-actions';
+    actions.append(
+      phraseButton(this.commandBar, { text: 'Modifier dans Babiole', icon: 'edit', phrase: 'modifier' }),
+      phraseButton(this.commandBar, { text: 'Fermer l’aperçu', icon: 'close', phrase: 'fermer tinkercad' }),
+    );
+    this.info.append(badge, actions);
     const title = document.createElement('h2');
     title.textContent = `${viewer.position + 1} / ${viewer.library.index.length} · ${entry.titre}`;
     const mode = document.createElement('p');

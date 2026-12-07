@@ -10,6 +10,7 @@ export function buildViewNav(viewportRoot: HTMLElement, commandBar: CommandBar, 
   nav.setAttribute('aria-label', 'Caméra');
   nav.append(
     phraseButton(commandBar, { text: 'Accueil', icon: 'home', phrase: 'vue iso' }),
+    phraseButton(commandBar, { text: 'Cadrer', icon: 'frame', phrase: 'cadrer' }),
     phraseButton(commandBar, { text: 'Zoom +', icon: 'zoomIn', phrase: 'zoom avant' }),
     phraseButton(commandBar, { text: 'Zoom −', icon: 'zoomOut', phrase: 'zoom arrière' }),
     phraseButton(commandBar, { text: 'Dessus', icon: 'viewTop', phrase: 'vue dessus' }),

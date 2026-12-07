@@ -50,6 +50,7 @@ describe('enregistrer et ouvrir', () => {
     expect(editor.current!.nom).toBe('Deux formes');
     editor.runText('annuler');
     expect(editor.doc.all().map((s) => s.kind)).toEqual(['tore']);
+    expect(editor.current).toBeNull();
     // Les numéros ne sont jamais réutilisés, même après une ouverture.
     editor.runText('rétablir puis sphère');
     expect(editor.doc.all().map((s) => s.id)).toEqual([1, 2, 4]);
@@ -112,5 +113,52 @@ describe('renommer, vue 2D', () => {
     expect(editor.store!.list().map((d) => d.nom)).toEqual(['Boîte']);
     editor.runText('renommer Boîte à vis');
     expect(editor.store!.list().map((d) => d.nom)).toEqual(['Boîte à vis']);
+  });
+});
+
+describe('annuler une ouverture, aperçu Tinkercad, cadrer', () => {
+  it('« annuler » après une ouverture revient au design modifié, qu’on peut enregistrer', () => {
+    const editor = editorWithStore();
+    editor.runText('cube puis enregistrer sous Premier');
+    const premier = editor.current!.id;
+    editor.runText('sphère puis enregistrer sous Second');
+    const second = editor.current!.id;
+    editor.openSaved(premier);
+    editor.runText('cône'); // modifié, pas enregistré
+    editor.openSaved(second);
+    expect(editor.current!.nom).toBe('Second');
+    expect(editor.runText('annuler').message).toContain('de retour sur « Premier »');
+    expect(editor.current!.nom).toBe('Premier');
+    editor.runText('enregistrer');
+    expect(editor.store!.load(premier)!.formes.map((s) => s.kind)).toEqual(['boite', 'cone']);
+    expect(editor.store!.load(second)!.formes.map((s) => s.kind)).toEqual(['boite', 'sphere']);
+  });
+
+  it('pendant l’aperçu Tinkercad, la scène est en lecture seule et « enregistrer » convertit', () => {
+    const editor = editorWithStore();
+    const ops: string[] = [];
+    editor.tinkercad = {
+      active: true,
+      title: 'Fauteuil',
+      run: (op) => (ops.push(op.kind), { ok: true, message: op.kind }),
+      select: () => ({ ok: true, message: '' }),
+      copySelection: () => ({ ok: false, message: '' }),
+    };
+    expect(editor.runText('cube').ok).toBe(false);
+    expect(editor.runText('annuler').message).toContain('lecture seule');
+    editor.runText('enregistrer');
+    expect(ops).toEqual(['edit']);
+    expect(editor.doc.all()).toHaveLength(0);
+  });
+
+  it('« cadrer » vise la sélection, ou toute la scène', () => {
+    const editor = new Editor();
+    const framed: number[][] = [];
+    editor.camera = { setView() {}, zoom() {}, projection: 'perspective', setProjection() {}, frame: (ids) => framed.push(ids) };
+    editor.runText('cube puis sphère');
+    expect(actions('centrer la vue')).toEqual([{ type: 'frame' }]);
+    expect(editor.runText('cadrer').message).toContain('sélection');
+    editor.runText('aucun puis tout voir');
+    expect(framed).toEqual([[2], []]);
   });
 });

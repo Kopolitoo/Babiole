@@ -51,6 +51,10 @@ export class TinkercadViewer implements TinkercadControl {
 
   constructor(private readonly display: TinkercadDisplay) {}
 
+  get title(): string | null {
+    return this.active ? (this.current?.titre ?? null) : null;
+  }
+
   get current(): TcIndexEntry | null {
     return this.library && this.position >= 0 ? (this.library.index[this.position] ?? null) : null;
   }

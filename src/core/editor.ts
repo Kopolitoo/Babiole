@@ -11,14 +11,18 @@ export interface CameraControl {
   zoom(direction: 'in' | 'out'): void;
   readonly projection: Projection;
   setProjection(mode: Projection): void;
-  /** Cadre toutes les formes de la scène. */
+  /** Cadre toutes les formes de la scène (ouverture d'un design). */
   frameAll?(): void;
+  /** Centre la vue et le zoom sur ces formes (toutes si la liste est vide). */
+  frame?(ids: number[]): void;
 }
 
 /** Ce que l'éditeur demande à la visionneuse Tinkercad (lecture seule, hors historique). */
 export interface TinkercadControl {
   /** Vrai quand un design Tinkercad remplace la scène de l'éditeur. */
   readonly active: boolean;
+  /** Nom du design Tinkercad affiché (null hors de la visionneuse). */
+  readonly title: string | null;
   run(op: TinkercadOp): Feedback;
   /** Sélection des objets du design affiché (numéros, tous, ou aucun). */
   select(ids: number[] | 'all' | 'none'): Feedback;
@@ -46,6 +50,9 @@ export interface Feedback {
  * Point d'entrée unique pour toutes les actions : barre de commande,
  * boutons et raccourcis passent tous par ici.
  */
+/** Actions qui modifient la scène : refusées pendant l'aperçu d'un design Tinkercad. */
+const READ_ONLY_BLOCKED = new Set<Action['type']>(['create', 'move', 'delete', 'duplicate', 'hole', 'resize', 'rename', 'undo', 'redo']);
+
 export class Editor {
   readonly doc = new SceneDocument();
   readonly history = new History(this.doc);
@@ -91,6 +98,14 @@ export class Editor {
       if (action.type === 'select') return this.tinkercad.select(action.ids);
       if (action.type === 'selectAll') return this.tinkercad.select('all');
       if (action.type === 'deselect') return this.tinkercad.select('none');
+      // « enregistrer » un design Tinkercad = le convertir en design Babiole enregistré.
+      if (action.type === 'save') return this.tinkercad.run({ kind: 'edit' });
+      if (READ_ONLY_BLOCKED.has(action.type)) {
+        return {
+          ok: false,
+          message: 'Ceci est l’aperçu d’un design Tinkercad, en lecture seule : dites « modifier » pour en faire un design Babiole, ou « fermer » pour revenir à votre design',
+        };
+      }
     }
     switch (action.type) {
       case 'create':
@@ -122,7 +137,9 @@ export class Editor {
       case 'undo': {
         const command = this.history.undo();
         this.pruneSelection();
-        return command ? { ok: true, message: `Annulé : ${command.label}` } : { ok: false, message: 'Rien à annuler' };
+        if (!command) return { ok: false, message: 'Rien à annuler' };
+        const back = command instanceof ReplaceScene ? ` · de retour sur « ${this.current?.nom ?? 'Design sans nom'} » : « enregistrer » le garde` : '';
+        return { ok: true, message: `Annulé : ${command.label}${back}` };
       }
       case 'redo': {
         const command = this.history.redo();
@@ -157,6 +174,13 @@ export class Editor {
         return this.newDesign();
       case 'rename':
         return this.rename(action.name);
+      case 'frame': {
+        if (!this.camera?.frame) return { ok: false, message: 'Vue 3D indisponible' };
+        const ids = this.tinkercad?.active ? [] : this.selectedIds();
+        this.camera.frame(ids);
+        if (this.tinkercad?.active) return { ok: true, message: 'Vue centrée sur le design Tinkercad' };
+        return { ok: true, message: ids.length ? `Vue centrée sur la sélection (${ids.length} forme${ids.length > 1 ? 's' : ''})` : 'Vue centrée sur toute la scène' };
+      }
       case 'projection': {
         if (!this.camera) return { ok: false, message: 'Vue 3D indisponible' };
         const mode = action.mode === 'toggle' ? (this.camera.projection === 'perspective' ? 'orthogonale' : 'perspective') : action.mode;
@@ -289,9 +313,9 @@ export class Editor {
   newDesign(): Feedback {
     if (this.pages?.isOpen) this.pages.run({ kind: 'close' });
     if (this.tinkercad?.active) this.tinkercad.run({ kind: 'close' });
-    if (this.doc.all().length > 0) this.history.run(new ReplaceScene('Nouveau design', []));
+    if (this.doc.all().length > 0) this.history.run(new ReplaceScene('Nouveau design', [], this.switchTo(null)));
+    else this.setCurrent(null);
     this.setSelection([]);
-    this.setCurrent(null);
     return { ok: true, message: 'Nouveau design : la scène est vide (« annuler » rend l\'ancienne)' };
   }
 
@@ -304,10 +328,9 @@ export class Editor {
     if (this.pages?.isOpen) this.pages.run({ kind: 'close' });
     // La scène est remplacée en entier : les numéros repartent de 1.
     const placed = shapes.map((shape, i) => ({ ...shape, id: i + 1 }));
-    this.history.run(new ReplaceScene(`Ouverture de « ${nom} »`, placed));
+    this.history.run(new ReplaceScene(`Ouverture de « ${nom} »`, placed, this.switchTo({ id: newDesignId(), nom })));
     this.setSelection([]);
     this.camera?.frameAll?.();
-    this.setCurrent({ id: newDesignId(), nom });
     const editable = placed.filter((s) => s.kind !== 'maillage').length;
     const imported = placed.length - editable;
     const parts = [`« ${nom} » est dans l'éditeur`];
@@ -323,16 +346,23 @@ export class Editor {
     const design = this.store?.load(id);
     if (!design) return { ok: false, message: 'Design introuvable' };
     if (this.tinkercad?.active) this.tinkercad.run({ kind: 'close' });
-    this.history.run(new ReplaceScene(`Ouverture de « ${design.nom} »`, design.formes));
+    const previous = this.current;
+    this.history.run(new ReplaceScene(`Ouverture de « ${design.nom} »`, design.formes, this.switchTo({ id: design.id, nom: design.nom })));
     this.setSelection([]);
     this.camera?.frameAll?.();
-    this.setCurrent({ id: design.id, nom: design.nom });
-    return { ok: true, message: `Design « ${design.nom} » ouvert (« annuler » rend la scène d'avant)` };
+    const back = previous ? ` : « annuler » revient à « ${previous.nom} », avec vos changements` : ' (« annuler » rend la scène d’avant)';
+    return { ok: true, message: `Design « ${design.nom} » ouvert${back}` };
   }
 
   onCurrentChange(listener: () => void): () => void {
     this.currentListeners.add(listener);
     return () => this.currentListeners.delete(listener);
+  }
+
+  /** Le design ouvert suit le remplacement de scène, dans les deux sens. */
+  private switchTo(after: { id: string; nom: string } | null): (applied: boolean) => void {
+    const before = this.current;
+    return (applied) => this.setCurrent(applied ? after : before);
   }
 
   private setCurrent(current: { id: string; nom: string } | null): void {

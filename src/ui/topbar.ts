@@ -62,16 +62,27 @@ export function buildTopbar(root: HTMLElement, editor: Editor, commandBar: Comma
   );
 
   const refresh = () => {
+    const viewer = viewerActive();
     const selected = editor.selectedIds().length > 0;
-    setIdle(undo, !editor.history.canUndo);
-    setIdle(redo, !editor.history.canRedo);
-    setIdle(copy, !selected && !viewerActive());
-    setIdle(paste, editor.clipboard.length === 0);
-    setIdle(duplicate, !selected);
-    setIdle(remove, !selected);
-    setIdle(none, !selected);
+    // Pendant l'aperçu Tinkercad (lecture seule), seuls copier, sélectionner et enregistrer
+    // (qui le convertit en design Babiole) restent utiles.
+    setIdle(undo, viewer || !editor.history.canUndo);
+    setIdle(redo, viewer || !editor.history.canRedo);
+    setIdle(copy, !selected && !viewer);
+    setIdle(paste, viewer || editor.clipboard.length === 0);
+    setIdle(duplicate, viewer || !selected);
+    setIdle(remove, viewer || !selected);
+    setIdle(none, !viewer && !selected);
+    refreshName();
   };
   function refreshName(): void {
+    const preview = editor.tinkercad?.title ?? null;
+    name.readOnly = preview !== null;
+    if (preview !== null) {
+      name.value = `Tinkercad · ${preview}`;
+      name.title = 'Design Tinkercad en lecture seule : « modifier » ou « enregistrer » en fait un design Babiole';
+      return;
+    }
     name.value = editor.current?.nom ?? '';
     name.placeholder = 'Design sans nom';
     name.title = 'Cliquer pour renommer, ou dire « renommer » suivi du nom';

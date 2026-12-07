@@ -148,20 +148,27 @@ export class DuplicateShapes implements Command {
 export class ReplaceScene implements Command {
   private before: Shape[] = [];
 
+  /**
+   * @param switched appelé après chaque changement (true : nouvelle scène, false : ancienne),
+   *   pour que le design ouvert (nom, enregistrement) suive « annuler » et « rétablir ».
+   */
   constructor(
     readonly label: string,
     private readonly shapes: readonly Shape[],
+    private readonly switched?: (applied: boolean) => void,
   ) {}
 
   apply(doc: SceneDocument): void {
     this.before = doc.all();
     for (const shape of this.before) doc.remove(shape.id);
     for (const shape of this.shapes) doc.insert(shape);
+    this.switched?.(true);
   }
 
   revert(doc: SceneDocument): void {
     for (const shape of doc.all()) doc.remove(shape.id);
     for (const shape of this.before) doc.insert(shape);
+    this.switched?.(false);
   }
 }
 

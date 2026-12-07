@@ -36,6 +36,8 @@ export type Action =
   | { type: 'newDesign' }
   | { type: 'rename'; name: string }
   | { type: 'projection'; mode: Projection | 'toggle' }
+  /** Centrer la vue et le zoom sur la sélection, ou sur toute la scène. */
+  | { type: 'frame' }
   | { type: 'tinkercad'; op: TinkercadOp };
 
 /** Commandes de la visionneuse de designs Tinkercad sauvegardés. */
@@ -210,6 +212,7 @@ function parseOne(phrase: string): Action | string {
   if (page) return page;
   const projection = parseProjection(tokens);
   if (projection) return projection;
+  if (isFrame(tokens)) return { type: 'frame' };
 
   // Annuler / rétablir
   if (['annuler', 'annule', 'defaire', 'defais', 'retour'].includes(first)) return { type: 'undo' };
@@ -478,9 +481,19 @@ export const HELP_TEXT = [
   'Bibliothèque à droite : « bibliothèque » (afficher ou masquer), « formes »',
   'Designs : « enregistrer », « enregistrer sous Support téléphone », « renommer Boîte à vis », « nouveau design », « designs » (page des designs)',
   'Page des designs : « mes designs », « onglet tinkercad », « ouvrir 3 », « page suivante », « chercher fauteuil », « tout afficher », « éditeur »',
-  'Vue : « vue dessus », « vue face », « vue droite », « vue iso », « zoom avant », « zoom arrière », « vue 2D » (orthogonale), « perspective »',
+  'Vue : « vue dessus », « vue face », « vue droite », « vue iso », « zoom avant », « zoom arrière », « vue 2D » (orthogonale), « perspective », « cadrer » (centre la vue sur la sélection ou sur tout)',
   'Clavier : flèches pour déplacer la sélection, Ctrl+flèche haut ou bas pour monter ou descendre',
   'Enchaîner : « cube 20 puis monter 10 »',
   'Modifier un design Tinkercad : l’afficher, puis « modifier » (le convertit en design Babiole)',
   'Tinkercad : « importer tinkercad » (choisir le dossier), « tinkercad », « design 12 », « design boîte à bruit », « suivant », « précédent », « mode final », « mode calculé », « mode pièces », « liste », « modifier » (en design Babiole), « fermer »',
 ];
+
+const FRAME_WORDS = new Set(['cadrer', 'cadre', 'centrer', 'centre', 'recentrer', 'recentre', 'ajuster']);
+
+/** « cadrer », « centrer la vue », « recentrer », « tout voir », « vue d'ensemble ». */
+function isFrame(tokens: string[]): boolean {
+  if (tokens.length === 0 || tokens.length > 4) return false;
+  if (FRAME_WORDS.has(tokens[0])) return true;
+  const text = tokens.join(' ');
+  return text === 'tout voir' || text === 'voir tout' || /^vue d ?ensemble$/.test(text);
+}

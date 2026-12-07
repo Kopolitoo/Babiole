@@ -203,15 +203,39 @@ export class Viewport implements CameraControl {
     this.frameBox(box);
   }
 
-  private frameBox(box: THREE.Box3): void {
+  /** Bouton « Cadrer » : la sélection, ou toute la scène, remplit la vue. */
+  frame(ids: number[]): void {
+    if (this.overlay) {
+      this.frameBox(new THREE.Box3().setFromObject(this.overlay), true);
+      return;
+    }
+    const box = new THREE.Box3();
+    for (const [id, view] of this.views) {
+      if (ids.length > 0 && !ids.includes(id)) continue;
+      view.group.updateMatrixWorld(true);
+      box.expandByObject(view.group);
+    }
+    if (box.isEmpty()) {
+      this.controls.target.copy(HOME_TARGET);
+      this.setView('iso');
+      return;
+    }
+    this.frameBox(box, true);
+  }
+
+  /** @param keepDirection garde l'angle de vue actuel (sinon vue iso). */
+  private frameBox(box: THREE.Box3, keepDirection = false): void {
     if (box.isEmpty()) return;
+    this.pullFromOrtho();
+    const current = this.camera.position.clone().sub(this.controls.target);
     const center = box.getCenter(new THREE.Vector3());
     const radius = Math.max(box.getSize(new THREE.Vector3()).length() / 2, 10);
-    const distance = radius / Math.sin(THREE.MathUtils.degToRad(this.camera.fov / 2)) * 1.1;
+    // Marge plus large pour « cadrer » : l'inspecteur et la barre d'infos couvrent une partie de la vue.
+    const distance = radius / Math.sin(THREE.MathUtils.degToRad(this.camera.fov / 2)) * (keepDirection ? 1.6 : 1.1);
     this.camera.far = Math.max(5000, distance * 4);
     this.camera.updateProjectionMatrix();
     this.controls.target.copy(center);
-    const direction = VIEW_DIRECTIONS.iso.clone().normalize();
+    const direction = keepDirection && current.lengthSq() > 1e-9 ? current.normalize() : VIEW_DIRECTIONS.iso.clone().normalize();
     this.camera.position.copy(center).addScaledVector(direction, distance);
     this.pushToOrtho();
     this.controls.update();
