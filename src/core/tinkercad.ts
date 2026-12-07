@@ -64,12 +64,19 @@ export interface GeneratorUse {
   nombre: number;
 }
 
-export type ViewerMode = 'final' | 'pieces';
+/**
+ * - final : résultat calculé par Tinkercad quand il existe, sinon calculé par Babiole ;
+ * - calcule : tout recalculé par Babiole à partir des pièces (pour vérifier la reconstruction) ;
+ * - pieces : chaque forme à sa place, trous en gris.
+ */
+export type ViewerMode = 'final' | 'calcule' | 'pieces';
 
 export type ItemSource =
   | { type: 'mesh'; cle: string }
   | { type: 'preset'; id: string; params: Record<string, unknown> }
-  | { type: 'missing' };
+  | { type: 'missing' }
+  /** Groupe à calculer (union des solides moins les trous), voir `csgTree`. */
+  | { type: 'csg' };
 
 export interface RenderItem {
   nodeId: string;
@@ -171,6 +178,11 @@ export function buildItems(design: Pick<TcDesignFile, 'editor3d' | 'formes'>, mo
       items.push({ ...base, source: { type: 'mesh', cle: mesh } });
       return;
     }
+    if (mode !== 'pieces' && topLevel && kids.length > 0) {
+      // Pas de résultat Tinkercad (ou mode calculé) : la vue calcule le groupe.
+      items.push({ ...base, source: { type: 'csg' } });
+      return;
+    }
     if (kids.length > 0) {
       for (const kid of kids) visit(kid, matrix, hole, depth + 1);
       return;
@@ -187,6 +199,45 @@ export function buildItems(design: Pick<TcDesignFile, 'editor3d' | 'formes'>, mo
 
   for (const id of childIds(editor3d.rootNode.children)) visit(id, root, false, 0);
   return items;
+}
+
+/** Arbre d'un groupe, pour le calcul des trous : matrices locales, polarité propre à chaque nœud. */
+export interface CsgNode {
+  nodeId: string;
+  /** Matrice du nœud relative à son parent. */
+  matrix: Mat4;
+  hole: boolean;
+  source: ItemSource | null;
+  children: CsgNode[];
+}
+
+export function csgTree(design: Pick<TcDesignFile, 'editor3d' | 'formes'>, nodeId: string): CsgNode | null {
+  const build = (id: string, depth: number): CsgNode | null => {
+    const node = design.editor3d.nodes[id];
+    if (!node || depth > 64) return null;
+    const kids = childIds(node.children);
+    const presetId = String(node.params?.id ?? '');
+    let source: ItemSource | null = null;
+    if (kids.length === 0) {
+      if (node.dataType === 'preset' && DRAWABLE_PRESETS.has(presetId)) source = { type: 'preset', id: presetId, params: node.params ?? {} };
+      else if (design.formes[id]) source = { type: 'mesh', cle: design.formes[id] };
+      else source = { type: 'missing' };
+    }
+    return {
+      nodeId: id,
+      matrix: node.matrix ?? IDENTITY,
+      hole: isHole(node),
+      source,
+      children: kids.map((k) => build(k, depth + 1)).filter((c): c is CsgNode => c !== null),
+    };
+  };
+  return build(nodeId, 0);
+}
+
+/** Pièces d'un seul objet de premier niveau (secours quand le calcul échoue). */
+export function pieceItemsOf(design: Pick<TcDesignFile, 'editor3d' | 'formes'>, nodeId: string): RenderItem[] {
+  const editor3d: TcEditor3D = { ...design.editor3d, rootNode: { ...design.editor3d.rootNode, children: { [nodeId]: { $idref: nodeId } } } };
+  return buildItems({ editor3d, formes: design.formes }, 'pieces');
 }
 
 /** Recense les types de formes et générateurs utilisés, du plus fréquent au plus rare. */

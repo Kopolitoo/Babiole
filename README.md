@@ -77,7 +77,7 @@ MIT
 
 ## Lancer sous Windows
 
-Double-cliquer sur `Lancer-Babiole.bat` : il installe les dépendances au premier lancement, démarre
+Double-cliquer sur `Lancer-Babiole.bat` : il installe ou met à jour les dépendances, démarre
 Babiole et l'ouvre dans le navigateur par défaut. Fermer la fenêtre noire arrête Babiole.
 
 ## Visionneuse Tinkercad

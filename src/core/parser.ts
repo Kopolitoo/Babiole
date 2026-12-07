@@ -28,7 +28,7 @@ export type TinkercadOp =
   | { kind: 'show'; query: string }
   | { kind: 'next' }
   | { kind: 'previous' }
-  | { kind: 'mode'; mode: 'final' | 'pieces' }
+  | { kind: 'mode'; mode: 'final' | 'calcule' | 'pieces' }
   | { kind: 'list' }
   | { kind: 'close' };
 
@@ -279,11 +279,12 @@ function parseTinkercad(tokens: string[]): Action | string | null {
     return op({ kind: 'previous' });
   }
   if (first === 'liste' || (DESIGN_WORDS.has(first) && tokens.length === 1)) return op({ kind: 'list' });
-  if (first === 'mode' || first === 'pieces' || first === 'final' || first === 'detail') {
+  if (first === 'mode' || first === 'pieces' || first === 'final' || first === 'detail' || first === 'calcule') {
     const word = first === 'mode' ? second : first;
     if (word === 'pieces' || word === 'piece' || word === 'detail') return op({ kind: 'mode', mode: 'pieces' });
     if (word === 'final' || word === 'finale' || word === 'objets' || word === 'objet') return op({ kind: 'mode', mode: 'final' });
-    if (first === 'mode') return 'Modes possibles : « mode pièces » ou « mode final »';
+    if (word === 'calcule' || word === 'calcul' || word === 'recalcule' || word === 'babiole') return op({ kind: 'mode', mode: 'calcule' });
+    if (first === 'mode') return 'Modes possibles : « mode final », « mode calculé » ou « mode pièces »';
   }
   if (DESIGN_WORDS.has(first)) {
     const query = tokens.slice(1).filter((t) => !['numero', 'no', 'n', 'le', 'la', 'l'].includes(t));
@@ -317,5 +318,5 @@ export const HELP_TEXT = [
   'Modifier : « supprimer », « annuler », « rétablir »',
   'Vue : « vue dessus », « vue face », « vue droite », « vue iso », « zoom avant », « zoom arrière »',
   'Enchaîner : « cube 20 puis monter 10 »',
-  'Tinkercad : « ouvrir tinkercad », « design 12 », « design boîte à bruit », « suivant », « précédent », « mode pièces », « mode final », « liste », « fermer »',
+  'Tinkercad : « ouvrir tinkercad », « design 12 », « design boîte à bruit », « suivant », « précédent », « mode final », « mode calculé », « mode pièces », « liste », « fermer »',
 ];

@@ -1,5 +1,5 @@
 @echo off
-rem Lance Babiole : installe les dependances au premier lancement, puis ouvre le navigateur.
+rem Lance Babiole : met a jour les dependances si besoin, puis ouvre le navigateur.
 chcp 65001 >nul
 cd /d "%~dp0"
 
@@ -10,14 +10,15 @@ if errorlevel 1 (
   exit /b 1
 )
 
-if not exist node_modules (
-  echo Premier lancement : installation des dependances...
-  call npm ci
-  if errorlevel 1 (
-    echo Linstallation a echoue.
+echo Verification des dependances...
+call npm install --no-audit --no-fund --loglevel=error
+if errorlevel 1 (
+  if not exist node_modules (
+    echo Linstallation a echoue : une connexion internet est necessaire au premier lancement.
     pause
     exit /b 1
   )
+  echo Pas de connexion : on continue avec les dependances deja installees.
 )
 
 echo Babiole demarre. Fermez cette fenetre pour larreter.

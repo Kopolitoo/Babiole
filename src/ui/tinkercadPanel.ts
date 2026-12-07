@@ -47,9 +47,17 @@ export class TinkercadPanel implements TinkercadDisplay {
 
   show(design: TcDesignFile, mode: ViewerMode): void {
     this.clear();
-    const { object } = buildDesignObject(design, mode);
+    const { object, ready } = buildDesignObject(design, mode);
     this.shown = object;
     this.viewport.setOverlay(object);
+    void ready.then(({ computed, ignored, failed }) => {
+      if (this.shown !== object || computed + failed === 0) return;
+      this.viewport.setOverlay(object); // recadre avec les objets calculés
+      const parts = [`${computed} objet${computed > 1 ? 's' : ''} calculé${computed > 1 ? 's' : ''} par Babiole`];
+      if (ignored) parts.push(`${ignored} pièce${ignored > 1 ? 's' : ''} ignorée${ignored > 1 ? 's' : ''} (maillage non étanche)`);
+      if (failed) parts.push(`${failed} calcul${failed > 1 ? 's' : ''} impossible${failed > 1 ? 's' : ''}, pièces affichées`);
+      this.notify({ ok: failed === 0, message: parts.join(' · ') });
+    });
   }
 
   hide(): void {
@@ -102,6 +110,7 @@ export class TinkercadPanel implements TinkercadDisplay {
       this.button('Suivant', '▶', 'suivant'),
       this.button('Pièces', '⧉', 'mode pièces'),
       this.button('Final', '◼', 'mode final'),
+      this.button('Calculé', '⚙', 'mode calculé'),
       this.button('Fermer', '✕', 'fermer tinkercad'),
     );
     box.append(this.navigation);
@@ -156,7 +165,11 @@ export class TinkercadPanel implements TinkercadDisplay {
     title.textContent = `${viewer.position + 1} / ${viewer.library.index.length} · ${entry.titre}`;
     const mode = document.createElement('p');
     mode.className = 'tc-mode';
-    mode.textContent = viewer.mode === 'final' ? 'Mode final (objets calculés par Tinkercad)' : 'Mode pièces (formes, trous en gris)';
+    mode.textContent = {
+      final: 'Mode final (objets calculés par Tinkercad, ou par Babiole quand ils manquent)',
+      calcule: 'Mode calculé (tout recalculé par Babiole à partir des pièces)',
+      pieces: 'Mode pièces (formes, trous en gris)',
+    }[viewer.mode];
     this.info.append(title, mode);
     const design = viewer.design && viewer.design.id === entry.id ? viewer.design : null;
     if (!design) {

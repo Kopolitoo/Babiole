@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parse, type Action } from '../src/core/parser';
-import { buildItems, findDesign, generatorsUsed, multiply, IDENTITY, type TcDesignFile, type TcEditor3D } from '../src/core/tinkercad';
+import { buildItems, csgTree, findDesign, generatorsUsed, multiply, IDENTITY, type TcDesignFile, type TcEditor3D } from '../src/core/tinkercad';
 import { TinkercadViewer, type TinkercadDisplay } from '../src/core/tinkercadViewer';
 
 const translate = (x: number, y: number, z: number) => [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, y, z, 1];
@@ -43,9 +43,24 @@ describe('buildItems', () => {
     expect(box.hole).toBe(true);
     expect(items.map((i) => i.nodeId)).toEqual(['b', 'c', 'i']);
   });
+  it('demande le calcul d’un groupe sans résultat Tinkercad, ou de tous en mode calculé', () => {
+    expect(buildItems({ editor3d, formes: {} }, 'final')[0].source.type).toBe('csg');
+    expect(buildItems(design, 'calcule')[0].source.type).toBe('csg');
+    expect(buildItems(design, 'calcule')[2].source.type).toBe('mesh');
+  });
   it('signale une forme sans géométrie connue', () => {
     const items = buildItems({ editor3d, formes: {} }, 'pieces');
     expect(items.find((i) => i.nodeId === 'i')!.source.type).toBe('missing');
+  });
+});
+
+describe('csgTree', () => {
+  it('garde les matrices locales et la polarité propre à chaque nœud', () => {
+    const tree = csgTree(design, 'g')!;
+    expect(tree.hole).toBe(true);
+    expect(tree.matrix.slice(12, 15)).toEqual([10, 0, 0]);
+    expect(tree.children).toHaveLength(1);
+    expect(tree.children[0]).toMatchObject({ nodeId: 'b', hole: false, source: { type: 'preset', id: 'box' } });
   });
 });
 
@@ -83,6 +98,7 @@ describe('commandes Tinkercad', () => {
     expect(one('design précédent')).toEqual({ type: 'tinkercad', op: { kind: 'previous' } });
     expect(one('mode pièces')).toEqual({ type: 'tinkercad', op: { kind: 'mode', mode: 'pieces' } });
     expect(one('mode final')).toEqual({ type: 'tinkercad', op: { kind: 'mode', mode: 'final' } });
+    expect(one('mode calculé')).toEqual({ type: 'tinkercad', op: { kind: 'mode', mode: 'calcule' } });
     expect(one('liste')).toEqual({ type: 'tinkercad', op: { kind: 'list' } });
     expect(one('fermer tinkercad')).toEqual({ type: 'tinkercad', op: { kind: 'close' } });
   });

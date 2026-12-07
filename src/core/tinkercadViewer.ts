@@ -26,6 +26,12 @@ export interface TinkercadDisplay {
   changed(): void;
 }
 
+const MODE_MESSAGES: Record<ViewerMode, string> = {
+  final: 'Mode final : les objets calculés par Tinkercad (ou par Babiole quand ils manquent)',
+  calcule: 'Mode calculé : tout recalculé par Babiole à partir des pièces, pour comparer',
+  pieces: 'Mode pièces : chaque forme à sa place, trous en gris',
+};
+
 export class TinkercadViewer implements TinkercadControl {
   library: TinkercadLibrary | null = null;
   position = -1;
@@ -77,7 +83,7 @@ export class TinkercadViewer implements TinkercadControl {
         this.mode = op.mode;
         if (this.design) this.display.show(this.design, this.mode);
         this.display.changed();
-        return { ok: true, message: op.mode === 'pieces' ? 'Mode pièces : chaque forme, trou et fichier importé' : 'Mode final : les objets tels que calculés par Tinkercad' };
+        return { ok: true, message: MODE_MESSAGES[op.mode] };
       case 'next':
       case 'previous': {
         if (library.index.length === 0) return { ok: false, message: 'La bibliothèque est vide' };

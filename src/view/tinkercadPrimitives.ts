@@ -43,14 +43,21 @@ export function presetGeometry(id: string, params: Record<string, unknown>): THR
       return new THREE.SphereGeometry(r, v * 2, v).translate(0, r, 0);
     }
     case 'halfSphere': {
+      // Profil fermé (quart de cercle + base) : volume étanche, utilisable pour les trous.
       const r = num(params, 'radius', 10);
-      return new THREE.SphereGeometry(r, 48, 16, 0, Math.PI * 2, 0, Math.PI / 2);
+      const points = [new THREE.Vector2(0, 0)];
+      for (let i = 0; i <= 16; i++) {
+        const a = (Math.PI / 2) * (i / 16);
+        points.push(new THREE.Vector2(r * Math.cos(a), r * Math.sin(a)));
+      }
+      points[points.length - 1].x = 0;
+      return new THREE.LatheGeometry(points, 48);
     }
     case 'halfCylinder': {
-      const r = num(params, 'radius', 10), length = num(params, 'height', 20);
       // Demi-disque posé sur sa face plate, allongé selon z.
-      const g = new THREE.CylinderGeometry(r, r, length, 32, 1, false, -Math.PI / 2, Math.PI);
-      return g.rotateX(-Math.PI / 2); // axe le long de z, face plate en y = 0
+      const r = num(params, 'radius', 10), length = num(params, 'height', 20);
+      const shape = new THREE.Shape().moveTo(r, 0).absarc(0, 0, r, 0, Math.PI, false).lineTo(r, 0);
+      return new THREE.ExtrudeGeometry(shape, { depth: length, bevelEnabled: false, curveSegments: 32 }).translate(0, 0, -length / 2);
     }
     case 'torus': {
       const R = num(params, 'radius', 7.5), t = num(params, 'tube', 2.5);
