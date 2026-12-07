@@ -31,7 +31,12 @@ export class Inspector {
   private readonly hole: HTMLButtonElement;
   private readonly dims = document.createElement('div');
   private readonly values = new Map<keyof Vec3, HTMLElement>();
-  private step = 5;
+  private currentStep = 5;
+
+  /** Pas choisi (1, 5 ou 10 mm), aussi utilisé par les flèches du clavier. */
+  get step(): number {
+    return this.currentStep;
+  }
 
   constructor(
     viewportRoot: HTMLElement,
@@ -133,9 +138,9 @@ export class Inspector {
       option.className = 'step';
       option.textContent = `${value} mm`;
       option.setAttribute('role', 'radio');
-      option.setAttribute('aria-checked', String(value === this.step));
+      option.setAttribute('aria-checked', String(value === this.currentStep));
       option.addEventListener('click', () => {
-        this.step = value;
+        this.currentStep = value;
         picker.querySelectorAll('.step').forEach((b) => b.setAttribute('aria-checked', String(b === option)));
         this.commandBar.focus();
       });

@@ -89,3 +89,28 @@ describe('page des designs', () => {
     expect(received).toEqual([{ kind: 'next' }, { kind: 'previous' }, { kind: 'pick', number: 3 }, { kind: 'close' }]);
   });
 });
+
+describe('renommer, vue 2D', () => {
+  it('comprend les phrases', () => {
+    expect(actions('Renommer Boîte à vis.')).toEqual([{ type: 'rename', name: 'Boîte à vis' }]);
+    expect(actions('renommer le design en Support')).toEqual([{ type: 'rename', name: 'Support' }]);
+    expect(parse('renommer').ok).toBe(false);
+    expect(actions('vue 2D')).toEqual([{ type: 'projection', mode: 'orthogonale' }]);
+    expect(actions('mode orthogonal')).toEqual([{ type: 'projection', mode: 'orthogonale' }]);
+    expect(actions('perspective')).toEqual([{ type: 'projection', mode: 'perspective' }]);
+    expect(actions('vue 3D')).toEqual([{ type: 'projection', mode: 'perspective' }]);
+    expect(actions('projection')).toEqual([{ type: 'projection', mode: 'toggle' }]);
+    expect(actions('vue iso')).toEqual([{ type: 'view', view: 'iso' }]);
+  });
+
+  it('renomme un design enregistré, ou nomme la scène avant le premier enregistrement', () => {
+    const editor = editorWithStore();
+    editor.runText('cube puis renommer Boîte');
+    expect(editor.current!.nom).toBe('Boîte');
+    expect(editor.store!.list()).toHaveLength(0);
+    editor.runText('enregistrer');
+    expect(editor.store!.list().map((d) => d.nom)).toEqual(['Boîte']);
+    editor.runText('renommer Boîte à vis');
+    expect(editor.store!.list().map((d) => d.nom)).toEqual(['Boîte à vis']);
+  });
+});

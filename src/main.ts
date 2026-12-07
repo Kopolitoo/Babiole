@@ -30,7 +30,7 @@ const viewport = new Viewport(viewportRoot, editor, (id, additive) => {
 });
 
 const tinkercadSlot = buildTopbar(document.querySelector<HTMLElement>('#topbar')!, editor, commandBar);
-buildViewNav(viewportRoot, commandBar);
+buildViewNav(viewportRoot, commandBar, viewport);
 
 const library = new Library(document.querySelector<HTMLElement>('#library')!, commandBar);
 editor.panels = library;
@@ -56,8 +56,37 @@ inspector = new Inspector(viewportRoot, editor, commandBar, () => tinkercad.view
 page = new DesignsPage(document.querySelector<HTMLElement>('.app')!, editor, tinkercad.viewer, commandBar);
 editor.pages = page;
 
+// Flèches : déplacer la sélection du pas choisi dans l'inspecteur (Ctrl+haut / bas : monter, descendre).
+// Actives quand le champ de commande est vide ; sans sélection, haut / bas rappellent les phrases dites.
+const ARROWS: Record<string, [string, string?]> = {
+  ArrowLeft: ['gauche'],
+  ArrowRight: ['droite'],
+  ArrowUp: ['arrière', 'monter'],
+  ArrowDown: ['avant', 'descendre'],
+};
+window.addEventListener(
+  'keydown',
+  (event) => {
+    const words = ARROWS[event.key];
+    if (!words || event.altKey || event.shiftKey || page?.isOpen) return;
+    const target = event.target as HTMLElement;
+    const inCommand = target.id === 'command-input';
+    if (target instanceof HTMLInputElement && !inCommand) return; // autre champ : on n'y touche pas
+    if ((inCommand && !commandBar.isEmpty) || editor.selectedIds().length === 0) return;
+    const ctrl = event.ctrlKey || event.metaKey;
+    const word = ctrl ? words[1] : words[0];
+    if (!word) return;
+    event.preventDefault();
+    event.stopPropagation();
+    commandBar.runPhrase(`${word} ${inspector?.step ?? 5}`);
+  },
+  { capture: true },
+);
+
 // Raccourcis clavier, actifs quand le champ de commande est vide.
 window.addEventListener('keydown', (event) => {
+  const target = event.target as HTMLElement;
+  if (target instanceof HTMLInputElement && target.id !== 'command-input') return; // saisie du nom, par exemple
   if (!commandBar.isEmpty) return;
   const ctrl = event.ctrlKey || event.metaKey;
   const key = event.key.toLowerCase();

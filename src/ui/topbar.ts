@@ -14,8 +14,24 @@ export function buildTopbar(root: HTMLElement, editor: Editor, commandBar: Comma
   brand.className = 'brand';
   brand.textContent = 'Babiole';
   // Nom du design ouvert, comme le titre en haut de Tinkercad.
-  const name = document.createElement('div');
+  // Champ éditable : cliquer, dicter le nom, puis Entrée (ou « renommer » à la voix).
+  const name = document.createElement('input');
+  name.type = 'text';
   name.className = 'design-name';
+  name.setAttribute('aria-label', 'Nom du design');
+  name.spellcheck = false;
+  name.addEventListener('change', () => {
+    const value = name.value.trim();
+    if (value && value !== editor.current?.nom) commandBar.runPhrase(`renommer ${value}`);
+    else refreshName();
+  });
+  name.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') name.blur();
+    if (event.key === 'Escape') {
+      refreshName();
+      commandBar.focus();
+    }
+  });
   const save = b('Enregistrer', 'save', 'enregistrer');
 
   const undo = b('Annuler', 'undo', 'annuler');
@@ -50,10 +66,11 @@ export function buildTopbar(root: HTMLElement, editor: Editor, commandBar: Comma
     setIdle(remove, !selected);
     setIdle(none, !selected);
   };
-  const refreshName = () => {
-    name.textContent = editor.current?.nom ?? 'Design non enregistré';
-    name.title = editor.current ? `Enregistrer : dire « enregistrer »` : 'Dire « enregistrer sous » suivi d’un nom';
-  };
+  function refreshName(): void {
+    name.value = editor.current?.nom ?? '';
+    name.placeholder = 'Design sans nom';
+    name.title = 'Cliquer pour renommer, ou dire « renommer » suivi du nom';
+  }
   editor.doc.onChange(refresh);
   editor.onSelectionChange(refresh);
   editor.onCurrentChange(refreshName);

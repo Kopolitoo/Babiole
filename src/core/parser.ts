@@ -8,6 +8,9 @@ import type { DesignsTab, PageOp } from './designs';
 import { SHAPE_WORDS } from './shapes';
 
 export type Axis = 'x' | 'y' | 'z';
+/** Perspective (3D) ou vue orthogonale (2D, sans effet de distance). */
+export type Projection = 'perspective' | 'orthogonale';
+
 export type ViewName = 'dessus' | 'dessous' | 'face' | 'arriere' | 'gauche' | 'droite' | 'iso';
 
 export type Action =
@@ -29,6 +32,8 @@ export type Action =
   | { type: 'page'; op: PageOp }
   | { type: 'save'; name?: string }
   | { type: 'newDesign' }
+  | { type: 'rename'; name: string }
+  | { type: 'projection'; mode: Projection | 'toggle' }
   | { type: 'tinkercad'; op: TinkercadOp };
 
 /** Commandes de la visionneuse de designs Tinkercad sauvegardés. */
@@ -85,7 +90,6 @@ const VIEWS: Record<string, ViewName> = {
   droite: 'droite',
   iso: 'iso',
   isometrique: 'iso',
-  perspective: 'iso',
   normale: 'iso',
 };
 
@@ -199,6 +203,8 @@ function parseOne(phrase: string): Action | string {
   // Page des designs : avant « annuler » (qui prend « retour ») et la suppression (« effacer »).
   const page = parsePage(tokens);
   if (page) return page;
+  const projection = parseProjection(tokens);
+  if (projection) return projection;
 
   // Annuler / rétablir
   if (['annuler', 'annule', 'defaire', 'defais', 'retour'].includes(first)) return { type: 'undo' };
@@ -365,6 +371,25 @@ function parsePage(tokens: string[]): Action | null {
   return null;
 }
 
+const ORTHO_WORDS = new Set(['2d', 'orthogonal', 'orthogonale', 'orthographique', 'ortho']);
+const PERSPECTIVE_WORDS = new Set(['3d', 'perspective']);
+
+function parseProjection(tokens: string[]): Action | null {
+  const words = tokens.filter((t) => !FILLER.has(t) && !['vue', 'mode', 'camera', 'en', 'passer', 'passe'].includes(t));
+  if (words.length === 1 && words[0] === 'projection') return { type: 'projection', mode: 'toggle' };
+  if (words.length !== 1) return null;
+  if (ORTHO_WORDS.has(words[0])) return { type: 'projection', mode: 'orthogonale' };
+  if (PERSPECTIVE_WORDS.has(words[0])) return { type: 'projection', mode: 'perspective' };
+  return null;
+}
+
+/** « renommer Support téléphone » : nom pris dans le texte d'origine, comme pour « enregistrer sous ». */
+function parseRename(text: string): Action | null {
+  const match = /^\s*(?:renommer|renomme|nommer|nomme|appeler|appelle)\b(?:\s+(?:le\s+)?design)?(?:\s+(?:en|comme))?\s*(.*)$/i.exec(text);
+  if (!match) return null;
+  return { type: 'rename', name: match[1].replace(/[«»"“”]/g, '').replace(/[.!?,;:]+$/, '').trim() };
+}
+
 /**
  * « enregistrer sous Support téléphone » : le nom est pris dans le texte d'origine,
  * avec ses accents et majuscules. Renvoie null si la phrase n'est pas un enregistrement.
@@ -418,9 +443,10 @@ export function parse(text: string): ParseResult {
   const phrases = text.split(/(?<![\p{L}\d])(?:et puis|puis|ensuite)(?![\p{L}\d])/iu).filter((p) => normalize(p));
   const actions: Action[] = [];
   for (const raw of phrases) {
-    const save = parseSave(raw);
-    if (save) {
-      actions.push(save);
+    const named = parseSave(raw) ?? parseRename(raw);
+    if (named) {
+      if (named.type === 'rename' && !named.name) return { ok: false, error: 'Dites le nouveau nom, par exemple « renommer Support téléphone »' };
+      actions.push(named);
       continue;
     }
     const result = parseOne(normalize(raw));
@@ -438,9 +464,10 @@ export const HELP_TEXT = [
   'Dimensions : « longueur 30 », « largeur 20 », « hauteur 10 », « diamètre 15 », « taille 30 20 10 »',
   'Modifier : « dupliquer », « trou », « solide », « supprimer », « annuler », « rétablir »',
   'Bibliothèque à droite : « bibliothèque » (afficher ou masquer), « formes »',
-  'Designs : « enregistrer », « enregistrer sous Support téléphone », « nouveau design », « designs » (page des designs)',
+  'Designs : « enregistrer », « enregistrer sous Support téléphone », « renommer Boîte à vis », « nouveau design », « designs » (page des designs)',
   'Page des designs : « mes designs », « onglet tinkercad », « ouvrir 3 », « page suivante », « chercher fauteuil », « tout afficher », « éditeur »',
-  'Vue : « vue dessus », « vue face », « vue droite », « vue iso », « zoom avant », « zoom arrière »',
+  'Vue : « vue dessus », « vue face », « vue droite », « vue iso », « zoom avant », « zoom arrière », « vue 2D » (orthogonale), « perspective »',
+  'Clavier : flèches pour déplacer la sélection, Ctrl+flèche haut ou bas pour monter ou descendre',
   'Enchaîner : « cube 20 puis monter 10 »',
   'Tinkercad : « ouvrir tinkercad », « design 12 », « design boîte à bruit », « suivant », « précédent », « mode final », « mode calculé », « mode pièces », « liste », « fermer »',
 ];

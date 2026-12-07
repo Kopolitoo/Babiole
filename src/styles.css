@@ -600,13 +600,28 @@ button {
 
 /* --- Nom du design ouvert, dans la barre du haut --- */
 .design-name {
-  max-width: 260px;
-  padding: 0 14px 0 4px;
-  font-size: 17px;
-  color: var(--muted);
-  white-space: nowrap;
-  overflow: hidden;
+  width: 260px;
+  min-height: 60px;
+  margin-right: 6px;
+  padding: 0 12px;
+  border: 2px solid transparent;
+  border-radius: var(--radius);
+  background: var(--raised);
+  font: inherit;
+  font-size: 18px;
+  color: var(--text);
   text-overflow: ellipsis;
+  outline: none;
+}
+
+.design-name:hover {
+  border-color: var(--accent);
+}
+
+.design-name:focus {
+  border-color: var(--accent);
+  background: #ffffff;
+  box-shadow: 0 0 0 4px rgb(47 123 224 / 0.25);
 }
 
 .lib-heading {

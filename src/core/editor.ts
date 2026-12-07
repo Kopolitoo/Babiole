@@ -2,13 +2,15 @@ import { AddShape, DuplicateShapes, KIND_NAMES, MoveShapes, RemoveShapes, Replac
 import { newDesignId, type DesignStore, type PageOp } from './designs';
 import { SceneDocument, type Shape, type ShapeKind, type Vec3 } from './document';
 import { History } from './history';
-import { HELP_TEXT, parse, type Action, type LibraryTab, type TinkercadOp, type ViewName } from './parser';
+import { HELP_TEXT, parse, type Action, type LibraryTab, type Projection, type TinkercadOp, type ViewName } from './parser';
 import { sizeFromDims } from './shapes';
 
 /** Ce que l'éditeur demande à la vue 3D, sans dépendre de Three.js. */
 export interface CameraControl {
   setView(view: ViewName): void;
   zoom(direction: 'in' | 'out'): void;
+  readonly projection: Projection;
+  setProjection(mode: Projection): void;
 }
 
 /** Ce que l'éditeur demande à la visionneuse Tinkercad (lecture seule, hors historique). */
@@ -134,6 +136,14 @@ export class Editor {
         return this.save(action.name);
       case 'newDesign':
         return this.newDesign();
+      case 'rename':
+        return this.rename(action.name);
+      case 'projection': {
+        if (!this.camera) return { ok: false, message: 'Vue 3D indisponible' };
+        const mode = action.mode === 'toggle' ? (this.camera.projection === 'perspective' ? 'orthogonale' : 'perspective') : action.mode;
+        this.camera.setProjection(mode);
+        return { ok: true, message: mode === 'perspective' ? 'Vue en perspective' : 'Vue 2D (orthogonale) : les distances ne déforment plus les formes' };
+      }
       case 'tinkercad':
         return this.tinkercad ? this.tinkercad.run(action.op) : { ok: false, message: 'Visionneuse Tinkercad indisponible' };
     }
@@ -198,6 +208,27 @@ export class Editor {
     }
     this.setCurrent(target);
     return { ok: true, message: `Design « ${target.nom} » enregistré (${shapes.length} forme${shapes.length > 1 ? 's' : ''})` };
+  }
+
+  /** Donne un nom au design ; s'il est déjà enregistré, l'enregistrement est renommé aussi. */
+  rename(name: string): Feedback {
+    const nom = name.trim();
+    if (!nom) return { ok: false, message: 'Le nom ne peut pas être vide' };
+    if (!this.current) {
+      this.setCurrent({ id: newDesignId(), nom });
+      return { ok: true, message: `Design nommé « ${nom} ». Dites « enregistrer » pour le garder` };
+    }
+    const saved = this.store?.load(this.current.id);
+    if (saved) {
+      try {
+        this.store!.save({ ...saved, nom, modifie: new Date().toISOString() });
+      } catch (error) {
+        return { ok: false, message: `Renommage impossible : ${error instanceof Error ? error.message : String(error)}` };
+      }
+    }
+    const before = this.current.nom;
+    this.setCurrent({ id: this.current.id, nom });
+    return { ok: true, message: `« ${before} » renommé en « ${nom} »` };
   }
 
   newDesign(): Feedback {

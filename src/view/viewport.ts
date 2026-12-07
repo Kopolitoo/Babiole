@@ -3,7 +3,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSS2DObject, CSS2DRenderer } from 'three/addons/renderers/CSS2DRenderer.js';
 import type { Shape } from '../core/document';
 import type { CameraControl, Editor } from '../core/editor';
-import type { ViewName } from '../core/parser';
+import type { Projection, ViewName } from '../core/parser';
 import { unitEdges, unitGeometry } from './shapeGeometry';
 
 const WORKPLANE_SIZE = 200; // mm
@@ -31,6 +31,11 @@ export class Viewport implements CameraControl {
   private readonly labels = new CSS2DRenderer();
   private readonly scene = new THREE.Scene();
   private readonly camera = new THREE.PerspectiveCamera(45, 1, 1, 5000);
+  /** Caméra de la vue 2D ; la caméra en perspective garde la position de référence. */
+  private readonly ortho = new THREE.OrthographicCamera(-1, 1, 1, -1, -50000, 50000);
+  private active: THREE.PerspectiveCamera | THREE.OrthographicCamera = this.camera;
+  /** Distance qui donne, en vue 2D au zoom 1, la même taille qu'en perspective. */
+  private orthoDistance = 200;
   private readonly controls: OrbitControls;
   private readonly views = new Map<number, ShapeView>();
   private readonly raycaster = new THREE.Raycaster();
@@ -49,6 +54,7 @@ export class Viewport implements CameraControl {
   ) {
     THREE.Object3D.DEFAULT_UP.set(0, 0, 1);
     this.camera.up.set(0, 0, 1);
+    this.ortho.up.set(0, 0, 1);
 
     this.renderer = new THREE.WebGLRenderer({ antialias: true });
     this.renderer.setPixelRatio(window.devicePixelRatio);
@@ -77,23 +83,78 @@ export class Viewport implements CameraControl {
     this.resize();
     this.renderer.setAnimationLoop(() => {
       this.controls.update();
-      this.renderer.render(this.scene, this.camera);
-      this.labels.render(this.scene, this.camera);
+      this.renderer.render(this.scene, this.active);
+      this.labels.render(this.scene, this.active);
     });
   }
 
+  get projection(): Projection {
+    return this.active === this.ortho ? 'orthogonale' : 'perspective';
+  }
+
+  setProjection(mode: Projection): void {
+    if (mode === this.projection) return;
+    if (mode === 'orthogonale') {
+      this.active = this.ortho;
+      this.pushToOrtho();
+    } else {
+      this.pullFromOrtho();
+      this.active = this.camera;
+    }
+    this.controls.object = this.active;
+    this.controls.update();
+    for (const listener of this.projectionListeners) listener();
+  }
+
+  onProjectionChange(listener: () => void): void {
+    this.projectionListeners.add(listener);
+  }
+
+  private readonly projectionListeners = new Set<() => void>();
+
+  /** En vue 2D : reporte la position et le zoom de la caméra orthogonale sur celle en perspective. */
+  private pullFromOrtho(): void {
+    if (this.active !== this.ortho) return;
+    const direction = this.ortho.position.clone().sub(this.controls.target).normalize();
+    this.camera.position.copy(this.controls.target).addScaledVector(direction, this.orthoDistance / this.ortho.zoom);
+    this.camera.updateMatrixWorld();
+  }
+
+  /** En vue 2D : place la caméra orthogonale comme celle en perspective, à taille égale. */
+  private pushToOrtho(): void {
+    if (this.active !== this.ortho) return;
+    this.orthoDistance = this.camera.position.distanceTo(this.controls.target);
+    this.ortho.position.copy(this.camera.position);
+    this.ortho.zoom = 1;
+    this.updateOrthoFrustum();
+    this.ortho.lookAt(this.controls.target);
+  }
+
+  private updateOrthoFrustum(): void {
+    const half = this.orthoDistance * Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2));
+    this.ortho.top = half;
+    this.ortho.bottom = -half;
+    this.ortho.left = -half * this.camera.aspect;
+    this.ortho.right = half * this.camera.aspect;
+    this.ortho.updateProjectionMatrix();
+  }
+
   setView(view: ViewName): void {
+    this.pullFromOrtho();
     const distance = Math.max(this.camera.position.distanceTo(this.controls.target), this.overlay ? 20 : 150);
     const direction = VIEW_DIRECTIONS[view].clone().normalize();
     this.camera.position.copy(this.controls.target).addScaledVector(direction, view === 'iso' && !this.overlay ? 200 : distance);
+    this.pushToOrtho();
     this.controls.update();
   }
 
   zoom(direction: 'in' | 'out'): void {
+    this.pullFromOrtho();
     const factor = direction === 'in' ? 0.7 : 1 / 0.7;
     const offset = this.camera.position.clone().sub(this.controls.target).multiplyScalar(factor);
     const length = THREE.MathUtils.clamp(offset.length(), 5, Math.max(3000, this.camera.far / 2));
     this.camera.position.copy(this.controls.target).add(offset.setLength(length));
+    this.pushToOrtho();
     this.controls.update();
   }
 
@@ -125,6 +186,7 @@ export class Viewport implements CameraControl {
     this.controls.target.copy(center);
     const direction = VIEW_DIRECTIONS.iso.clone().normalize();
     this.camera.position.copy(center).addScaledVector(direction, distance);
+    this.pushToOrtho();
     this.controls.update();
   }
 
@@ -229,7 +291,7 @@ export class Viewport implements CameraControl {
       ((event.clientX - rect.left) / rect.width) * 2 - 1,
       -((event.clientY - rect.top) / rect.height) * 2 + 1,
     );
-    this.raycaster.setFromCamera(pointer, this.camera);
+    this.raycaster.setFromCamera(pointer, this.active);
     const meshes = [...this.views.values()].map((v) => v.mesh);
     const hit = this.raycaster.intersectObjects(meshes, false)[0];
     const id = hit?.object.userData.shapeId as number | undefined;
@@ -241,6 +303,7 @@ export class Viewport implements CameraControl {
     if (width === 0 || height === 0) return;
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
+    this.updateOrthoFrustum();
     this.renderer.setSize(width, height);
     this.labels.setSize(width, height);
   }
