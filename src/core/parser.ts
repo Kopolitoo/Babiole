@@ -19,7 +19,18 @@ export type Action =
   | { type: 'redo' }
   | { type: 'view'; view: ViewName }
   | { type: 'zoom'; direction: 'in' | 'out' }
-  | { type: 'help' };
+  | { type: 'help' }
+  | { type: 'tinkercad'; op: TinkercadOp };
+
+/** Commandes de la visionneuse de designs Tinkercad sauvegardés. */
+export type TinkercadOp =
+  | { kind: 'open' }
+  | { kind: 'show'; query: string }
+  | { kind: 'next' }
+  | { kind: 'previous' }
+  | { kind: 'mode'; mode: 'final' | 'pieces' }
+  | { kind: 'list' }
+  | { kind: 'close' };
 
 export type ParseResult = { ok: true; actions: Action[] } | { ok: false; error: string };
 
@@ -190,6 +201,10 @@ function parseOne(phrase: string): Action | string {
   if (['retablir', 'retablis', 'refaire', 'refais'].includes(first)) return { type: 'redo' };
   if (['aide', 'aider', 'commandes'].includes(first)) return { type: 'help' };
 
+  // Visionneuse Tinkercad
+  const tinkercad = parseTinkercad(tokens);
+  if (tinkercad) return tinkercad;
+
   // Suppression
   if (['supprimer', 'supprime', 'effacer', 'efface', 'enlever', 'enleve', 'detruire', 'detruis'].includes(first)) {
     return { type: 'delete' };
@@ -247,6 +262,40 @@ function parseOne(phrase: string): Action | string {
   return `Commande inconnue : « ${phrase} ». Dites « aide » pour la liste`;
 }
 
+const DESIGN_WORDS = new Set(['design', 'designs', 'modele', 'modeles', 'conception', 'conceptions']);
+
+function parseTinkercad(tokens: string[]): Action | string | null {
+  const op = (o: TinkercadOp): Action => ({ type: 'tinkercad', op: o });
+  const [first, second] = tokens;
+  const words = new Set(tokens);
+  if (['tinkercad', 'visionneuse'].includes(first) || (['ouvrir', 'ouvre', 'charger', 'charge', 'importer', 'importe'].includes(first) && (words.has('tinkercad') || words.has('sauvegarde')))) {
+    return op({ kind: 'open' });
+  }
+  if (['fermer', 'ferme', 'quitter', 'quitte'].includes(first)) return op({ kind: 'close' });
+  if (['suivant', 'suivante'].includes(first) || (DESIGN_WORDS.has(first) && ['suivant', 'suivante'].includes(second))) {
+    return op({ kind: 'next' });
+  }
+  if (['precedent', 'precedente'].includes(first) || (DESIGN_WORDS.has(first) && ['precedent', 'precedente'].includes(second))) {
+    return op({ kind: 'previous' });
+  }
+  if (first === 'liste' || (DESIGN_WORDS.has(first) && tokens.length === 1)) return op({ kind: 'list' });
+  if (first === 'mode' || first === 'pieces' || first === 'final' || first === 'detail') {
+    const word = first === 'mode' ? second : first;
+    if (word === 'pieces' || word === 'piece' || word === 'detail') return op({ kind: 'mode', mode: 'pieces' });
+    if (word === 'final' || word === 'finale' || word === 'objets' || word === 'objet') return op({ kind: 'mode', mode: 'final' });
+    if (first === 'mode') return 'Modes possibles : « mode pièces » ou « mode final »';
+  }
+  if (DESIGN_WORDS.has(first)) {
+    const query = tokens.slice(1).filter((t) => !['numero', 'no', 'n', 'le', 'la', 'l'].includes(t));
+    if (query.length === 0) return op({ kind: 'list' });
+    // « design douze » : nombre en lettres accepté.
+    const n = readNumber(query, 0);
+    const asNumber = n && n.next === query.length ? String(n.value) : null;
+    return op({ kind: 'show', query: asNumber ?? query.join(' ') });
+  }
+  return null;
+}
+
 /** Plusieurs commandes peuvent s'enchaîner avec « puis » ou « ensuite ». */
 export function parse(text: string): ParseResult {
   const normalized = normalize(text);
@@ -268,4 +317,5 @@ export const HELP_TEXT = [
   'Modifier : « supprimer », « annuler », « rétablir »',
   'Vue : « vue dessus », « vue face », « vue droite », « vue iso », « zoom avant », « zoom arrière »',
   'Enchaîner : « cube 20 puis monter 10 »',
+  'Tinkercad : « ouvrir tinkercad », « design 12 », « design boîte à bruit », « suivant », « précédent », « mode pièces », « mode final », « liste », « fermer »',
 ];

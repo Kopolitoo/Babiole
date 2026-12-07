@@ -2,6 +2,7 @@ import './styles.css';
 import { registerSW } from 'virtual:pwa-register';
 import { Editor } from './core/editor';
 import { CommandBar } from './ui/commandBar';
+import { TinkercadPanel } from './ui/tinkercadPanel';
 import { buildToolbar } from './ui/toolbar';
 import { Viewport } from './view/viewport';
 
@@ -9,13 +10,19 @@ const editor = new Editor();
 const commandBar = new CommandBar(document.querySelector<HTMLElement>('#command-bar')!, editor);
 
 // Un clic sur une forme passe par la même phrase qu'à la voix, avec le même retour.
-new Viewport(document.querySelector<HTMLElement>('#viewport')!, editor, (id, additive) => {
+const viewportRoot = document.querySelector<HTMLElement>('#viewport')!;
+const viewport = new Viewport(viewportRoot, editor, (id, additive) => {
   if (id === null) return commandBar.runPhrase('aucun');
   if (!additive) return commandBar.runPhrase(`sélectionner ${id}`);
   editor.toggleSelection(id);
   commandBar.focus();
 });
-buildToolbar(document.querySelector<HTMLElement>('#toolbar')!, commandBar);
+const toolbar = document.querySelector<HTMLElement>('#toolbar')!;
+buildToolbar(toolbar, commandBar);
+
+// Visionneuse des designs Tinkercad sauvegardés (lecture seule).
+const tinkercad = new TinkercadPanel(viewport, commandBar, toolbar, viewportRoot);
+editor.tinkercad = tinkercad.viewer;
 
 // Raccourcis clavier, actifs quand le champ de commande est vide.
 window.addEventListener('keydown', (event) => {

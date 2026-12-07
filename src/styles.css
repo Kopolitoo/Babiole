@@ -253,3 +253,82 @@ button {
       'command';
   }
 }
+
+/* --- Visionneuse Tinkercad --- */
+.tc-nav {
+  margin-top: var(--gap);
+}
+
+.tc-info {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  right: 12px;
+  max-width: 900px;
+  padding: 12px 18px;
+  border-radius: 12px;
+  background: rgb(29 35 48 / 0.88);
+  pointer-events: none;
+}
+
+.tc-info h2 {
+  margin: 0 0 4px;
+  font-size: 24px;
+}
+
+.tc-info p {
+  margin: 2px 0;
+  font-size: 17px;
+  color: var(--muted);
+}
+
+.tc-list {
+  position: absolute;
+  inset: 0;
+  overflow-y: auto;
+  padding: 16px;
+  background: rgb(29 35 48 / 0.96);
+}
+
+.tc-list h2 {
+  margin: 0 0 12px;
+  font-size: 22px;
+}
+
+.tc-list-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: var(--gap);
+}
+
+.tc-list-item {
+  min-height: var(--target);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 14px;
+  border: 2px solid transparent;
+  border-radius: 12px;
+  background: var(--panel-raised);
+  font-size: 18px;
+  text-align: left;
+}
+
+.tc-list-item:hover {
+  border-color: var(--accent);
+}
+
+.tc-list-item.current {
+  border-color: #ffd84d;
+}
+
+.tc-number {
+  min-width: 48px;
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--accent);
+}
+
+[hidden] {
+  display: none !important;
+}

@@ -46,6 +46,8 @@ export class Viewport implements CameraControl {
   private readonly views = new Map<number, ShapeView>();
   private readonly raycaster = new THREE.Raycaster();
   private pointerDown: { x: number; y: number } | null = null;
+  /** Objet affiché à la place de la scène de l'éditeur (visionneuse Tinkercad). */
+  private overlay: THREE.Object3D | null = null;
 
   /**
    * @param onPick appelé quand l'utilisateur vise une forme (ou le vide, avec null).
@@ -92,17 +94,48 @@ export class Viewport implements CameraControl {
   }
 
   setView(view: ViewName): void {
-    const distance = Math.max(this.camera.position.distanceTo(this.controls.target), 150);
+    const distance = Math.max(this.camera.position.distanceTo(this.controls.target), this.overlay ? 20 : 150);
     const direction = VIEW_DIRECTIONS[view].clone().normalize();
-    this.camera.position.copy(this.controls.target).addScaledVector(direction, view === 'iso' ? 200 : distance);
+    this.camera.position.copy(this.controls.target).addScaledVector(direction, view === 'iso' && !this.overlay ? 200 : distance);
     this.controls.update();
   }
 
   zoom(direction: 'in' | 'out'): void {
     const factor = direction === 'in' ? 0.7 : 1 / 0.7;
     const offset = this.camera.position.clone().sub(this.controls.target).multiplyScalar(factor);
-    const length = THREE.MathUtils.clamp(offset.length(), 20, 3000);
+    const length = THREE.MathUtils.clamp(offset.length(), 5, Math.max(3000, this.camera.far / 2));
     this.camera.position.copy(this.controls.target).add(offset.setLength(length));
+    this.controls.update();
+  }
+
+  /**
+   * Affiche un objet à la place des formes de l'éditeur (ou revient à l'éditeur avec null)
+   * et cadre la caméra dessus.
+   */
+  setOverlay(object: THREE.Object3D | null): void {
+    if (this.overlay) this.scene.remove(this.overlay);
+    this.overlay = object;
+    for (const view of this.views.values()) {
+      view.group.visible = object === null;
+      view.label.visible = object === null;
+    }
+    if (!object) {
+      this.controls.target.copy(HOME_TARGET);
+      this.setView('iso');
+      return;
+    }
+    this.scene.add(object);
+    object.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(object);
+    if (box.isEmpty()) return;
+    const center = box.getCenter(new THREE.Vector3());
+    const radius = Math.max(box.getSize(new THREE.Vector3()).length() / 2, 10);
+    const distance = radius / Math.sin(THREE.MathUtils.degToRad(this.camera.fov / 2)) * 1.1;
+    this.camera.far = Math.max(5000, distance * 4);
+    this.camera.updateProjectionMatrix();
+    this.controls.target.copy(center);
+    const direction = VIEW_DIRECTIONS.iso.clone().normalize();
+    this.camera.position.copy(center).addScaledVector(direction, distance);
     this.controls.update();
   }
 
@@ -147,6 +180,8 @@ export class Viewport implements CameraControl {
     for (const shape of shapes) {
       const view = this.views.get(shape.id) ?? this.createView(shape);
       this.applyShape(view, shape);
+      view.group.visible = this.overlay === null;
+      view.label.visible = this.overlay === null;
     }
     this.syncSelection();
   }
@@ -197,6 +232,7 @@ export class Viewport implements CameraControl {
   private handleClick(event: PointerEvent): void {
     const start = this.pointerDown;
     this.pointerDown = null;
+    if (this.overlay) return; // la visionneuse est en lecture seule
     // Un glissé fait tourner la caméra : ce n'est pas un clic de sélection.
     if (!start || Math.hypot(event.clientX - start.x, event.clientY - start.y) > 6) return;
     const rect = this.renderer.domElement.getBoundingClientRect();
