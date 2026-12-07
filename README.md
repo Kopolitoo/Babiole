@@ -23,6 +23,19 @@ Le mode hors-ligne ne fonctionne qu'avec la version finale (`build` puis `previe
 Après une première visite, la page se recharge même sans réseau. Dans Chrome ou Edge,
 l'icône « Installer » de la barre d'adresse en fait une application à part entière.
 
+## L'écran
+
+Disposition inspirée de Tinkercad, pour garder un maximum de place à la vue 3D :
+
+- **en haut**, la barre d'outils : annuler, rétablir, dupliquer, supprimer, tout / aucun,
+  puis les designs Tinkercad, la bibliothèque et l'aide ;
+- **à gauche** de la vue, les boutons de caméra : accueil, zoom, dessus, face, côté ;
+- **en haut à droite** de la vue, l'inspecteur de la sélection : solide ou perçage,
+  dimensions (− / +), pas de 1, 5 ou 10 mm et déplacement ;
+- **à droite**, la bibliothèque : formes de base (une tuile = une forme) et designs Tinkercad.
+  « bibliothèque » l'affiche ou la masque ;
+- **en bas**, la barre de commande vocale ; le retour de chaque commande s'affiche juste au-dessus.
+
 ## Piloter à la voix
 
 Tout se fait depuis la barre de commande en bas de l'écran. Dictez une phrase :
@@ -33,9 +46,13 @@ sélectionnée, prête à être redictée.
 | Pour… | Dites |
 | --- | --- |
 | Créer | « cube 20 », « boîte 30 20 10 », « cylindre 10 30 » (diamètre puis hauteur), « sphère 15 » |
+| Autres formes | « cône », « pyramide », « toit », « coin », « demi-cylindre », « demi-sphère », « tore », « tube », « paraboloïde », « prisme » |
+| Dimensions | « longueur 30 », « largeur 20 », « hauteur 10 », « diamètre 15 », « taille 30 20 10 » |
+| Trou | « trou » (ou « perçage »), « solide » |
 | Sélectionner | « sélectionner 2 », « sélectionner 1 et 3 », « tout sélectionner », « aucun » |
 | Déplacer | « déplacer x 10 », « droite 5 », « avant 2 », « monter 3 », « descendre 1 » |
-| Modifier | « supprimer », « annuler », « rétablir » |
+| Modifier | « dupliquer », « supprimer », « annuler », « rétablir » |
+| Bibliothèque | « bibliothèque », « formes », « onglet designs », « masquer la bibliothèque » |
 | Voir | « vue dessus », « vue face », « vue droite », « vue iso », « zoom avant », « zoom arrière » |
 | Enchaîner | « cube 20 puis monter 10 » |
 | Aide | « aide » |
@@ -56,11 +73,12 @@ Les accents, majuscules et la ponctuation ajoutée par Dragon sont ignorés.
 src/core/       modèle et logique, sans dépendance à Three.js (testé)
   document.ts   les formes de la scène (millimètres, axe Z vers le haut)
   history.ts    commandes et annuler / rétablir
-  commands.ts   ajouter, supprimer, déplacer
+  shapes.ts     catalogue des formes de base (noms, mots dits, tailles)
+  commands.ts   ajouter, supprimer, déplacer, dupliquer, modifier
   parser.ts     phrase dictée → actions
   editor.ts     point d'entrée unique : texte, boutons et clics passent par ici
 src/view/       rendu 3D avec Three.js
-src/ui/         barre de commande et barre d'outils
+src/ui/         barre du haut, caméra, inspecteur, bibliothèque, barre de commande
 tests/          tests unitaires (Vitest)
 ```
 
@@ -89,7 +107,7 @@ compte (formes, trous, groupes, couleurs, fichiers importés).
    (format interne `babiole-tinkercad-backup` et maillages `babiole-tinkercad-maillages`).
 2. Les convertir en bibliothèque :
    `node outils/tinkercad-vers-bibliotheque.mjs sauvegarde.json.gz maillages.json.gz bibliotheque-tinkercad`
-3. Dans Babiole : bouton « Ouvrir » de la section Tinkercad (ou « ouvrir tinkercad »), choisir le
+3. Dans Babiole : bouton « Designs » de la barre du haut (ou « ouvrir tinkercad »), choisir le
    dossier `bibliotheque-tinkercad`.
 
 Commandes : « design 12 », « design boîte à bruit », « suivant », « précédent », « liste »,
