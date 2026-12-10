@@ -141,6 +141,7 @@ Déjà fait :
    - [x] Couleurs (36 prédéfinies, personnalisées RGB / HSB / HEX, transparent, multicolore), miroir, aligner.
    - [x] Verrouiller (Ctrl+L), masquer (Ctrl+H), afficher les formes masquées (Ctrl+Maj+H).
    - [x] Poignées Aligner et Miroir dans la vue 3D (cibles de 76 px), avec aperçu fantôme au survol.
+   - [x] Propriétés des formes (O, ou bouton Propriétés de l'inspecteur) : rayon et étapes de la boîte, côtés, biseau et segments du cylindre et du prisme, rayon supérieur du cône, étapes de la sphère, épaisseur du tube.
 2. **Groupement et modèle**
    - [x] Regrouper (Ctrl+G) et dissocier (Ctrl+Maj+G), trous calculés (manifold-3d), groupes
      multicolores ; modèle aligné sur Tinkercad (rotations, groupes imbriqués, maillages).

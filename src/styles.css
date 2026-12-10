@@ -292,7 +292,7 @@ button {
 
 .kind-row {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: 1fr 1fr 1fr;
   gap: var(--gap);
 }
 
@@ -992,7 +992,8 @@ button {
 }
 
 /* --- Panneau des couleurs façon Tinkercad : sous « Solide », à côté de l'inspecteur --- */
-.tool-panel[data-tool='couleurs'] {
+.tool-panel[data-tool='couleurs'],
+.tool-panel[data-tool='proprietes'] {
   left: auto;
   right: 336px;
   max-width: calc(100% - 108px - 336px);
@@ -1211,4 +1212,26 @@ button {
   position: absolute;
   left: 0;
   top: 0;
+}
+
+.kind-choice.params .icon {
+  width: 30px;
+  height: 30px;
+}
+
+.kind-choice.idle {
+  opacity: 0.45;
+}
+
+.param-kind {
+  margin: 0 0 4px;
+  font-weight: 600;
+}
+
+.param-row {
+  grid-template-columns: 130px repeat(2, var(--target)) 84px repeat(2, var(--target));
+}
+
+.tool-panel[data-tool='proprietes'] {
+  max-width: 620px;
 }

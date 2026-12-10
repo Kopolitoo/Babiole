@@ -1,15 +1,18 @@
 import { PALETTE, findColor, hexToRgb, rgbToHsb } from '../core/colors';
+import { paramsOf, paramValue, type ParamSpec } from '../core/shapeParams';
+import { KIND_NAMES } from '../core/commands';
 import type { Editor, Feedback } from '../core/editor';
 import type { ColorOp, ColorTab, ToolName } from '../core/parser';
 import type { Actions } from './actions';
 import { phraseButton, setIdle } from './buttons';
-import { ALIGN_BUTTONS, COLOR_CHANNELS, COLOR_STEPS, MIRROR_BUTTONS, VIEW_LEVELS, colorStepPhrase, type ColorMode } from './toolKeys';
+import { ALIGN_BUTTONS, COLOR_CHANNELS, COLOR_STEPS, MIRROR_BUTTONS, VIEW_LEVELS, colorStepPhrase, paramStepPhrase, type ColorMode } from './toolKeys';
 
-const TITLES: Record<ToolName, string> = { couleurs: 'Couleurs', aligner: 'Aligner', miroir: 'Mettre en miroir', vue: 'Direction de la vue' };
+const TITLES: Record<ToolName, string> = { couleurs: 'Couleurs', aligner: 'Aligner', miroir: 'Mettre en miroir', vue: 'Direction de la vue', proprietes: 'Propriétés de la forme' };
 const HINTS: Record<ToolName, string> = {
   couleurs: 'Couleur unie de la sélection. P change d’onglet, Échap ferme.',
   aligner: 'Au moins deux formes. Poignées dans la vue ou touches 1 à 9 ; le survol montre le résultat. Échap ferme.',
   miroir: 'Poignées dans la vue ou touches X, Y, Z ; le survol montre le résultat. Échap ferme.',
+  proprietes: 'Boutons − / + ; touches 7 8 9 augmentent, 4 5 6 diminuent (une ligne chacune), Maj pour le grand pas. Échap ferme.',
   vue: 'D’où regarder la scène. Chiffres comme le pavé numérique : seuls à hauteur, avec Maj en plongée, avec Alt par en dessous. Échap ferme.',
 };
 
@@ -59,6 +62,16 @@ export class ToolPanel {
 
   get open(): ToolName | null {
     return this.current;
+  }
+
+  /** Propriétés montrées (forme sélectionnée), pour les touches 7 8 9 / 4 5 6. */
+  get paramRows(): ParamSpec[] | undefined {
+    return this.current === 'proprietes' ? this.paramSpecs() : undefined;
+  }
+
+  private paramSpecs(): ParamSpec[] {
+    const shape = this.editor.selectedShapes().find((s) => paramsOf(s.kind).length > 0);
+    return shape ? paramsOf(shape.kind) : [];
   }
 
   get colorTab(): ColorTab | undefined {
@@ -140,6 +153,7 @@ export class ToolPanel {
     this.body.className = `tool-panel-body ${tool}`;
     this.body.replaceChildren();
     if (tool === 'couleurs') this.buildColors();
+    else if (tool === 'proprietes') this.buildParams();
     else if (tool === 'vue') {
       for (const level of VIEW_LEVELS) {
         const box = document.createElement('div');
@@ -160,6 +174,51 @@ export class ToolPanel {
         this.body.append(phraseButton(this.actions, { text: item.text, phrase: item.phrase, className: 'tool tool-wide', shortcut: item.key }));
       }
     }
+  }
+
+  /** Une ligne par propriété de la forme sélectionnée : −grand, −pas, valeur, +pas, +grand. */
+  private buildParams(): void {
+    this.body.replaceChildren();
+    const shapes = this.editor.selectedShapes();
+    const shape = shapes.find((s) => paramsOf(s.kind).length > 0);
+    if (!shape) {
+      const note = document.createElement('p');
+      note.className = 'tool-panel-hint';
+      note.textContent = shapes.length === 0
+        ? 'Sélectionnez une forme : boîte, cylindre, cône, prisme, sphère ou tube.'
+        : 'Cette forme n’a pas de propriétés à régler (boîte, cylindre, cône, prisme, sphère et tube en ont).';
+      this.body.append(note);
+      return;
+    }
+    const title = document.createElement('p');
+    title.className = 'param-kind';
+    const others = shapes.filter((s) => s.kind === shape.kind).length;
+    title.textContent = others > 1 ? `${others} formes : ${KIND_NAMES[shape.kind]}` : `Forme ${shape.id} : ${KIND_NAMES[shape.kind]}`;
+    this.body.append(title);
+    paramsOf(shape.kind).forEach((spec, index) => {
+      const row = document.createElement('div');
+      row.className = 'channel-row param-row';
+      const label = document.createElement('span');
+      label.className = 'channel-label';
+      label.textContent = spec.label;
+      const value = document.createElement('output');
+      value.className = 'channel-value';
+      const n = paramValue(shape, spec.key);
+      value.textContent = `${String(n).replace('.', ',')}${spec.unit ? ' mm' : ''}`;
+      const steps = COLOR_STEPS.map((step) => {
+        const amount = Math.abs(step.delta) === 10 ? spec.bigStep : spec.step;
+        const delta = Math.sign(step.delta) * amount;
+        const text = `${delta < 0 ? '−' : '+'}${String(amount).replace('.', ',')}`;
+        return phraseButton(this.actions, {
+          text,
+          phrase: paramStepPhrase(spec.key, delta),
+          className: 'tool step',
+          shortcut: index < 3 ? `${step.shift ? 'Maj+' : ''}${step.keyOf(index)}` : undefined,
+        });
+      });
+      row.append(label, steps[0], steps[1], value, steps[2], steps[3]);
+      this.body.append(row);
+    });
   }
 
   private buildColors(): void {
@@ -304,6 +363,7 @@ export class ToolPanel {
   }
 
   private refresh(): void {
+    if (this.current === 'proprietes') return this.buildParams();
     if (this.current === null || this.current === 'vue') return;
     const shapes = this.editor.selectedShapes();
     const empty = shapes.length === 0;

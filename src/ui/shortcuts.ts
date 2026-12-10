@@ -1,5 +1,6 @@
 import type { ColorTab, ToolName } from '../core/parser';
-import { ALIGN_BUTTONS, COLOR_CHANNELS, COLOR_STEPS, MIRROR_BUTTONS, VIEW_LEVELS, colorStepPhrase, type ColorMode } from './toolKeys';
+import type { ParamSpec } from '../core/shapeParams';
+import { ALIGN_BUTTONS, COLOR_CHANNELS, COLOR_STEPS, MIRROR_BUTTONS, VIEW_LEVELS, colorStepPhrase, paramStepPhrase, type ColorMode } from './toolKeys';
 /**
  * Raccourcis clavier, comme dans Tinkercad : chaque touche envoie la phrase de son bouton.
  * L'infobulle des boutons montre la touche (voir buttons.ts) et l'aide en donne la liste.
@@ -29,6 +30,8 @@ export interface ShortcutContext {
   /** Onglet et mode du panneau des couleurs, quand il est ouvert. */
   colorTab?: ColorTab;
   colorMode?: ColorMode;
+  /** Propriétés montrées dans le panneau Propriétés (une ligne chacune). */
+  paramRows?: ParamSpec[];
 }
 
 type Entry = Omit<Shortcut, 'phrase'> & {
@@ -39,6 +42,21 @@ type Entry = Omit<Shortcut, 'phrase'> & {
 
 const inTool = (tool: ToolName) => (ctx: ShortcutContext) => ctx.tool === tool;
 const inCustomColors = (ctx: ShortcutContext) => ctx.tool === 'couleurs' && ctx.colorTab === 'personnalise';
+
+/** Touches − / + des trois premières propriétés du panneau Propriétés (même disposition). */
+const PARAM_STEP_ENTRIES: Entry[] = [0, 1, 2].flatMap((index) =>
+  COLOR_STEPS.map((step) => ({
+    key: step.keyOf(index),
+    shift: step.shift,
+    label: `${step.shift ? 'Maj+' : ''}${step.keyOf(index)}`,
+    phrase: (ctx: ShortcutContext) => {
+      const spec = ctx.paramRows?.[index];
+      if (!spec) return null;
+      return paramStepPhrase(spec.key, Math.sign(step.delta) * (step.shift ? spec.bigStep : spec.step));
+    },
+    when: (ctx: ShortcutContext) => ctx.tool === 'proprietes',
+  })),
+);
 
 /** Touches − / + des trois canaux de l'onglet Personnalisé (voir COLOR_STEPS). */
 const COLOR_STEP_ENTRIES: Entry[] = [0, 1, 2].flatMap((index) =>
@@ -62,6 +80,7 @@ const TOOL_ENTRIES: Entry[] = [
   { key: 'p', label: 'P', phrase: 'basculer onglet couleurs', when: inTool('couleurs') },
   ...COLOR_STEP_ENTRIES,
   { key: 'k', label: 'K', phrase: 'basculer mode couleurs', when: inCustomColors },
+  ...PARAM_STEP_ENTRIES,
   { key: 'j', label: 'J', phrase: 'copier code couleur', when: inCustomColors },
   { key: 'i', label: 'I', phrase: 'saisir code couleur', when: inCustomColors },
   { key: 'u', label: 'U', phrase: 'basculer multicolore', when: inTool('couleurs') },
@@ -103,6 +122,7 @@ const ENTRIES: Entry[] = [
   { key: 'm', label: 'M', phrase: 'miroir' },
   { key: 'c', label: 'C', phrase: 'couleurs' },
   { key: 'v', label: 'V', phrase: 'directions' },
+  { key: 'o', label: 'O', phrase: 'propriétés' },
   { key: 'f1', label: 'F1', phrase: 'aide' },
   // Colonne de gauche (caméra)
   { key: 'home', label: 'Origine', phrase: 'vue iso' },

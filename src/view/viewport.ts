@@ -5,7 +5,7 @@ import { CSS2DObject, CSS2DRenderer } from 'three/addons/renderers/CSS2DRenderer
 import type { Shape, Vec3 } from '../core/document';
 import type { CameraControl, Editor } from '../core/editor';
 import type { Projection, ViewName } from '../core/parser';
-import { geometryOf, unitEdges } from './shapeGeometry';
+import { edgesOf, geometryOf, unitEdges } from './shapeGeometry';
 import { ToolHandles } from './toolHandles';
 import type { ToolName } from '../core/parser';
 
@@ -385,7 +385,7 @@ export class Viewport implements CameraControl {
     const { z } = shape.size;
     // Un même numéro peut changer de forme (ouverture d'un autre design) : géométrie à jour.
     view.mesh.geometry = geometryOf(shape);
-    view.edges.geometry = unitEdges(shape.kind);
+    view.edges.geometry = edgesOf(shape);
     this.place(view.group, view.mesh, shape);
     view.edges.scale.copy(view.mesh.scale);
     view.edges.rotation.copy(view.mesh.rotation);

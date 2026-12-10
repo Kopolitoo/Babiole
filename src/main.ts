@@ -122,6 +122,7 @@ window.addEventListener('keydown', (event) => {
     tool: tools.open,
     colorTab: tools.colorTab,
     colorMode: tools.colorMode,
+    paramRows: tools.paramRows,
   });
   if (!shortcut?.phrase) return;
   if (typingInField(event.target)) {

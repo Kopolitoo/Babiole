@@ -7,6 +7,7 @@ import type { ShapeKind, Vec3 } from './document';
 import type { DesignsTab, PageOp } from './designs';
 import { SHAPE_WORDS } from './shapes';
 import { findColor } from './colors';
+import { PARAM_WORDS, type ParamKey } from './shapeParams';
 
 export type Axis = 'x' | 'y' | 'z';
 /** Perspective (3D) ou vue orthogonale (2D, sans effet de distance). */
@@ -63,6 +64,8 @@ export type Action =
   | { type: 'tool'; tool: ToolName | null; toggle?: boolean; tab?: ColorOp }
   /** Règle un canal de la couleur de la sélection (« couleur rouge plus 10 »). */
   | { type: 'colorAdjust'; channel: ColorChannel; delta: number }
+  /** Propriété de forme (« propriété côtés plus 1 », « propriété biseau 2 »). */
+  | { type: 'shapeParam'; key: ParamKey; delta?: number; value?: number }
   | { type: 'tinkercad'; op: TinkercadOp };
 
 /** Commandes de la visionneuse de designs Tinkercad sauvegardés. */
@@ -79,7 +82,7 @@ export type TinkercadOp =
   | { kind: 'close' };
 
 /** Panneaux d'outils de la barre du haut, comme dans Tinkercad. */
-export type ToolName = 'couleurs' | 'aligner' | 'miroir' | 'vue';
+export type ToolName = 'couleurs' | 'aligner' | 'miroir' | 'vue' | 'proprietes';
 export type AlignTo = 'min' | 'centre' | 'max';
 /** Onglets du panneau des couleurs, comme dans Tinkercad. */
 export type ColorTab = 'predefinies' | 'personnalise';
@@ -531,7 +534,7 @@ export const HELP_TEXT = [
   'Sélection : Ctrl+A tout sélectionner · Échap désélectionner (ou fermer la page, l’aperçu, la question)',
   'Groupes : Ctrl+G regrouper · Ctrl+Maj+G dissocier',
   'Verrou et visibilité : Ctrl+L verrouiller / déverrouiller · Ctrl+H masquer · Ctrl+Maj+H afficher les formes masquées',
-  'Outils : C couleurs (P prédéfinies / personnalisé, T transparent, U multicolore ; onglet Personnalisé : 7 8 9 augmentent, 4 5 6 diminuent, Maj de 10, K RGB / HSB, I code HEX, J copier) · L aligner (puis 1 à 9) · M miroir (puis X, Y, Z) · Échap ferme le panneau',
+  'Outils : C couleurs (P prédéfinies / personnalisé, T transparent, U multicolore ; onglet Personnalisé : 7 8 9 augmentent, 4 5 6 diminuent, Maj de 10, K RGB / HSB, I code HEX, J copier) · L aligner (puis 1 à 9) · M miroir (puis X, Y, Z) · O propriétés de la forme (côtés, biseau, rayon… ; 7 8 9 / 4 5 6, Maj grand pas) · Échap ferme le panneau',
   'Forme : H perçage · S solide · flèches déplacer du pas choisi · Ctrl+↑ / Ctrl+↓ monter / descendre',
   'Tourner de l’angle choisi : R / Maj+R autour de la verticale · T / Maj+T autour de x · G / Maj+G autour de y · Alt+R remettre droit',
   'Vue : F cadrer · Origine accueil · + / − zoom · 1 dessus · 2 face · 3 côté · 5 vue 2D ou perspective · V directions (chiffres du pavé, Maj en plongée, Alt par en dessous)',
@@ -587,6 +590,7 @@ const TOOL_WORDS: Record<string, ToolName> = {
   aligner: 'aligner', aligne: 'aligner', alignement: 'aligner',
   directions: 'vue', orientation: 'vue',
   miroir: 'miroir', symetrie: 'miroir',
+  proprietes: 'proprietes', propriete: 'proprietes', options: 'proprietes',
 };
 
 /** Côtés pour « aligner » : gauche / droite (x), avant / arrière (y), bas / haut (z). */
@@ -620,6 +624,14 @@ function parseTools(tokens: string[]): Action | string | null {
   if (text === 'basculer mode couleurs') return { type: 'tool', tool: 'couleurs', tab: 'mode' };
   if (text === 'copier code couleur' || text === 'copier la couleur') return { type: 'tool', tool: 'couleurs', tab: 'copier' };
   if (text === 'saisir code couleur' || text === 'code couleur') return { type: 'tool', tool: 'couleurs', tab: 'saisir' };
+  const param = /^(?:proprietes?|options?) (\w+) (?:(plus|moins) )?(\d+(?:[.,]\d+)?)$/.exec(text);
+  if (param) {
+    const key = PARAM_WORDS[param[1]];
+    if (!key) return `Propriété inconnue : « ${param[1]} » (rayon, étapes, côtés, biseau, segments, sommet, épaisseur)`;
+    const amount = Number(param[3].replace(',', '.'));
+    if (!param[2]) return { type: 'shapeParam', key, value: amount };
+    return { type: 'shapeParam', key, delta: param[2] === 'moins' ? -amount : amount };
+  }
   const adjust = /^couleur (rouge|vert|bleu|teinte|saturation|luminosite) (plus|moins) (\d+)$/.exec(text);
   if (adjust) {
     const amount = Number(adjust[3]) * (adjust[2] === 'moins' ? -1 : 1);

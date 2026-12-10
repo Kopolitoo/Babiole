@@ -1,6 +1,7 @@
 import type { Vec3 } from '../core/document';
 import type { Editor } from '../core/editor';
 import { KIND_NAMES } from '../core/commands';
+import { paramsOf } from '../core/shapeParams';
 import { phraseButton } from './buttons';
 import type { Actions } from './actions';
 import { ICONS, type IconName } from './icons';
@@ -40,6 +41,7 @@ export class Inspector {
   private readonly solid: HTMLButtonElement;
   private readonly lockButton: HTMLButtonElement;
   private readonly hole: HTMLButtonElement;
+  private readonly paramsButton: HTMLButtonElement;
   private readonly dims = document.createElement('div');
   private readonly values = new Map<keyof Vec3, HTMLElement>();
   private currentStep = 5;
@@ -76,6 +78,9 @@ export class Inspector {
       swatch.className = 'swatch';
       button.prepend(swatch);
     }
+
+    // Propriétés de la forme (côtés, biseau, rayon…), dans un panneau à côté : touche O.
+    this.paramsButton = phraseButton(actions, { text: 'Propriétés', icon: 'sliders', phrase: 'propriétés', className: 'kind-choice params' });
 
     this.dims.className = 'dims';
     for (const side of SIDES) this.dims.append(this.dimRow(side));
@@ -135,7 +140,7 @@ export class Inspector {
     // En-tête façon Tinkercad : nom de la forme, verrou (Ctrl+L) et masquer (Ctrl+H).
     this.lockButton = phraseButton(actions, { text: 'Verrouiller', icon: 'unlock', phrase: 'verrouiller', className: 'tool head-tool' });
     const hideButton = phraseButton(actions, { text: 'Masquer', icon: 'hide', phrase: 'masquer', className: 'tool head-tool' });
-    this.root.append(group('inspector-head', this.title, this.lockButton, hideButton), group('kind-row', this.solid, this.hole), heading('Dimensions'), this.dims, tabs, movePanel, turnPanel);
+    this.root.append(group('inspector-head', this.title, this.lockButton, hideButton), group('kind-row', this.solid, this.hole, this.paramsButton), heading('Dimensions'), this.dims, tabs, movePanel, turnPanel);
     viewportRoot.append(this.root);
 
     editor.doc.onChange(() => this.refresh());
@@ -165,6 +170,7 @@ export class Inspector {
     this.hole.setAttribute('aria-pressed', String(holes === shapes.length));
     if (single) this.solid.style.setProperty('--shape-color', single.color);
     else this.solid.style.removeProperty('--shape-color');
+    this.paramsButton.classList.toggle('idle', !shapes.some((s) => paramsOf(s.kind).length > 0));
     const turned = single?.rotation;
     this.angles.textContent = single
       ? `Rotation : X ${format(turned?.x ?? 0)}°, Y ${format(turned?.y ?? 0)}°, Z ${format(turned?.z ?? 0)}°`

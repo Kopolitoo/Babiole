@@ -4,6 +4,7 @@ import { decodePositions } from '../core/meshData';
 import { shapeSpec } from '../core/shapes';
 import { presetGeometry } from './tinkercadPrimitives';
 import { groupGeometry } from './groupGeometry';
+import { paramEdges, paramGeometry } from './paramGeometry';
 
 /**
  * Géométries unitaires (encombrement 1 × 1 × 1 mm, centrées, Z vers le haut)
@@ -33,7 +34,7 @@ const meshes = new Map<string, THREE.BufferGeometry>();
 /** Géométrie unitaire d'une forme : celle de son type, ou son propre maillage (objet importé). */
 export function geometryOf(shape: Shape): THREE.BufferGeometry {
   if (shape.kind === 'groupe') return groupGeometry(shape, geometryOf);
-  if (shape.kind !== 'maillage') return unitGeometry(shape.kind);
+  if (shape.kind !== 'maillage') return (shape.parametres && paramGeometry(shape)) || unitGeometry(shape.kind);
   const data = shape.maillage ?? '';
   let geometry = meshes.get(data);
   if (!geometry) {
@@ -43,6 +44,12 @@ export function geometryOf(shape: Shape): THREE.BufferGeometry {
     meshes.set(data, geometry);
   }
   return geometry;
+}
+
+/** Arêtes d'une forme : celles de son type, ou de sa géométrie quand ses propriétés sont réglées. */
+export function edgesOf(shape: Shape): THREE.BufferGeometry {
+  const custom = shape.parametres && shape.kind !== 'sphere' ? paramGeometry(shape) : null;
+  return custom ? paramEdges(custom) : unitEdges(shape.kind);
 }
 
 /** Arêtes vives montrées autour d'une forme sélectionnée (cadre pour les formes toutes rondes). */

@@ -5,6 +5,7 @@ import { History, type Command } from './history';
 import { HELP_TEXT, parse, type Action, type AlignTo, type Axis, type LibraryTab, type Projection, type TinkercadOp, type ToolName, type ViewName, type ColorOp, type ColorChannel } from './parser';
 import { alignShapes, boundsOf, centerOf, mirrorShape } from './transform';
 import { colorName, hexToRgb, hsbToRgb, rgbToHex, rgbToHsb } from './colors';
+import { clampParam, customParams, paramsOf, paramValue, type ParamKey } from './shapeParams';
 import { isRotated, rotateAbout } from './rotation';
 import { sizeFromDims } from './shapes';
 
@@ -60,12 +61,12 @@ export interface Feedback {
 /** Actions qui modifient la scène : refusées pendant l'aperçu d'un design Tinkercad. */
 const READ_ONLY_BLOCKED = new Set<Action['type']>([
   'create', 'move', 'rotate', 'resetRotation', 'group', 'ungroup', 'delete', 'duplicate', 'hole', 'resize', 'rename', 'undo', 'redo',
-  'color', 'colorAdjust', 'transparent', 'multicolor', 'mirror', 'align', 'tool', 'lock', 'hide', 'showAll',
+  'color', 'colorAdjust', 'shapeParam', 'transparent', 'multicolor', 'mirror', 'align', 'tool', 'lock', 'hide', 'showAll',
 ]);
 
 /** Actions refusées sur une forme verrouillée (comme dans Tinkercad). */
 const LOCK_BLOCKED = new Set<Action['type']>([
-  'move', 'rotate', 'resetRotation', 'group', 'ungroup', 'delete', 'hole', 'resize', 'color', 'colorAdjust', 'transparent', 'multicolor', 'mirror', 'align',
+  'move', 'rotate', 'resetRotation', 'group', 'ungroup', 'delete', 'hole', 'resize', 'color', 'colorAdjust', 'shapeParam', 'transparent', 'multicolor', 'mirror', 'align',
 ]);
 
 export class Editor {
@@ -190,6 +191,8 @@ export class Editor {
         return this.setColor(action.color);
       case 'colorAdjust':
         return this.adjustColor(action.channel, action.delta);
+      case 'shapeParam':
+        return this.setParam(action.key, action.delta, action.value);
       case 'transparent':
         return this.setTransparent(action.transparent);
       case 'multicolor':
@@ -579,6 +582,38 @@ export class Editor {
       return { ok: true, message: `Couleur inchangée : ${color} (limite atteinte, ou pas trop petit : essayez ±10)` };
     }
     return this.setColor(color);
+  }
+
+  /**
+   * Propriété des formes sélectionnées qui l'ont (côtés, biseau…) : ajoutée (delta) ou
+   * fixée (value), dans ses bornes. Les autres formes de la sélection ne changent pas.
+   */
+  setParam(key: ParamKey, delta?: number, value?: number): Feedback {
+    const shapes = this.selectedShapes();
+    if (shapes.length === 0) return { ok: false, message: 'Sélectionnez une forme' };
+    const concerned = shapes.filter((s) => paramsOf(s.kind).some((p) => p.key === key));
+    if (concerned.length === 0) {
+      const kinds = [...new Set(shapes.map((s) => KIND_NAMES[s.kind]))].join(', ');
+      return { ok: false, message: `Pas de propriété « ${key} » pour : ${kinds}` };
+    }
+    const spec = paramsOf(concerned[0].kind).find((p) => p.key === key)!;
+    const patches = concerned
+      .map((s) => {
+        const current = paramValue(s, key);
+        const next = clampParam(spec, s, value ?? current + (delta ?? 0));
+        return { shape: s, current, next };
+      })
+      .filter((c) => c.next !== c.current)
+      .map(({ shape, next }) => {
+        const parametres = customParams({ ...shape, parametres: { ...shape.parametres, [key]: next } });
+        return { id: shape.id, patch: { parametres } };
+      });
+    const shown = (n: number) => `${String(n).replace('.', ',')}${spec.unit ? ' mm' : ''}`;
+    if (patches.length === 0) {
+      return { ok: true, message: `${spec.label} déjà à ${shown(paramValue(concerned[0], key))} (bornes ${shown(spec.min)} à ${shown(Math.max(spec.min, spec.max(concerned[0])))})` };
+    }
+    this.history.run(new UpdateShapes(`${spec.label}`, patches));
+    return { ok: true, message: `${spec.label} : ${shown(paramValue(this.doc.get(concerned[0].id)!, key))}` };
   }
 
   setTransparent(wanted: boolean | 'toggle'): Feedback {

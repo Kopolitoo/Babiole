@@ -71,6 +71,11 @@ export interface Shape {
   verrouille?: boolean;
   /** Masquée (Ctrl+H) : invisible et hors sélection, jusqu'à « afficher tout » (Ctrl+Maj+H). */
   masque?: boolean;
+  /**
+   * Propriétés de la forme (voir shapeParams.ts) : rayon et étapes d'une boîte, côtés,
+   * biseau et segments d'un cylindre… Absentes = forme habituelle.
+   */
+  parametres?: Partial<Record<'rayon' | 'etapes' | 'cotes' | 'biseau' | 'segments' | 'sommet' | 'epaisseur', number>>;
 }
 
 export type ShapeInit = Omit<Shape, 'id'>;

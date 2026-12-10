@@ -90,3 +90,7 @@ export const COLOR_STEPS: { delta: number; shift: boolean; keyOf: (index: number
 export function colorStepPhrase(channel: string, delta: number): string {
   return `couleur ${channel} ${delta < 0 ? 'moins' : 'plus'} ${Math.abs(delta)}`;
 }
+
+export function paramStepPhrase(key: string, delta: number): string {
+  return `propriété ${key} ${delta < 0 ? 'moins' : 'plus'} ${Math.abs(delta)}`;
+}
