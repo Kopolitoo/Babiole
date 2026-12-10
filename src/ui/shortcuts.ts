@@ -1,3 +1,5 @@
+import type { ToolName } from '../core/parser';
+import { ALIGN_BUTTONS, MIRROR_BUTTONS, VIEW_LEVELS } from './toolKeys';
 /**
  * Raccourcis clavier, comme dans Tinkercad : chaque touche envoie la phrase de son bouton.
  * L'infobulle des boutons montre la touche (voir buttons.ts) et l'aide en donne la liste.
@@ -22,11 +24,31 @@ export interface ShortcutContext {
   pendingQuestion: boolean;
   /** Angle de rotation choisi dans l'inspecteur (degrés). */
   angle: number;
+  /** Panneau d'outil ouvert (couleurs, aligner, miroir) : ses touches passent avant les autres. */
+  tool?: ToolName | null;
 }
 
-type Entry = Omit<Shortcut, 'phrase'> & { phrase: string | ((ctx: ShortcutContext) => string | null) };
+type Entry = Omit<Shortcut, 'phrase'> & {
+  phrase: string | ((ctx: ShortcutContext) => string | null);
+  /** Touche active seulement dans ce contexte (sinon l'entrée suivante de même touche joue). */
+  when?: (ctx: ShortcutContext) => boolean;
+};
+
+const inTool = (tool: ToolName) => (ctx: ShortcutContext) => ctx.tool === tool;
+
+/** Touches des panneaux d'outils ouverts : avant les autres, qu'elles remplacent. */
+const TOOL_ENTRIES: Entry[] = [
+  ...ALIGN_BUTTONS.map((b) => ({ key: b.key, label: b.key, phrase: b.phrase, when: inTool('aligner') })),
+  ...MIRROR_BUTTONS.map((b) => ({ key: b.key.toLowerCase(), label: b.key, phrase: b.phrase, when: inTool('miroir') })),
+  ...VIEW_LEVELS.flatMap((level) =>
+    level.buttons.map((b) => ({ key: b.key, shift: b.shift, alt: b.alt, label: b.label, phrase: b.phrase, when: inTool('vue') })),
+  ),
+  { key: 't', label: 'T', phrase: 'basculer transparent', when: inTool('couleurs') },
+  { key: 'u', label: 'U', phrase: 'basculer multicolore', when: inTool('couleurs') },
+];
 
 const ENTRIES: Entry[] = [
+  ...TOOL_ENTRIES,
   // Barre du haut
   { key: 'o', ctrl: true, label: 'Ctrl+O', phrase: 'designs' },
   { key: 'n', alt: true, label: 'Alt+N', phrase: 'nouveau design' },
@@ -46,12 +68,18 @@ const ENTRIES: Entry[] = [
     label: 'Échap',
     phrase: (ctx) => {
       if (ctx.pendingQuestion) return 'rester';
+      if (ctx.tool) return 'fermer outil';
       if (ctx.pageOpen) return 'éditeur';
       if (ctx.hasSelection) return 'aucun';
       return ctx.viewerActive ? 'fermer tinkercad' : null;
     },
   },
   { key: 'b', label: 'B', phrase: 'bibliothèque' },
+  // Outils (panneaux) : aligner, miroir, couleurs
+  { key: 'l', label: 'L', phrase: 'aligner', when: (ctx) => !ctx.viewerActive },
+  { key: 'm', label: 'M', phrase: 'miroir' },
+  { key: 'c', label: 'C', phrase: 'couleurs' },
+  { key: 'v', label: 'V', phrase: 'directions' },
   { key: 'f1', label: 'F1', phrase: 'aide' },
   // Colonne de gauche (caméra)
   { key: 'home', label: 'Origine', phrase: 'vue iso' },
@@ -89,6 +117,7 @@ for (const entry of ENTRIES) {
   if (typeof entry.phrase === 'string' && !BY_PHRASE.has(entry.phrase)) BY_PHRASE.set(entry.phrase, entry.label);
 }
 BY_PHRASE.set('fermer tinkercad', 'Échap');
+BY_PHRASE.set('fermer outil', 'Échap');
 BY_PHRASE.set('éditeur', 'Échap');
 BY_PHRASE.set('aucun', 'Échap');
 BY_PHRASE.set('rester', 'Échap');
@@ -118,6 +147,7 @@ export function findShortcut(event: KeyboardEvent, ctx: ShortcutContext): Shortc
     // Maj ne compte qu'avec Ctrl (Ctrl+Maj+Z) ou quand l'entrée le précise (R / Maj+R) :
     // « + » ou un chiffre demandent Maj sur certains claviers.
     if ((ctrl || entry.shift !== undefined) && !!entry.shift !== event.shiftKey) continue;
+    if (entry.when && !entry.when(ctx)) continue;
     const phrase = typeof entry.phrase === 'function' ? entry.phrase(ctx) : entry.phrase;
     return { ...entry, phrase };
   }

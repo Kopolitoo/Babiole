@@ -75,6 +75,19 @@ recherche) : Échap en sort.
 | E / L | modifier / liste (Tinkercad) | Page préc. / suiv. | design ou page précédent / suivant |
 | Alt+1 / 2 / 3 | mode pièces / final / calculé | F1 | aide |
 | R / Maj+R | tourner autour de Z | T, G (Maj : autre sens) | tourner autour de X, Y ; Alt+R redresser |
+| C | couleurs (ou clic sur Solide) | L | aligner (L = liste dans l'aperçu Tinkercad) |
+| M | miroir | V | directions de la vue (cube de vue) |
+
+Quand un panneau d'outil est ouvert, ses touches passent avant les autres, et Échap le ferme :
+
+- **Couleurs** : 36 couleurs nommées ; T transparent, U multicolore (groupes). Colorer un perçage le
+  rend solide, colorer un groupe lui donne une seule couleur.
+- **Aligner** : 1 à 9 (gauche, centre X, droite ; avant, centre Y, arrière ; bas, milieu Z, haut).
+  Il faut au moins deux formes ; elles s'alignent sur leur encombrement commun.
+- **Miroir** : X, Y ou Z retourne la sélection autour de son centre, même une forme non symétrique.
+- **Directions** : les chiffres sont disposés comme le pavé numérique (8 arrière, 2 avant, 4 gauche,
+  6 droite…) ; seuls, la caméra est à hauteur ; avec Maj, en plongée (Maj+5 dessus) ; avec Alt, par en
+  dessous (Alt+5 dessous). Le cube en haut à gauche tourne avec la caméra.
 
 ## Piloter au regard
 
@@ -116,9 +129,9 @@ Déjà fait :
      monter ou descendre.
    - [x] Titre du design éditable en haut de l'écran (nommer, renommer).
    - [x] Bouton dans la colonne de gauche pour passer de la perspective à la vue 2D (orthogonale).
-   - [ ] Cube de vue (choisir la direction de la caméra en visant une face).
+   - [x] Cube de vue : il suit la caméra ; le viser ouvre les 26 directions (touche V).
    - [x] Tourner (onglet Tourner de l'inspecteur, angles 15, 45 ou 90°, touches R, T, G).
-   - [ ] Couleurs (couleurs prédéfinies, transparence), miroir, aligner.
+   - [x] Couleurs (36 prédéfinies, transparent, multicolore), miroir, aligner.
 2. **Groupement et modèle**
    - [x] Regrouper (Ctrl+G) et dissocier (Ctrl+Maj+G), trous calculés (manifold-3d), groupes
      multicolores ; modèle aligné sur Tinkercad (rotations, groupes imbriqués, maillages).

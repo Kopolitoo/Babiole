@@ -2,13 +2,17 @@ import { AddShape, DuplicateShapes, GroupShapes, KIND_NAMES, MoveShapes, RemoveS
 import { newDesignId, type DesignStore, type PageOp } from './designs';
 import { SceneDocument, type Shape, type ShapeKind, type Vec3 } from './document';
 import { History, type Command } from './history';
-import { HELP_TEXT, parse, type Action, type LibraryTab, type Projection, type TinkercadOp, type ViewName } from './parser';
+import { HELP_TEXT, parse, type Action, type AlignTo, type Axis, type LibraryTab, type Projection, type TinkercadOp, type ToolName, type ViewName } from './parser';
+import { alignShapes, boundsOf, centerOf, mirrorShape } from './transform';
+import { colorName } from './colors';
 import { isRotated, rotateAbout } from './rotation';
 import { sizeFromDims } from './shapes';
 
 /** Ce que l'éditeur demande à la vue 3D, sans dépendre de Three.js. */
 export interface CameraControl {
   setView(view: ViewName): void;
+  /** Regarde la scène depuis cette direction (composantes −1, 0 ou 1). */
+  setDirection?(direction: Vec3): void;
   zoom(direction: 'in' | 'out'): void;
   readonly projection: Projection;
   setProjection(mode: Projection): void;
@@ -34,6 +38,8 @@ export interface TinkercadControl {
 /** Ce que l'éditeur demande à l'interface (panneaux), sans dépendre du DOM. */
 export interface PanelControl {
   showLibrary(visible: boolean | 'toggle', tab?: LibraryTab): Feedback;
+  /** Ouvre un panneau d'outil (null : le ferme) ; toggle : le ferme s'il est déjà ouvert. */
+  showTool?(tool: ToolName | null, toggle?: boolean): Feedback;
 }
 
 /** Ce que l'éditeur demande à la page des designs (plein écran). */
@@ -52,7 +58,10 @@ export interface Feedback {
  * boutons et raccourcis passent tous par ici.
  */
 /** Actions qui modifient la scène : refusées pendant l'aperçu d'un design Tinkercad. */
-const READ_ONLY_BLOCKED = new Set<Action['type']>(['create', 'move', 'rotate', 'resetRotation', 'group', 'ungroup', 'delete', 'duplicate', 'hole', 'resize', 'rename', 'undo', 'redo']);
+const READ_ONLY_BLOCKED = new Set<Action['type']>([
+  'create', 'move', 'rotate', 'resetRotation', 'group', 'ungroup', 'delete', 'duplicate', 'hole', 'resize', 'rename', 'undo', 'redo',
+  'color', 'transparent', 'multicolor', 'mirror', 'align', 'tool',
+]);
 
 export class Editor {
   readonly doc = new SceneDocument();
@@ -142,7 +151,8 @@ export class Editor {
       if (action.type === 'deselect') return this.tinkercad.select('none');
       // « enregistrer » un design Tinkercad = le convertir en design Babiole enregistré.
       if (action.type === 'save') return this.tinkercad.run({ kind: 'edit' });
-      if (READ_ONLY_BLOCKED.has(action.type)) {
+      const cameraPanel = action.type === 'tool' && (action.tool === 'vue' || action.tool === null);
+      if (READ_ONLY_BLOCKED.has(action.type) && !cameraPanel) {
         return {
           ok: false,
           message: 'Ceci est l’aperçu d’un design Tinkercad, en lecture seule : bouton Modifier (E) pour en faire un design Babiole, ou Fermer (Échap) pour revenir à votre design',
@@ -158,6 +168,18 @@ export class Editor {
         return this.rotate(action.axis, action.degrees);
       case 'resetRotation':
         return this.resetRotation();
+      case 'color':
+        return this.setColor(action.color);
+      case 'transparent':
+        return this.setTransparent(action.transparent);
+      case 'multicolor':
+        return this.setMulticolor(action.multicolor);
+      case 'mirror':
+        return this.mirror(action.axis);
+      case 'align':
+        return this.align(action.axis, action.to);
+      case 'tool':
+        return this.panels?.showTool ? this.panels.showTool(action.tool, action.toggle) : { ok: false, message: 'Outils indisponibles' };
       case 'group':
         return this.group();
       case 'ungroup':
@@ -198,6 +220,11 @@ export class Editor {
       case 'view':
         this.camera?.setView(action.view);
         return { ok: true, message: `Vue ${action.view === 'iso' ? 'en perspective' : action.view}` };
+      case 'viewDirection': {
+        if (!this.camera?.setDirection) return { ok: false, message: 'Vue 3D indisponible' };
+        this.camera.setDirection(action.direction);
+        return { ok: true, message: `Vue ${directionName(action.direction)}` };
+      }
       case 'zoom':
         this.camera?.zoom(action.direction);
         return { ok: true, message: action.direction === 'in' ? 'Zoom avant' : 'Zoom arrière' };
@@ -492,6 +519,73 @@ export class Editor {
     return { ok: true, message: `Tourné de ${degrees}° autour de ${axis.toUpperCase()}` };
   }
 
+  /** Couleur unie : une forme perçage redevient solide, un groupe prend une seule couleur. */
+  setColor(color: string): Feedback {
+    const shapes = this.selectedShapes();
+    if (shapes.length === 0) return { ok: false, message: 'Rien à colorer : sélectionnez une forme' };
+    const patches = shapes.map((s) => ({
+      id: s.id,
+      patch: s.kind === 'groupe' ? { color, hole: false, multicolore: false } : { color, hole: false },
+    }));
+    const name = colorName(color);
+    this.history.run(new UpdateShapes(`Couleur ${name}`, patches));
+    return { ok: true, message: `${this.targetText(shapes)} en ${name}` };
+  }
+
+  setTransparent(wanted: boolean | 'toggle'): Feedback {
+    const shapes = this.selectedShapes();
+    if (shapes.length === 0) return { ok: false, message: 'Sélectionnez une forme' };
+    const transparent = wanted === 'toggle' ? !shapes.every((s) => s.transparent) : wanted;
+    const word = transparent ? 'transparente' : 'opaque';
+    this.history.run(new UpdateShapes(`Forme ${word}`, shapes.map((s) => ({ id: s.id, patch: { transparent: transparent || undefined } }))));
+    return { ok: true, message: `${this.targetText(shapes)} ${word}${shapes.length > 1 ? 's' : ''}` };
+  }
+
+  setMulticolor(wanted: boolean | 'toggle'): Feedback {
+    const groups = this.selectedShapes().filter((s) => s.kind === 'groupe');
+    if (groups.length === 0) return { ok: false, message: 'Multicolore ne concerne que les groupes : sélectionnez un groupe' };
+    const multicolor = wanted === 'toggle' ? !groups.every((s) => s.multicolore) : wanted;
+    this.history.run(new UpdateShapes(multicolor ? 'Groupe multicolore' : 'Groupe d’une seule couleur', groups.map((s) => ({ id: s.id, patch: { multicolore: multicolor } }))));
+    return { ok: true, message: multicolor ? 'Chaque forme du groupe garde sa couleur' : `Groupe tout en ${colorName(groups[0].color)}` };
+  }
+
+  /** Miroir de la sélection par rapport à son centre, selon un axe du monde. */
+  mirror(axis: Axis): Feedback {
+    const shapes = this.selectedShapes();
+    if (shapes.length === 0) return { ok: false, message: 'Rien à retourner : sélectionnez une forme' };
+    const bounds = boundsOf(shapes);
+    const center = centerOf(bounds);
+    const patches = shapes.map((s) => ({ id: s.id, patch: mirrorShape(s, axis, center) }));
+    const names: Record<Axis, string> = { x: 'gauche-droite (X)', y: 'avant-arrière (Y)', z: 'haut-bas (Z)' };
+    this.history.run(new UpdateShapes(`Miroir ${axis.toUpperCase()}`, patches));
+    return { ok: true, message: `${this.targetText(shapes)} en miroir ${names[axis]}` };
+  }
+
+  /** Aligne les formes sélectionnées entre elles (au moins deux), comme l'outil Aligner. */
+  align(axis: Axis, to: AlignTo): Feedback {
+    const shapes = this.selectedShapes();
+    if (shapes.length < 2) return { ok: false, message: 'Sélectionnez au moins deux formes à aligner (Maj+clic pour en ajouter)' };
+    const moves = alignShapes(shapes, axis, to).filter((m) => m.delta !== 0);
+    const sides: Record<Axis, Record<AlignTo, string>> = {
+      x: { min: 'à gauche', centre: 'au centre gauche-droite', max: 'à droite' },
+      y: { min: 'à l’avant', centre: 'au centre avant-arrière', max: 'à l’arrière' },
+      z: { min: 'en bas', centre: 'au milieu de la hauteur', max: 'en haut' },
+    };
+    if (moves.length === 0) return { ok: true, message: `Déjà alignées ${sides[axis][to]}` };
+    const byId = new Map(shapes.map((s) => [s.id, s]));
+    const patches = moves.map(({ id, delta }) => {
+      const position = { ...byId.get(id)!.position };
+      position[axis] = Math.round((position[axis] + delta) * 1000) / 1000;
+      return { id, patch: { position } };
+    });
+    this.history.run(new UpdateShapes(`Alignement ${sides[axis][to]}`, patches));
+    return { ok: true, message: `${shapes.length} formes alignées ${sides[axis][to]}` };
+  }
+
+  private targetText(shapes: readonly Shape[]): string {
+    return shapes.length === 1 ? `Forme ${shapes[0].id}` : `${shapes.length} formes`;
+  }
+
   resetRotation(): Feedback {
     const shapes = this.selectedShapes().filter((s) => isRotated(s.rotation));
     if (shapes.length === 0) return { ok: false, message: 'Aucune forme sélectionnée n’est tournée' };
@@ -548,4 +642,12 @@ export class Editor {
     const maxX = Math.max(...shapes.map((s) => s.position.x + s.size.x / 2));
     return { x: Math.round(maxX + 10 + size.x / 2), y: 0, z: 0 };
   }
+}
+
+/** « depuis l’avant gauche, en plongée », « de dessus »… */
+export function directionName(d: Vec3): string {
+  if (d.x === 0 && d.y === 0) return d.z > 0 ? 'de dessus' : 'de dessous';
+  const sides = [d.y < 0 ? 'avant' : d.y > 0 ? 'arrière' : '', d.x < 0 ? 'gauche' : d.x > 0 ? 'droite' : ''].filter(Boolean).join(' ');
+  const height = d.z > 0 ? ', en plongée' : d.z < 0 ? ', par en dessous' : '';
+  return `depuis ${sides === 'avant' || sides.startsWith('avant') || sides.startsWith('arrière') ? 'l’' : 'la '}${sides}${height}`;
 }

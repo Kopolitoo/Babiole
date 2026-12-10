@@ -60,6 +60,13 @@ export interface Shape {
   cadre?: { position: Vec3; size: Vec3 };
   /** Groupe : chaque forme garde sa couleur (sinon tout prend la couleur du groupe). */
   multicolore?: boolean;
+  /** Forme vue à travers (« Transparent » de Tinkercad) ; sans effet sur l'impression. */
+  transparent?: boolean;
+  /**
+   * Retournée en miroir : l'axe x propre de la forme est inversé (avant rotation).
+   * Ainsi même une forme non symétrique (coin, maillage) peut être mise en miroir.
+   */
+  miroir?: boolean;
 }
 
 export type ShapeInit = Omit<Shape, 'id'>;

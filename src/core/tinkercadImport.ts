@@ -95,7 +95,7 @@ const dot = (a: number[], b: number[]) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2
 
 /**
  * Forme Babiole pour une forme Tinkercad de matrice monde donnée, ou null si elle ne
- * correspond à aucune forme Babiole (forme inconnue, ou matrice déformante / en miroir).
+ * correspond à aucune forme Babiole (forme inconnue, ou matrice déformante).
  */
 export function editableShape(node: TcNode, world: Mat4): ShapeInit | null {
   const local = localShape(node);
@@ -110,11 +110,9 @@ export function editableShape(node: TcNode, world: Mat4): ShapeInit | null {
   const by = unit[2].map((v) => -v), bz = unit[1];
   if (Math.abs(dot(bx, by)) > 1e-4 || Math.abs(dot(bx, bz)) > 1e-4 || Math.abs(dot(by, bz)) > 1e-4) return null; // cisaillement
   const det = bx[0] * (by[1] * bz[2] - by[2] * bz[1]) - bx[1] * (by[0] * bz[2] - by[2] * bz[0]) + bx[2] * (by[0] * bz[1] - by[1] * bz[0]);
-  if (det < 0) {
-    // Forme retournée en miroir : toutes ces formes sont symétriques selon leur x local
-    // (profil symétrique ou extrusion selon x), le miroir ne change rien ; on retourne x.
-    bx = bx.map((v) => -v);
-  }
+  // Forme retournée en miroir : on retourne son x, et la forme Babiole est marquée « miroir ».
+  const mirrored = det < 0;
+  if (mirrored) bx = bx.map((v) => -v);
 
   const { min, max } = local.box;
   const size: Vec3 = {
@@ -135,6 +133,8 @@ export function editableShape(node: TcNode, world: Mat4): ShapeInit | null {
     color: typeof color === 'number' ? `#${color.toString(16).padStart(6, '0')}` : shapeSpec(local.kind).color,
     hole: node.tags?.volumePolarity === -1,
     ...(isRotated(rotation) ? { rotation } : {}),
+    ...(mirrored ? { miroir: true } : {}),
+    ...(isSeeThrough(node) ? { transparent: true } : {}),
     ...(node.tags?.label ? { nom: node.tags.label } : {}),
   };
 }
@@ -158,6 +158,8 @@ export function designSource(design: Pick<TcDesignFile, 'editor3d' | 'formes' | 
     },
   };
 }
+
+const isSeeThrough = (node: TcNode) => (node.tags?.renderingMaterial?.opacity ?? 1) < 1;
 
 const colorText = (node: TcNode, fallback: string) => {
   const c = node.tags?.renderingMaterial?.color;
@@ -231,7 +233,7 @@ export function convertNode(source: ImportSource, nodeId: string, world: Mat4, d
     const positions = source.positionsOf?.(nodeId, node);
     const baked = positions ? bakedMesh(positions, world) : null;
     if (!baked) return null;
-    return { ...baked, color: colorText(node, '#b8c2cf'), hole, ...label };
+    return { ...baked, color: colorText(node, '#b8c2cf'), hole, ...label, ...(isSeeThrough(node) ? { transparent: true } : {}) };
   }
   if (node.dataType !== 'csg') return null;
   const enfants: Shape[] = [];
@@ -252,6 +254,7 @@ export function convertNode(source: ImportSource, nodeId: string, world: Mat4, d
     enfants,
     cadre,
     multicolore: node.tags?.isMulticolor !== false,
+    ...(isSeeThrough(node) ? { transparent: true } : {}),
     ...label,
   };
 }

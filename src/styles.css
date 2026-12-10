@@ -814,3 +814,150 @@ button {
   border-color: var(--border);
   font-size: 16px;
 }
+
+/* --- Panneaux d'outils (couleurs, aligner, miroir), en haut de la vue --- */
+.tool-panel {
+  position: absolute;
+  top: 12px;
+  left: 108px;
+  z-index: 4;
+  max-width: calc(100% - 108px - 336px);
+  max-height: calc(100% - 24px);
+  overflow-y: auto;
+  padding: 10px 14px 14px;
+  border-radius: var(--radius);
+  background: rgb(255 255 255 / 0.97);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow);
+}
+
+.tool-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--gap);
+}
+
+.tool-panel-head h2 {
+  margin: 0;
+  font-size: 20px;
+}
+
+.tool-panel-hint {
+  margin: 4px 0 10px;
+  font-size: 15px;
+  color: var(--muted);
+}
+
+.tool-panel-body {
+  display: grid;
+  gap: 8px;
+}
+
+.tool-panel-body.aligner {
+  grid-template-columns: repeat(3, minmax(150px, 1fr));
+}
+
+.tool-panel-body.miroir {
+  grid-template-columns: repeat(3, minmax(200px, 1fr));
+}
+
+.swatch-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, var(--target));
+  gap: 6px;
+  width: calc(12 * var(--target) + 11 * 6px);
+  max-width: 100%;
+}
+
+.color-swatch {
+  width: var(--target);
+  height: var(--target);
+  border-radius: 50%;
+  border: 4px solid #ffffff;
+  background: var(--swatch);
+  box-shadow: 0 0 0 1px var(--border);
+  cursor: pointer;
+}
+
+.color-swatch:hover {
+  box-shadow: 0 0 0 3px var(--accent);
+}
+
+.color-swatch[aria-pressed='true'] {
+  box-shadow: 0 0 0 4px var(--accent);
+}
+
+.color-swatch.idle {
+  opacity: 0.4;
+}
+
+.tool-panel-options {
+  display: flex;
+  gap: var(--gap);
+  margin-top: 8px;
+}
+
+.toggle[aria-pressed='true'] {
+  background: var(--accent);
+  color: #ffffff;
+}
+
+/* --- Cube de vue (colonne de gauche) et panneau des directions --- */
+.view-cube-button {
+  gap: 4px;
+}
+
+.view-cube-stage {
+  display: block;
+  width: 38px;
+  height: 38px;
+  margin: 8px auto 10px;
+  perspective: 400px;
+}
+
+.view-cube {
+  position: relative;
+  display: block;
+  width: 38px;
+  height: 38px;
+  transform-style: preserve-3d;
+}
+
+.view-cube-face {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 7.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  color: #3d4a5c;
+  background: #f4f6f9;
+  border: 1px solid #8f9bab;
+  backface-visibility: hidden;
+}
+
+.tool-panel-body.vue {
+  grid-template-columns: repeat(3, auto);
+  gap: 18px;
+}
+
+.view-level h3 {
+  margin: 0 0 6px;
+  font-size: 16px;
+}
+
+.view-grid {
+  display: grid;
+  grid-template-columns: repeat(3, var(--target));
+  gap: 6px;
+}
+
+.view-cell {
+  font-size: 13px;
+  line-height: 1.15;
+  padding: 4px;
+  background: var(--raised);
+}

@@ -2,7 +2,7 @@ import { onGroupGeometryReady } from './groupGeometry';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSS2DObject, CSS2DRenderer } from 'three/addons/renderers/CSS2DRenderer.js';
-import type { Shape } from '../core/document';
+import type { Shape, Vec3 } from '../core/document';
 import type { CameraControl, Editor } from '../core/editor';
 import type { Projection, ViewName } from '../core/parser';
 import { geometryOf, unitEdges } from './shapeGeometry';
@@ -67,6 +67,9 @@ export class Viewport implements CameraControl {
     container.appendChild(this.labels.domElement);
 
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
+    this.controls.addEventListener('change', () => {
+      for (const listener of this.cameraListeners) listener();
+    });
     this.controls.enableDamping = true;
     this.controls.target.copy(HOME_TARGET);
 
@@ -109,6 +112,31 @@ export class Viewport implements CameraControl {
     this.controls.object = this.active;
     this.controls.update();
     for (const listener of this.projectionListeners) listener();
+  }
+
+  /** Appelé à chaque mouvement de caméra (cube de vue). */
+  onCameraChange(listener: () => void): void {
+    this.cameraListeners.add(listener);
+  }
+
+  private readonly cameraListeners = new Set<() => void>();
+
+  /** Rotation monde → caméra active (matrice 4 × 4 rangée par colonnes, sans translation). */
+  cameraRotation(): number[] {
+    this.active.updateMatrixWorld();
+    const m = new THREE.Matrix4().extractRotation(this.active.matrixWorldInverse);
+    return m.toArray();
+  }
+
+  setDirection(direction: Vec3): void {
+    const d = new THREE.Vector3(direction.x, direction.y, direction.z);
+    // Tout droit au-dessus ou au-dessous : un soupçon d'avant, pour garder le haut de l'écran.
+    if (direction.x === 0 && direction.y === 0) d.y = -0.001;
+    this.pullFromOrtho();
+    const distance = Math.max(this.camera.position.distanceTo(this.controls.target), this.overlay ? 20 : 150);
+    this.camera.position.copy(this.controls.target).addScaledVector(d.normalize(), distance);
+    this.pushToOrtho();
+    this.controls.update();
   }
 
   onProjectionChange(listener: () => void): void {
@@ -319,8 +347,10 @@ export class Viewport implements CameraControl {
     view.mesh.geometry = geometryOf(shape);
     view.edges.geometry = unitEdges(shape.kind);
     view.group.position.set(shape.position.x, shape.position.y, shape.position.z + z / 2);
-    view.mesh.scale.set(x, y, z);
-    view.edges.scale.set(x, y, z);
+    // Miroir : x propre inversé ; Three.js retourne alors les faces de lui-même.
+    const sx = shape.miroir ? -x : x;
+    view.mesh.scale.set(sx, y, z);
+    view.edges.scale.set(sx, y, z);
     const r = shape.rotation ?? { x: 0, y: 0, z: 0 };
     const D = THREE.MathUtils.DEG2RAD;
     view.mesh.rotation.set(r.x * D, r.y * D, r.z * D, 'XYZ');
@@ -334,8 +364,11 @@ export class Viewport implements CameraControl {
       material.needsUpdate = true;
     }
     material.color.set(colored ? '#ffffff' : shape.hole ? '#9aa4b1' : shape.color);
-    material.transparent = shape.hole;
-    material.opacity = shape.hole ? 0.45 : 1;
+    const seeThrough = shape.hole || !!shape.transparent;
+    if (material.transparent !== seeThrough) material.needsUpdate = true;
+    material.transparent = seeThrough;
+    material.opacity = shape.hole ? 0.45 : shape.transparent ? 0.5 : 1;
+    material.depthWrite = !seeThrough;
   }
 
   private syncSelection(): void {

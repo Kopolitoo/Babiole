@@ -69,11 +69,11 @@ export function shapesObject(shapes: readonly Shape[]): THREE.Group {
       color: colored ? '#ffffff' : shape.hole ? '#9aa4b1' : shape.color,
       vertexColors: colored,
       roughness: 0.55,
-      transparent: shape.hole,
-      opacity: shape.hole ? 0.45 : 1,
+      transparent: shape.hole || !!shape.transparent,
+      opacity: shape.hole ? 0.45 : shape.transparent ? 0.5 : 1,
     });
     const mesh = new THREE.Mesh(geometry, material);
-    mesh.scale.set(shape.size.x, shape.size.y, shape.size.z);
+    mesh.scale.set(shape.miroir ? -shape.size.x : shape.size.x, shape.size.y, shape.size.z);
     const r = shape.rotation ?? { x: 0, y: 0, z: 0 };
     const D = THREE.MathUtils.DEG2RAD;
     mesh.rotation.set(r.x * D, r.y * D, r.z * D, 'XYZ');

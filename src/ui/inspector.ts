@@ -66,7 +66,9 @@ export class Inspector {
     this.root.className = 'inspector';
     this.root.setAttribute('aria-label', 'Inspecteur');
 
-    this.solid = phraseButton(actions, { text: 'Solide', phrase: 'solide', className: 'kind-choice solid' });
+    // Comme dans Tinkercad : sur une forme déjà solide, « Solide » ouvre les couleurs.
+    const allSolid = () => editor.selectedShapes().every((s) => !s.hole);
+    this.solid = phraseButton(actions, { text: 'Solide', phrase: () => (allSolid() ? 'couleurs' : 'solide'), className: 'kind-choice solid' });
     this.hole = phraseButton(actions, { text: 'Perçage', phrase: 'trou', className: 'kind-choice hole' });
     for (const button of [this.solid, this.hole]) {
       const swatch = document.createElement('span');

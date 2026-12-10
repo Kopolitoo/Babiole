@@ -7,6 +7,7 @@ import { Inspector } from './ui/inspector';
 import { Library } from './ui/library';
 import { createDesignStore } from './ui/storage';
 import { TinkercadPanel } from './ui/tinkercadPanel';
+import { ToolPanel } from './ui/toolPanel';
 import { buildTopbar } from './ui/topbar';
 import { findShortcut } from './ui/shortcuts';
 import { buildSavePrompt } from './ui/savePrompt';
@@ -38,7 +39,11 @@ buildViewNav(viewportRoot, actions, viewport);
 buildSavePrompt(viewportRoot, editor, actions);
 
 const library = new Library(document.querySelector<HTMLElement>('#library')!, actions);
-editor.panels = library;
+const tools = new ToolPanel(viewportRoot, editor, actions);
+editor.panels = {
+  showLibrary: (visible, tab) => library.showLibrary(visible, tab),
+  showTool: (tool, toggle) => tools.show(tool, toggle),
+};
 
 // Visionneuse des designs Tinkercad sauvegardés (lecture seule).
 let inspector: Inspector | null = null;
@@ -50,6 +55,7 @@ const tinkercad = new TinkercadPanel(
   viewportRoot,
   () => page?.run({ kind: 'open', tab: 'tinkercad' }),
   () => {
+    if (editor.tinkercad?.active && tools.open && tools.open !== 'vue') tools.show(null);
     inspector?.refresh();
     page?.refresh();
     topbar.refresh();
@@ -110,6 +116,7 @@ window.addEventListener('keydown', (event) => {
     hasSelection: editor.selectedIds().length > 0 || (tinkercad.viewer.active && tinkercad.hasSelection),
     pendingQuestion: editor.pendingSwitch !== null,
     angle: inspector?.angle ?? 45,
+    tool: tools.open,
   });
   if (!shortcut?.phrase) return;
   if (typingInField(event.target)) {

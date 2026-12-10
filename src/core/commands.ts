@@ -106,8 +106,10 @@ export class UpdateShapes implements Command {
   revert(doc: SceneDocument): void {
     for (const shape of this.before) {
       const { id, ...init } = shape;
-      // rotation peut être absente avant : on l'écrit quand même pour l'effacer.
-      doc.update(id, { ...init, rotation: shape.rotation });
+      // Un champ absent avant (rotation, miroir…) est écrit quand même, pour l'effacer.
+      const patch = this.patches.find((p) => p.id === id)?.patch ?? {};
+      const cleared = Object.fromEntries(Object.keys(patch).map((key) => [key, undefined]));
+      doc.update(id, { ...cleared, ...init, rotation: shape.rotation });
     }
   }
 }

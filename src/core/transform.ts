@@ -23,7 +23,7 @@ function frameOf(shape: Shape): { center: Vec3; size: Vec3 } {
 export function shapeMatrix(shape: Shape): Mat4 {
   const r = rotationMatrix(shape.rotation ?? v(0, 0, 0));
   const frame = frameOf(shape);
-  const k = [shape.size.x / frame.size.x, shape.size.y / frame.size.y, shape.size.z / frame.size.z];
+  const k = [(shape.miroir ? -1 : 1) * (shape.size.x / frame.size.x), shape.size.y / frame.size.y, shape.size.z / frame.size.z];
   const c = centerOf(shape);
   // Colonnes de R · S(k)
   const m = [0, 1, 2].map((col) => [0, 1, 2].map((row) => r[col * 3 + row] * k[col]));
@@ -82,19 +82,20 @@ export function bakeInto(parent: Mat4, shape: Shape): Shape {
   const m = multiplyMat4(parent, shapeMatrix(shape));
   const frame = frameOf(shape);
   const cols = [0, 1, 2].map((c) => [m[c * 4], m[c * 4 + 1], m[c * 4 + 2]]);
+  const dot = (a: number[], b: number[]) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  const crossOf = (a: number[], b: number[]) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  // Matrice retournée (déterminant négatif) : on inverse l'axe x propre, la forme est en miroir.
+  const mirrored = dot(crossOf(cols[0], cols[1]), cols[2]) < 0;
+  if (mirrored) cols[0] = cols[0].map((x) => -x);
   const scale = cols.map((c) => Math.hypot(...c));
   // Gram-Schmidt : base orthonormée la plus proche (exacte sans cisaillement).
   const unit = (a: number[]) => {
     const l = Math.hypot(...a) || 1;
     return a.map((x) => x / l);
   };
-  const dot = (a: number[], b: number[]) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
   const e0 = unit(cols[0]);
   const e1 = unit(cols[1].map((x, i) => x - dot(cols[1], e0) * e0[i]));
-  const cross = [e0[1] * e1[2] - e0[2] * e1[1], e0[2] * e1[0] - e0[0] * e1[2], e0[0] * e1[1] - e0[1] * e1[0]];
-  // Groupe retourné en miroir : une taille reste positive, la forme est remise à l'endroit
-  // (sans effet visible sur les formes symétriques, les plus courantes).
-  const e2 = dot(cross, cols[2]) < 0 ? cross.map((x) => -x) : cross;
+  const e2 = crossOf(e0, e1);
   const rotation = eulerFromMatrix([...e0, ...e1, ...e2]);
   const round = (n: number) => Math.round(n * 1000) / 1000;
   const size = v(round(scale[0] * frame.size.x), round(scale[1] * frame.size.y), round(scale[2] * frame.size.z));
@@ -106,5 +107,51 @@ export function bakeInto(parent: Mat4, shape: Shape): Shape {
   };
   if (isRotated(rotation)) baked.rotation = rotation;
   else delete baked.rotation;
+  if (mirrored) baked.miroir = true;
+  else delete baked.miroir;
   return baked;
+}
+
+/**
+ * Miroir d'une forme selon un axe du monde, par rapport au plan qui passe par `center`.
+ * Si F est le retournement du monde et Fx celui de l'axe x propre : F · R · S = (F · R · Fx) · S · Fx,
+ * donc la forme garde sa taille, prend la rotation F · R · Fx et change d'état « miroir ».
+ */
+export function mirrorShape(shape: Shape, axis: 'x' | 'y' | 'z', center: Vec3): Pick<Shape, 'position' | 'rotation' | 'miroir'> {
+  const index = { x: 0, y: 1, z: 2 }[axis];
+  const r = rotationMatrix(shape.rotation ?? v(0, 0, 0));
+  // F · R · Fx : la ligne `index` change de signe, puis la colonne 0.
+  const turned = r.map((value, i) => {
+    const row = i % 3;
+    const col = Math.floor(i / 3);
+    return value * (row === index ? -1 : 1) * (col === 0 ? -1 : 1);
+  });
+  const rotation = eulerFromMatrix(turned);
+  const c = centerOf(shape);
+  const flipped = { ...c };
+  flipped[axis] = 2 * center[axis] - c[axis];
+  const round = (n: number) => Math.round(n * 1000) / 1000;
+  return {
+    position: v(round(flipped.x), round(flipped.y), round(flipped.z - shape.size.z / 2)),
+    rotation: isRotated(rotation) ? rotation : undefined,
+    miroir: shape.miroir ? undefined : true,
+  };
+}
+
+export type AlignTo = 'min' | 'centre' | 'max';
+
+/**
+ * Aligne des formes sur leur encombrement commun, selon un axe : bord bas (min), milieu ou
+ * bord haut (max), comme les poignées « Aligner » de Tinkercad. Rend le déplacement de chacune.
+ */
+export function alignShapes(shapes: readonly Shape[], axis: 'x' | 'y' | 'z', to: AlignTo): { id: number; delta: number }[] {
+  const boxes = shapes.map((s) => ({ id: s.id, box: worldBox(s) }));
+  const min = Math.min(...boxes.map((b) => b.box.min[axis]));
+  const max = Math.max(...boxes.map((b) => b.box.max[axis]));
+  const round = (n: number) => Math.round(n * 1000) / 1000;
+  return boxes.map(({ id, box }) => {
+    const delta =
+      to === 'min' ? min - box.min[axis] : to === 'max' ? max - box.max[axis] : (min + max) / 2 - (box.min[axis] + box.max[axis]) / 2;
+    return { id, delta: round(delta) };
+  });
 }

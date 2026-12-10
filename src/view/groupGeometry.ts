@@ -104,7 +104,12 @@ function previewGeometry(shape: Shape, leafGeometry: LeafGeometry): THREE.Buffer
     }
     const source = leafGeometry(s);
     const geometry = (source.index ? source.toNonIndexed() : source.clone()).applyMatrix4(m);
-    positions.push(...(geometry.getAttribute('position').array as Float32Array));
+    const points = geometry.getAttribute('position').array as Float32Array;
+    if (m.determinant() < 0) {
+      // Miroir : on remet les triangles dans le bon sens (faces vers l'extérieur).
+      for (let i = 0; i < points.length; i += 9) for (let k = 0; k < 3; k++) [points[i + 3 + k], points[i + 6 + k]] = [points[i + 6 + k], points[i + 3 + k]];
+    }
+    positions.push(...points);
     geometry.dispose();
   };
   const root = normalization(shape);

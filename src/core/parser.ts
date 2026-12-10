@@ -6,6 +6,7 @@
 import type { ShapeKind, Vec3 } from './document';
 import type { DesignsTab, PageOp } from './designs';
 import { SHAPE_WORDS } from './shapes';
+import { findColor } from './colors';
 
 export type Axis = 'x' | 'y' | 'z';
 /** Perspective (3D) ou vue orthogonale (2D, sans effet de distance). */
@@ -29,6 +30,8 @@ export type Action =
   | { type: 'redo' }
   | { type: 'view'; view: ViewName }
   | { type: 'zoom'; direction: 'in' | 'out' }
+  /** Caméra regardant depuis une direction : x (−1 gauche, +1 droite), y (−1 avant, +1 arrière), z (−1 dessous, +1 dessus). */
+  | { type: 'viewDirection'; direction: Vec3 }
   | { type: 'help' }
   | { type: 'duplicate' }
   | { type: 'copy' }
@@ -45,6 +48,15 @@ export type Action =
   | { type: 'confirm'; answer: 'discard' | 'cancel' }
   /** Centrer la vue et le zoom sur la sélection, ou sur toute la scène. */
   | { type: 'frame' }
+  /** Couleur de la sélection (code « #rrggbb »). */
+  | { type: 'color'; color: string }
+  | { type: 'transparent'; transparent: boolean | 'toggle' }
+  /** Groupe : chaque forme garde sa couleur, ou tout prend celle du groupe. */
+  | { type: 'multicolor'; multicolor: boolean | 'toggle' }
+  | { type: 'mirror'; axis: Axis }
+  | { type: 'align'; axis: Axis; to: AlignTo }
+  /** Ouvre, ferme ou bascule un panneau d'outil (couleurs, aligner, miroir). */
+  | { type: 'tool'; tool: ToolName | null; toggle?: boolean }
   | { type: 'tinkercad'; op: TinkercadOp };
 
 /** Commandes de la visionneuse de designs Tinkercad sauvegardés. */
@@ -59,6 +71,10 @@ export type TinkercadOp =
   /** Convertir le design affiché en design Babiole modifiable. */
   | { kind: 'edit' }
   | { kind: 'close' };
+
+/** Panneaux d'outils de la barre du haut, comme dans Tinkercad. */
+export type ToolName = 'couleurs' | 'aligner' | 'miroir' | 'vue';
+export type AlignTo = 'min' | 'centre' | 'max';
 
 /** Onglets de la bibliothèque, à droite de l'écran. */
 export type LibraryTab = 'formes';
@@ -222,6 +238,8 @@ function parseOne(phrase: string): Action | string {
   if (isFrame(tokens)) return { type: 'frame' };
   const answer = parseConfirm(tokens);
   if (answer) return answer;
+  const tool = parseTools(tokens);
+  if (tool) return tool;
 
   // Annuler / rétablir
   if (['annuler', 'annule', 'defaire', 'defais', 'retour'].includes(first)) return { type: 'undo' };
@@ -266,6 +284,12 @@ function parseOne(phrase: string): Action | string {
   }
 
   // Vues et zoom
+  if (first === 'vue' && tokens[1] === 'direction') {
+    const { values, next } = readNumbers(tokens, 2);
+    if (values.length !== 3 || next < tokens.length || values.every((n) => n === 0)) return 'Direction de vue : trois nombres, par exemple « vue direction 1 -1 1 »';
+    const [x, y, z] = values.map((n) => Math.sign(n));
+    return { type: 'viewDirection', direction: { x, y, z } };
+  }
   if (first === 'vue' || first === 'voir' || first === 'camera') {
     const word = tokens.slice(1).find((t) => !FILLER.has(t) && t !== 'de');
     const view = word && VIEWS[word];
@@ -494,9 +518,10 @@ export const HELP_TEXT = [
   'Modifier : Ctrl+Z annuler · Ctrl+Y rétablir · Ctrl+C copier · Ctrl+V coller · Ctrl+D dupliquer · Suppr supprimer',
   'Sélection : Ctrl+A tout sélectionner · Échap désélectionner (ou fermer la page, l’aperçu, la question)',
   'Groupes : Ctrl+G regrouper · Ctrl+Maj+G dissocier',
+  'Outils : C couleurs (T transparent, U multicolore) · L aligner (puis 1 à 9) · M miroir (puis X, Y, Z) · Échap ferme le panneau',
   'Forme : H perçage · S solide · flèches déplacer du pas choisi · Ctrl+↑ / Ctrl+↓ monter / descendre',
   'Tourner de l’angle choisi : R / Maj+R autour de la verticale · T / Maj+T autour de x · G / Maj+G autour de y · Alt+R remettre droit',
-  'Vue : F cadrer · Origine accueil · + / − zoom · 1 dessus · 2 face · 3 côté · 5 vue 2D ou perspective',
+  'Vue : F cadrer · Origine accueil · + / − zoom · 1 dessus · 2 face · 3 côté · 5 vue 2D ou perspective · V directions (chiffres du pavé, Maj en plongée, Alt par en dessous)',
   'Bibliothèque : B afficher ou masquer · F1 cette aide',
   'Tinkercad : E modifier dans Babiole · L liste · Page préc. / Page suiv. design précédent / suivant · Alt+1 pièces · Alt+2 final · Alt+3 calculé',
   'Page des designs : Page préc. / Page suiv. changer de page · Échap revenir à l’éditeur',
@@ -542,4 +567,57 @@ function parseRotate(tokens: string[]): Action | string | null {
   const { values, next } = readNumbers(rest, 0);
   if (next < rest.length || values.length !== 1) return 'Dites par exemple « tourner 45 » ou « tourner x 90 »';
   return { type: 'rotate', axis, degrees: values[0] };
+}
+
+const TOOL_WORDS: Record<string, ToolName> = {
+  couleur: 'couleurs', couleurs: 'couleurs', palette: 'couleurs',
+  aligner: 'aligner', aligne: 'aligner', alignement: 'aligner',
+  directions: 'vue', orientation: 'vue',
+  miroir: 'miroir', symetrie: 'miroir',
+};
+
+/** Côtés pour « aligner » : gauche / droite (x), avant / arrière (y), bas / haut (z). */
+const ALIGN_SIDES: Record<string, { axis: Axis; to: AlignTo }> = {
+  gauche: { axis: 'x', to: 'min' },
+  droite: { axis: 'x', to: 'max' },
+  avant: { axis: 'y', to: 'min' },
+  arriere: { axis: 'y', to: 'max' },
+  bas: { axis: 'z', to: 'min' },
+  haut: { axis: 'z', to: 'max' },
+};
+
+/**
+ * Couleurs, alignement et miroir : « couleur rouge », « couleur e2262f », « transparent »,
+ * « opaque », « multicolore », « une couleur », « miroir x », « aligner gauche »,
+ * « aligner centre y », « aligner z max » ; le mot seul ouvre ou ferme le panneau.
+ */
+function parseTools(tokens: string[]): Action | string | null {
+  const text = tokens.join(' ');
+  if (text === 'transparent' || text === 'transparence') return { type: 'transparent', transparent: true };
+  if (text === 'opaque') return { type: 'transparent', transparent: false };
+  if (text === 'basculer transparent') return { type: 'transparent', transparent: 'toggle' };
+  if (text === 'basculer multicolore') return { type: 'multicolor', multicolor: 'toggle' };
+  if (text === 'multicolore') return { type: 'multicolor', multicolor: true };
+  if (text === 'une couleur' || text === 'unicolore') return { type: 'multicolor', multicolor: false };
+  if (text === 'fermer outil' || text === 'fermer le panneau' || text === 'fermer panneau') return { type: 'tool', tool: null };
+  const tool = TOOL_WORDS[tokens[0]];
+  if (!tool) return null;
+  const args = tokens.slice(1).filter((t) => !FILLER.has(t) && t !== 'selon' && t !== 'sur' && t !== 'axe' && t !== 'en');
+  if (args.length === 0) return { type: 'tool', tool, toggle: true };
+  if (tool === 'vue') return null;
+  if (tool === 'couleurs') {
+    const color = findColor(args.join(' '));
+    return color ? { type: 'color', color } : `Couleur inconnue : « ${args.join(' ')} »`;
+  }
+  if (tool === 'miroir') {
+    const axis = args.find((t): t is Axis => t === 'x' || t === 'y' || t === 'z');
+    return axis && args.length === 1 ? { type: 'mirror', axis } : 'Précisez l’axe du miroir : x, y ou z';
+  }
+  if (args.length === 1 && args[0] in ALIGN_SIDES) return { type: 'align', ...ALIGN_SIDES[args[0]] };
+  const axis = args.find((t): t is Axis => t === 'x' || t === 'y' || t === 'z');
+  const word = args.find((t) => t !== axis);
+  const to: AlignTo | undefined =
+    word === 'min' || word === 'debut' ? 'min' : word === 'max' || word === 'fin' ? 'max' : word === 'centre' || word === 'milieu' ? 'centre' : undefined;
+  if (axis && to && args.length === 2) return { type: 'align', axis, to };
+  return 'Alignement inconnu : par exemple « aligner gauche » ou « aligner centre x »';
 }
