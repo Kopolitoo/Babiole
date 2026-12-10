@@ -55,8 +55,8 @@ describe('enregistrer et ouvrir', () => {
     editor.runText('ne pas enregistrer');
     expect(editor.doc.all().map((s) => s.kind)).toEqual(['boite', 'cone']);
     expect(editor.current!.nom).toBe('Deux formes');
-    expect(editor.history.canUndo).toBe(false);
-    expect(editor.runText('annuler').ok).toBe(false);
+    // L'historique enregistré avec le design revient (ajout du cube, puis du cône).
+    expect(editor.history.canUndo).toBe(true);
     // Les numéros ne sont jamais réutilisés, même après une ouverture.
     editor.runText('sphère');
     expect(editor.doc.all().map((s) => s.id)).toEqual([1, 2, 4]);

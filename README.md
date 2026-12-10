@@ -142,6 +142,9 @@ Déjà fait :
    - [x] Verrouiller (Ctrl+L), masquer (Ctrl+H), afficher les formes masquées (Ctrl+Maj+H).
    - [x] Poignées Aligner et Miroir dans la vue 3D, avec aperçu fantôme au survol.
    - [x] Propriétés des formes, affichées dans l'inspecteur sous les dimensions (O : les chiffres les règlent) : rayon et étapes de la boîte, côtés, biseau et segments du cylindre et du prisme, rayon supérieur du cône, étapes de la sphère, épaisseur du tube.
+   - [x] Dimensions et propriétés saisies dans des champs toujours éditables (N, puis Tab).
+   - [x] Lancement sur « Mes designs » ; sauvegarde automatique ; les 100 dernières modifications sont gardées avec le design (annuler après réouverture).
+   - [x] Supprimer un design (corbeille de sa carte), avec deux confirmations.
 2. **Groupement et modèle**
    - [x] Regrouper (Ctrl+G) et dissocier (Ctrl+Maj+G), trous calculés (manifold-3d), groupes
      multicolores ; modèle aligné sur Tinkercad (rotations, groupes imbriqués, maillages).

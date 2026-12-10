@@ -1,4 +1,4 @@
-import type { SceneDocument } from './document';
+import { SceneDocument, type Shape } from './document';
 
 /**
  * Toute modification du document passe par une commande,
@@ -32,6 +32,32 @@ export class History {
   /** Oublie tout l'historique : chaque design a le sien, repris à zéro à l'ouverture. */
   clear(): void {
     this.done = [];
+    this.undone = [];
+    this.emit();
+  }
+
+  /**
+   * La scène avant chacune des `limit` dernières commandes, de la plus ancienne à la plus
+   * récente, retrouvée en les annulant sur une copie de la scène actuelle.
+   */
+  snapshots(current: readonly Shape[], limit: number): { label: string; before: Shape[] }[] {
+    const copy = new SceneDocument();
+    for (const shape of current) copy.insert(shape);
+    const steps: { label: string; before: Shape[] }[] = [];
+    for (const command of this.done.slice(-limit).reverse()) {
+      try {
+        command.revert(copy);
+      } catch {
+        break;
+      }
+      steps.unshift({ label: command.label, before: copy.all() });
+    }
+    return steps;
+  }
+
+  /** Reprend un historique enregistré (rouverture d'un design) ; rien à rétablir. */
+  restore(commands: readonly Command[]): void {
+    this.done = [...commands];
     this.undone = [];
     this.emit();
   }

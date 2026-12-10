@@ -23,6 +23,8 @@ export interface ShortcutContext {
   pageOpen: boolean;
   hasSelection: boolean;
   pendingQuestion: boolean;
+  /** Suppression d'un design en attente de confirmation (Entrée confirme, Échap annule). */
+  pendingDelete?: boolean;
   /** Angle de rotation choisi dans l'inspecteur (degrés). */
   angle: number;
   /** Panneau d'outil ouvert (couleurs, aligner, miroir) : ses touches passent avant les autres. */
@@ -109,6 +111,7 @@ const ENTRIES: Entry[] = [
     key: 'escape',
     label: 'Échap',
     phrase: (ctx) => {
+      if (ctx.pendingDelete) return 'annuler suppression';
       if (ctx.pendingQuestion) return 'rester';
       if (ctx.tool) return 'fermer outil';
       if (ctx.pageOpen) return 'éditeur';
@@ -116,6 +119,7 @@ const ENTRIES: Entry[] = [
       return ctx.viewerActive ? 'fermer tinkercad' : null;
     },
   },
+  { key: 'enter', label: 'Entrée', phrase: 'confirmer suppression', when: (ctx) => !!ctx.pendingDelete },
   { key: 'b', label: 'B', phrase: 'bibliothèque' },
   // Outils (panneaux) : aligner, miroir, couleurs
   { key: 'l', label: 'L', phrase: 'aligner', when: (ctx) => !ctx.viewerActive },
@@ -123,6 +127,7 @@ const ENTRIES: Entry[] = [
   { key: 'c', label: 'C', phrase: 'couleurs' },
   { key: 'v', label: 'V', phrase: 'directions' },
   { key: 'o', label: 'O', phrase: 'propriétés' },
+  { key: 'n', label: 'N', phrase: 'saisir longueur' },
   { key: 'f1', label: 'F1', phrase: 'aide' },
   // Colonne de gauche (caméra)
   { key: 'home', label: 'Origine', phrase: 'vue iso' },

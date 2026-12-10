@@ -43,6 +43,7 @@ const tools = new ToolPanel(viewportRoot, editor, actions);
 editor.panels = {
   showLibrary: (visible, tab) => library.showLibrary(visible, tab),
   showTool: (tool, toggle, tab) => tools.show(tool, toggle, tab),
+  focusField: (field) => inspector?.focusField(field) ?? { ok: false, message: 'Inspecteur indisponible' },
 };
 // Poignées Aligner / Miroir dans la vue 3D : elles suivent le panneau ouvert.
 viewport.onHandle = (phrase) => actions.runPhrase(phrase);
@@ -75,7 +76,26 @@ inspector = new Inspector(viewportRoot, editor, actions, () => tinkercad.viewer.
 // Page plein écran des designs (Babiole et sauvegarde Tinkercad).
 page = new DesignsPage(document.querySelector<HTMLElement>('.app')!, editor, tinkercad.viewer, actions);
 editor.pages = page;
-void store.ready?.then(() => page?.refresh());
+// Au lancement, on arrive sur « Mes designs » ; le bouton Nouveau design commence une scène vide.
+void (store.ready ?? Promise.resolve()).then(() => {
+  page?.refresh();
+  if (editor.doc.all().length === 0 && !page?.isOpen) page?.run({ kind: 'open', tab: 'babiole' });
+});
+
+// Sauvegarde automatique : un instant après chaque modification, sans rien demander.
+editor.autoSave = true;
+let autoSaveTimer: ReturnType<typeof setTimeout> | undefined;
+const autoSaveNow = () => {
+  clearTimeout(autoSaveTimer);
+  if (editor.dirty && !editor.pendingSwitch && !tinkercad.viewer.active) editor.save();
+};
+editor.history.onChange(() => {
+  clearTimeout(autoSaveTimer);
+  autoSaveTimer = setTimeout(autoSaveNow, 1500);
+});
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') autoSaveNow();
+});
 if ('onError' in store) store.onError = (message) => actions.notify({ ok: false, message });
 
 // Flèches : déplacer la sélection du pas choisi dans l'inspecteur (Ctrl+haut / bas : monter, descendre).
@@ -121,6 +141,7 @@ window.addEventListener('keydown', (event) => {
     pageOpen: page?.isOpen ?? false,
     hasSelection: editor.selectedIds().length > 0 || (tinkercad.viewer.active && tinkercad.hasSelection),
     pendingQuestion: editor.pendingSwitch !== null,
+    pendingDelete: editor.pendingDelete !== null,
     angle: inspector?.angle ?? 45,
     tool: tools.open,
     colorTab: tools.colorTab,

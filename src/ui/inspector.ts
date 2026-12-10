@@ -44,7 +44,7 @@ export class Inspector {
   private readonly hole: HTMLButtonElement;
   private readonly paramsButton: HTMLButtonElement;
   private readonly dims = document.createElement('div');
-  private readonly values = new Map<keyof Vec3, HTMLElement>();
+  private readonly values = new Map<keyof Vec3, HTMLInputElement>();
   private currentStep = 5;
   private currentAngle = 45;
   /** Propriétés de la forme (côtés, biseau…), sous les dimensions. */
@@ -165,7 +165,11 @@ export class Inspector {
     this.angles.hidden = !single;
     for (const side of SIDES) {
       const sizes = new Set(shapes.map((s) => s.size[side.key]));
-      this.values.get(side.key)!.textContent = sizes.size === 1 ? `${format([...sizes][0])} mm` : 'variable';
+      const input = this.values.get(side.key)!;
+      if (document.activeElement !== input) {
+        input.value = sizes.size === 1 ? format([...sizes][0]).replace('.', ',') : '';
+        input.placeholder = sizes.size === 1 ? '' : 'variable';
+      }
     }
   }
 
@@ -186,12 +190,13 @@ export class Inspector {
       this.paramsKey = key;
       this.params.replaceChildren(
         ...paramsOf(shape.kind).map((spec, index) => {
-          const value = document.createElement('output');
-          value.className = 'dim-value';
+          const value = valueField((text) => this.actions.runPhrase(`propriété ${spec.key} ${text}`), () => this.refresh());
           value.dataset.param = spec.key;
+          value.title = `${spec.label}${spec.unit ? ' en mm' : ''} · Entrée pour valider`;
+          value.setAttribute('aria-label', spec.label);
           const label = document.createElement('span');
           label.className = 'dim-label';
-          label.textContent = spec.label;
+          label.textContent = spec.unit ? `${spec.label} (mm)` : spec.label;
           const keys = index < 3 ? { minus: String(4 + index), plus: String(7 + index) } : null;
           const button = (sign: 1 | -1) =>
             phraseButton(this.actions, {
@@ -203,6 +208,8 @@ export class Inspector {
             });
           const minus = button(-1);
           const plus = button(1);
+          minus.tabIndex = -1;
+          plus.tabIndex = -1;
           minus.setAttribute('aria-label', `${spec.label} moins`);
           plus.setAttribute('aria-label', `${spec.label} plus`);
           const text = document.createElement('div');
@@ -212,20 +219,30 @@ export class Inspector {
         }),
       );
     }
-    for (const output of this.params.querySelectorAll<HTMLElement>('output[data-param]')) {
-      const spec = paramsOf(shape.kind).find((p) => p.key === output.dataset.param)!;
-      const n = paramValue(shape, spec.key);
-      output.textContent = `${String(n).replace('.', ',')}${spec.unit ? ' mm' : ''}`;
+    for (const input of this.params.querySelectorAll<HTMLInputElement>('input[data-param]')) {
+      if (document.activeElement === input) continue;
+      const spec = paramsOf(shape.kind).find((p) => p.key === input.dataset.param)!;
+      input.value = String(paramValue(shape, spec.key)).replace('.', ',');
     }
   }
 
+  /** Met le curseur dans le champ d'une dimension (touche N pour la longueur, puis Tab). */
+  focusField(field: 'longueur' | 'largeur' | 'hauteur'): { ok: boolean; message: string } {
+    const side = SIDES.find((s) => s.word === field)!;
+    const input = this.values.get(side.key)!;
+    input.focus();
+    input.select();
+    return { ok: true, message: `${side.label} : tapez ou dictez la valeur en mm, Entrée pour valider, Tab pour la suivante, Échap pour sortir` };
+  }
+
   private dimRow(side: (typeof SIDES)[number]): HTMLElement {
-    const value = document.createElement('output');
-    value.className = 'dim-value';
+    const value = valueField((text) => this.actions.runPhrase(`${side.word} ${text}`), () => this.refresh());
+    value.title = `${side.label} en mm · Touche : N puis Tab · Entrée pour valider`;
+    value.setAttribute('aria-label', `${side.label} en millimètres`);
     this.values.set(side.key, value);
     const label = document.createElement('span');
     label.className = 'dim-label';
-    label.textContent = side.label;
+    label.textContent = `${side.label} (mm)`;
     const current = () => Math.max(...this.editor.selectedShapes().map((s) => s.size[side.key]), 0);
     const minus = phraseButton(this.actions, {
       text: '',
@@ -240,6 +257,9 @@ export class Inspector {
       phrase: () => `${side.word} ${format(current() + this.step)}`,
       className: 'tool dim-button',
     });
+    // Tab passe d'un champ à l'autre sans s'arrêter sur les boutons − / +.
+    minus.tabIndex = -1;
+    plus.tabIndex = -1;
     minus.setAttribute('aria-label', `${side.label} moins`);
     plus.setAttribute('aria-label', `${side.label} plus`);
     const text = document.createElement('div');
@@ -295,6 +315,43 @@ export class Inspector {
 
 /** Touches des boutons de rotation (voir ui/shortcuts.ts). */
 const SHORTCUT_OF_TURN: Record<string, string> = { z1: 'R', 'z-1': 'Maj+R', x1: 'T', 'x-1': 'Maj+T', y1: 'G', 'y-1': 'Maj+G' };
+
+/**
+ * Champ de valeur toujours éditable (clavier ou dictée) : Entrée ou la sortie du champ valide,
+ * Échap rend la valeur actuelle. Le texte valide est envoyé tel quel (« 30,5 »).
+ */
+function valueField(commit: (text: string) => void, restore: () => void): HTMLInputElement {
+  const input = document.createElement('input');
+  input.type = 'text';
+  input.inputMode = 'decimal';
+  input.className = 'dim-value dim-input';
+  input.spellcheck = false;
+  input.autocomplete = 'off';
+  let initial = '';
+  input.addEventListener('focus', () => (initial = input.value));
+  const send = () => {
+    const text = input.value.trim().replace(/\s*mm$/i, '');
+    if (text === '' || text === initial) return restore();
+    if (!/^\d+(?:[.,]\d+)?$/.test(text)) {
+      input.value = initial;
+      return;
+    }
+    initial = text;
+    commit(text);
+  };
+  input.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      send();
+      input.select();
+    } else if (event.key === 'Escape') {
+      input.value = initial;
+    }
+  });
+  input.addEventListener('change', send);
+  input.addEventListener('blur', () => setTimeout(restore, 0));
+  return input;
+}
 
 function heading(text: string): HTMLElement {
   const h = document.createElement('h3');

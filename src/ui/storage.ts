@@ -25,6 +25,12 @@ export class LocalDesignStore implements DesignStore {
     localStorage.setItem(DESIGNS_KEY, JSON.stringify(all));
   }
 
+  remove(id: string): void {
+    const all = this.read();
+    delete all[id];
+    localStorage.setItem(DESIGNS_KEY, JSON.stringify(all));
+  }
+
   private read(): Record<string, SavedDesign> {
     const parsed = JSON.parse(localStorage.getItem(DESIGNS_KEY) ?? '{}') as Record<string, unknown>;
     return Object.fromEntries(Object.entries(parsed).filter(([, d]) => isSavedDesign(d))) as Record<string, SavedDesign>;
@@ -57,6 +63,12 @@ export class IdbDesignStore implements DesignStore {
     const copy = copyDesign(design);
     this.cache.set(copy.id, copy);
     idbPut('designs', copy.id, copy).catch((error: unknown) => this.onError?.(`Enregistrement de « ${copy.nom} » impossible : ${String(error)}`));
+  }
+
+  remove(id: string): void {
+    const nom = this.cache.get(id)?.nom ?? id;
+    this.cache.delete(id);
+    idbDelete('designs', id).catch((error: unknown) => this.onError?.(`Suppression de « ${nom} » impossible : ${String(error)}`));
   }
 
   private async loadAll(): Promise<void> {
@@ -139,6 +151,13 @@ export async function idbPut(store: IdbStoreName, key: string, value: unknown): 
   const db = await open();
   const transaction = db.transaction(store, 'readwrite');
   transaction.objectStore(store).put(value, key);
+  return done(transaction);
+}
+
+export async function idbDelete(store: IdbStoreName, key: string): Promise<void> {
+  const db = await open();
+  const transaction = db.transaction(store, 'readwrite');
+  transaction.objectStore(store).delete(key);
   return done(transaction);
 }
 

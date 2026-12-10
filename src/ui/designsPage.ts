@@ -16,6 +16,8 @@ import { idbGet, idbPut } from './storage';
 interface Card {
   /** Numéro dit pour l'ouvrir (« ouvrir 12 ») ; pour Tinkercad, celui de « design 12 ». */
   number: number;
+  /** Design Babiole (pour le supprimer). */
+  id?: string;
   title: string;
   details: string;
   /** Clé de la vignette en cache (change quand le design change). */
@@ -118,7 +120,29 @@ export class DesignsPage implements PageControl {
     this.pageInfo.className = 'page-info';
     nav.append(this.previousButton, this.pageInfo, this.nextButton);
 
-    this.root.append(head, this.status, this.grid, nav);
+    // Suppression d'un design : deux confirmations, avec des boutons et les touches Entrée / Échap.
+    const prompt = document.createElement('section');
+    prompt.className = 'save-prompt delete-prompt';
+    prompt.setAttribute('role', 'alertdialog');
+    prompt.hidden = true;
+    const question = document.createElement('h2');
+    const confirm = phraseButton(actions, { text: 'Confirmer', icon: 'trash', phrase: 'confirmer suppression', className: 'tool tool-wide danger', shortcut: 'Entrée' });
+    const cancel = phraseButton(actions, { text: 'Annuler', icon: 'close', phrase: 'annuler suppression', className: 'tool tool-wide', shortcut: 'Échap' });
+    const choices = document.createElement('div');
+    choices.className = 'save-prompt-actions';
+    choices.append(confirm, cancel);
+    prompt.append(question, choices);
+    editor.onPendingChange(() => {
+      const pending = editor.pendingDelete;
+      prompt.hidden = pending === null;
+      if (!pending) return;
+      question.textContent = pending.stage === 1
+        ? `Supprimer le design « ${pending.nom} » ?`
+        : `Dernière confirmation : « ${pending.nom} » sera effacé définitivement, sans retour possible.`;
+      confirm.querySelector('.text')!.textContent = pending.stage === 1 ? 'Oui, supprimer' : 'Supprimer définitivement';
+    });
+
+    this.root.append(head, this.status, this.grid, nav, prompt);
     host.append(this.root);
 
     new ResizeObserver(() => {
@@ -197,6 +221,12 @@ export class DesignsPage implements PageControl {
         if (!op.query) return { ok: true, message: `Tous les designs : ${count}` };
         return { ok: count > 0, message: count ? `${count} design${count > 1 ? 's' : ''} pour « ${op.query} »` : `Aucun design pour « ${op.query} »` };
       }
+      case 'delete': {
+        if (!this.isOpen || this.tab !== 'babiole') this.run({ kind: 'open', tab: 'babiole' });
+        const card = this.babioleCards().find((c) => c.number === op.number);
+        if (!card?.id) return { ok: false, message: `Pas de design Babiole numéro ${op.number}` };
+        return this.editor.requestDelete(card.id);
+      }
       case 'pick': {
         if (!this.isOpen) this.run({ kind: 'open' });
         const card = this.allCards().find((c) => c.number === op.number);
@@ -228,6 +258,7 @@ export class DesignsPage implements PageControl {
     if (!store) return [];
     return store.list().map((summary, i) => ({
       number: i + 1,
+      id: summary.id,
       title: summary.nom,
       details: `${summary.nombre} forme${summary.nombre > 1 ? 's' : ''} · ${formatDate(summary.modifie) ?? ''}`,
       thumbKey: `b:${summary.id}:${summary.modifie}`,
@@ -345,7 +376,14 @@ export class DesignsPage implements PageControl {
     details.textContent = card.details;
     button.append(number, picture, title, details);
     button.addEventListener('click', () => this.actions.runPhrase(`ouvrir ${card.number}`));
-    return button;
+    if (!card.id) return button;
+    // Design Babiole : petit bouton Supprimer dans le coin (deux confirmations ensuite).
+    const wrap = document.createElement('div');
+    wrap.className = 'design-card-wrap';
+    const remove = phraseButton(this.actions, { text: '', icon: 'trash', phrase: `supprimer design ${card.number}`, className: 'tool card-delete' });
+    remove.setAttribute('aria-label', `Supprimer « ${card.title} »`);
+    wrap.append(button, remove);
+    return wrap;
   }
 
   /** Vignettes de la page visible, une à la fois ; mises en cache dans le navigateur. */

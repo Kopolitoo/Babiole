@@ -3,6 +3,7 @@
  * Sans DOM : le stockage réel (navigateur) est fourni par l'interface.
  */
 import { cloneShape, type Shape } from './document';
+import type { SavedHistory } from './designHistory';
 
 export interface SavedDesign {
   format: 'babiole-design';
@@ -12,6 +13,8 @@ export interface SavedDesign {
   /** Date ISO de la dernière modification. */
   modifie: string;
   formes: Shape[];
+  /** Les dernières modifications, pour « annuler » après réouverture (voir designHistory.ts). */
+  historique?: SavedHistory;
 }
 
 export interface DesignSummary {
@@ -26,6 +29,8 @@ export interface DesignStore {
   list(): DesignSummary[];
   load(id: string): SavedDesign | null;
   save(design: SavedDesign): void;
+  /** Efface un design (après double confirmation). */
+  remove(id: string): void;
 }
 
 /** Stockage en mémoire : pour les tests, ou quand le navigateur refuse de stocker. */
@@ -43,6 +48,10 @@ export class MemoryDesignStore implements DesignStore {
 
   save(design: SavedDesign): void {
     this.designs.set(design.id, copyDesign(design));
+  }
+
+  remove(id: string): void {
+    this.designs.delete(id);
   }
 }
 
@@ -78,4 +87,6 @@ export type PageOp =
   | { kind: 'next' }
   | { kind: 'previous' }
   | { kind: 'search'; query: string }
-  | { kind: 'pick'; number: number };
+  | { kind: 'pick'; number: number }
+  /** Demande la suppression du design numéro n (Mes designs), confirmée deux fois. */
+  | { kind: 'delete'; number: number };

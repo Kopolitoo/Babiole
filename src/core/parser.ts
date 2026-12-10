@@ -41,6 +41,8 @@ export type Action =
   | { type: 'resize'; size: Partial<Vec3> }
   | { type: 'library'; visible: boolean | 'toggle'; tab?: LibraryTab }
   | { type: 'page'; op: PageOp }
+  /** Réponse à la demande de suppression d'un design (deux confirmations). */
+  | { type: 'deleteDesign'; confirm: boolean }
   | { type: 'save'; name?: string }
   | { type: 'newDesign' }
   | { type: 'rename'; name: string }
@@ -64,6 +66,8 @@ export type Action =
   | { type: 'tool'; tool: ToolName | null; toggle?: boolean; tab?: ColorOp }
   /** Règle un canal de la couleur de la sélection (« couleur rouge plus 10 »). */
   | { type: 'colorAdjust'; channel: ColorChannel; delta: number }
+  /** Met le curseur dans un champ de l'inspecteur (pour taper ou dicter la valeur). */
+  | { type: 'focusField'; field: 'longueur' | 'largeur' | 'hauteur' }
   /** Propriété de forme (« propriété côtés plus 1 », « propriété biseau 2 »). */
   | { type: 'shapeParam'; key: ParamKey; delta?: number; value?: number }
   | { type: 'tinkercad'; op: TinkercadOp };
@@ -430,6 +434,12 @@ function parsePage(tokens: string[]): Action | null {
   if ((['effacer', 'efface', 'vider', 'vide'].includes(first) && second === 'recherche') || (first === 'tout' && second === 'afficher')) {
     return op({ kind: 'search', query: '' });
   }
+  if (['supprimer', 'effacer', 'detruire'].includes(first) && DESIGN_WORDS.has(second) && words.length >= 3) {
+    const n = readNumber(words, 2);
+    if (n && n.next === words.length && n.value >= 1) return op({ kind: 'delete', number: Math.round(n.value) });
+  }
+  if (['confirmer', 'confirme'].includes(first) && second === 'suppression') return { type: 'deleteDesign', confirm: true };
+  if (['annuler', 'annule'].includes(first) && second === 'suppression') return { type: 'deleteDesign', confirm: false };
   if (['ouvrir', 'ouvre'].includes(first) && words.length >= 2) {
     const n = readNumber(words, 1);
     if (n && n.next === words.length && n.value >= 1) return op({ kind: 'pick', number: Math.round(n.value) });
@@ -529,7 +539,8 @@ export function parse(text: string): ParseResult {
 /** Aide (F1) : chaque bouton a sa touche, rappelée aussi dans son infobulle. */
 export const HELP_TEXT = [
   'Raccourcis clavier (l’infobulle de chaque bouton rappelle sa touche)',
-  'Design : Ctrl+S enregistrer · Ctrl+O page des designs · Alt+N nouveau design',
+  'Design : enregistré automatiquement · Ctrl+S enregistrer · Ctrl+O page des designs · Alt+N nouveau design · « supprimer design 3 » puis Entrée deux fois',
+  'Dimensions : N met le curseur dans la longueur, Tab passe à la suivante, Entrée valide, Échap sort',
   'Modifier : Ctrl+Z annuler · Ctrl+Y rétablir · Ctrl+C copier · Ctrl+V coller · Ctrl+D dupliquer · Suppr supprimer',
   'Sélection : Ctrl+A tout sélectionner · Échap désélectionner (ou fermer la page, l’aperçu, la question)',
   'Groupes : Ctrl+G regrouper · Ctrl+Maj+G dissocier',
@@ -624,6 +635,8 @@ function parseTools(tokens: string[]): Action | string | null {
   if (text === 'basculer mode couleurs') return { type: 'tool', tool: 'couleurs', tab: 'mode' };
   if (text === 'copier code couleur' || text === 'copier la couleur') return { type: 'tool', tool: 'couleurs', tab: 'copier' };
   if (text === 'saisir code couleur' || text === 'code couleur') return { type: 'tool', tool: 'couleurs', tab: 'saisir' };
+  const field = /^(?:saisir|taper|champ) (longueur|largeur|hauteur|dimensions?)$/.exec(text);
+  if (field) return { type: 'focusField', field: field[1].startsWith('dimension') ? 'longueur' : (field[1] as 'longueur' | 'largeur' | 'hauteur') };
   const param = /^(?:proprietes?|options?) (\w+) (?:(plus|moins) )?(\d+(?:[.,]\d+)?)$/.exec(text);
   if (param) {
     const key = PARAM_WORDS[param[1]];

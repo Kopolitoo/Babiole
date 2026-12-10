@@ -5,6 +5,7 @@ import { History, type Command } from './history';
 import { HELP_TEXT, parse, type Action, type AlignTo, type Axis, type LibraryTab, type Projection, type TinkercadOp, type ToolName, type ViewName, type ColorOp, type ColorChannel } from './parser';
 import { alignShapes, boundsOf, centerOf, mirrorShape } from './transform';
 import { colorName, hexToRgb, hsbToRgb, rgbToHex, rgbToHsb } from './colors';
+import { decodeHistory, encodeHistory, HISTORY_LIMIT, shapeKey, SnapshotStep, type SavedHistory } from './designHistory';
 import { clampParam, customParams, paramsOf, paramValue, type ParamKey } from './shapeParams';
 import { isRotated, rotateAbout } from './rotation';
 import { sizeFromDims } from './shapes';
@@ -41,12 +42,16 @@ export interface PanelControl {
   showLibrary(visible: boolean | 'toggle', tab?: LibraryTab): Feedback;
   /** Ouvre un panneau d'outil (null : le ferme) ; toggle : le ferme s'il est déjà ouvert. */
   showTool?(tool: ToolName | null, toggle?: boolean, tab?: ColorOp): Feedback;
+  /** Met le curseur dans un champ de dimension de l'inspecteur. */
+  focusField?(field: 'longueur' | 'largeur' | 'hauteur'): Feedback;
 }
 
 /** Ce que l'éditeur demande à la page des designs (plein écran). */
 export interface PageControl {
   readonly isOpen: boolean;
   run(op: PageOp): Feedback;
+  /** Redessine la page (après une suppression). */
+  refresh?(): void;
 }
 
 export interface Feedback {
@@ -61,7 +66,7 @@ export interface Feedback {
 /** Actions qui modifient la scène : refusées pendant l'aperçu d'un design Tinkercad. */
 const READ_ONLY_BLOCKED = new Set<Action['type']>([
   'create', 'move', 'rotate', 'resetRotation', 'group', 'ungroup', 'delete', 'duplicate', 'hole', 'resize', 'rename', 'undo', 'redo',
-  'color', 'colorAdjust', 'shapeParam', 'transparent', 'multicolor', 'mirror', 'align', 'tool', 'lock', 'hide', 'showAll',
+  'color', 'colorAdjust', 'shapeParam', 'focusField', 'transparent', 'multicolor', 'mirror', 'align', 'tool', 'lock', 'hide', 'showAll',
 ]);
 
 /** Actions refusées sur une forme verrouillée (comme dans Tinkercad). */
@@ -92,6 +97,13 @@ export class Editor {
    * label complète « avant… » : « d’ouvrir « Support » », « de commencer un nouveau design ».
    */
   pendingSwitch: { label: string; run: () => Feedback } | null = null;
+  /** Suppression d'un design demandée : étape 1 (première confirmation) puis 2 (définitive). */
+  pendingDelete: { id: string; nom: string; stage: 1 | 2 } | null = null;
+  /**
+   * Sauvegarde automatique (réglée par l'interface) : on enregistre au lieu de demander
+   * « enregistrer / ne pas enregistrer » avant de changer de design.
+   */
+  autoSave = false;
   private pendingListeners = new Set<() => void>();
 
   /** Modifications depuis l'ouverture ou le dernier enregistrement ? */
@@ -120,6 +132,9 @@ export class Editor {
   }
 
   run(action: Action): Feedback {
+    // Suppression d'un design en attente : on confirme, on annule, ou toute autre action l'abandonne.
+    if (action.type === 'deleteDesign') return this.answerDelete(action.confirm);
+    if (this.pendingDelete && !(action.type === 'page' && action.op.kind === 'delete')) this.setPendingDelete(null);
     // Question en cours (modifications non enregistrées avant de changer de design).
     const pending = this.pendingSwitch;
     if (pending) {
@@ -191,6 +206,9 @@ export class Editor {
         return this.setColor(action.color);
       case 'colorAdjust':
         return this.adjustColor(action.channel, action.delta);
+      case 'focusField':
+        if (this.selectedIds().length === 0) return { ok: false, message: 'Sélectionnez d’abord une forme' };
+        return this.panels?.focusField ? this.panels.focusField(action.field) : { ok: false, message: 'Champ indisponible' };
       case 'shapeParam':
         return this.setParam(action.key, action.delta, action.value);
       case 'transparent':
@@ -381,14 +399,57 @@ export class Editor {
       name === undefined && this.current
         ? this.current
         : { id: newDesignId(), nom: name ?? this.untitledName() };
+    // Les 100 dernières modifications partent avec le design (annuler après réouverture).
+    let historique: SavedHistory | undefined;
     try {
-      this.store.save({ format: 'babiole-design', version: 1, id: target.id, nom: target.nom, modifie: new Date().toISOString(), formes: shapes });
+      historique = encodeHistory(this.history.snapshots(shapes, HISTORY_LIMIT), shapes);
+    } catch {
+      historique = undefined;
+    }
+    try {
+      this.store.save({ format: 'babiole-design', version: 1, id: target.id, nom: target.nom, modifie: new Date().toISOString(), formes: shapes, historique });
     } catch (error) {
       return { ok: false, message: `Enregistrement impossible : ${error instanceof Error ? error.message : String(error)}` };
     }
     this.setCurrent(target);
     this.cleanAt = this.history.last;
     return { ok: true, message: `Design « ${target.nom} » enregistré (${shapes.length} forme${shapes.length > 1 ? 's' : ''})` };
+  }
+
+  /** Première étape : la page des designs demande la suppression du design `id`. */
+  requestDelete(id: string): Feedback {
+    const design = this.store?.list().find((d) => d.id === id);
+    if (!design) return { ok: false, message: 'Design introuvable' };
+    this.setPendingDelete({ id, nom: design.nom, stage: 1 });
+    return { ok: true, message: `Supprimer « ${design.nom} » ? Confirmer (Entrée) ou Annuler (Échap)` };
+  }
+
+  private answerDelete(confirm: boolean): Feedback {
+    const pending = this.pendingDelete;
+    if (!pending) return { ok: false, message: 'Aucune suppression en attente' };
+    if (!confirm) {
+      this.setPendingDelete(null);
+      return { ok: true, message: `« ${pending.nom} » est gardé` };
+    }
+    if (pending.stage === 1) {
+      this.setPendingDelete({ ...pending, stage: 2 });
+      return { ok: true, message: `Dernière confirmation : « ${pending.nom} » sera effacé définitivement. Supprimer définitivement (Entrée) ou Annuler (Échap)` };
+    }
+    this.setPendingDelete(null);
+    try {
+      this.store!.remove(pending.id);
+    } catch (error) {
+      return { ok: false, message: `Suppression impossible : ${error instanceof Error ? error.message : String(error)}` };
+    }
+    // Le design ouvert vient d'être effacé : l'éditeur repart d'une scène vide.
+    if (this.current?.id === pending.id) this.switchScene('Design supprimé', [], null);
+    this.pages?.refresh?.();
+    return { ok: true, message: `« ${pending.nom} » supprimé` };
+  }
+
+  private setPendingDelete(pending: Editor['pendingDelete']): void {
+    this.pendingDelete = pending;
+    for (const listener of this.pendingListeners) listener();
   }
 
   /** Donne un nom au design ; s'il est déjà enregistré, l'enregistrement est renommé aussi. */
@@ -427,6 +488,10 @@ export class Editor {
    */
   private guardSwitch(label: string, run: () => Feedback): Feedback {
     if (!this.dirty) return run();
+    if (this.autoSave) {
+      const saved = this.save();
+      if (saved.ok) return run();
+    }
     if (this.pages?.isOpen) this.pages.run({ kind: 'close' });
     if (this.tinkercad?.active) this.tinkercad.run({ kind: 'close' });
     this.setPending({ label, run });
@@ -435,6 +500,22 @@ export class Editor {
       ok: true,
       message: `« ${nom} » a des modifications non enregistrées : Enregistrer, Ne pas enregistrer ou Rester`,
     };
+  }
+
+  /** Reprend l'historique enregistré s'il mène bien à la scène ouverte ; rend le nombre d'étapes. */
+  private restoreHistory(saved: SavedHistory | undefined, shapes: readonly Shape[]): number {
+    if (!saved) return 0;
+    try {
+      const { states, labels } = decodeHistory(saved);
+      const last = states[states.length - 1];
+      const same = last.length === shapes.length && last.every((s, i) => shapeKey(s) === shapeKey(shapes[i]));
+      if (!same) return 0;
+      this.history.restore(labels.map((label, i) => new SnapshotStep(label, states[i], states[i + 1])));
+      this.cleanAt = this.history.last;
+      return labels.length;
+    } catch {
+      return 0;
+    }
   }
 
   /** Remplace la scène par un autre design, qui part avec un historique vide. */
@@ -486,8 +567,9 @@ export class Editor {
       if (this.tinkercad?.active) this.tinkercad.run({ kind: 'close' });
       if (this.pages?.isOpen) this.pages.run({ kind: 'close' });
       this.switchScene(`Ouverture de « ${design.nom} »`, design.formes, { id: design.id, nom: design.nom });
+      const steps = this.restoreHistory(design.historique, design.formes);
       this.camera?.frameAll?.();
-      return { ok: true, message: `Design « ${design.nom} » ouvert` };
+      return { ok: true, message: `Design « ${design.nom} » ouvert${steps ? ` · ${steps} modification${steps > 1 ? 's' : ''} à annuler` : ''}` };
     });
   }
 
