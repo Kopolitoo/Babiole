@@ -67,6 +67,10 @@ export interface Shape {
    * Ainsi même une forme non symétrique (coin, maillage) peut être mise en miroir.
    */
   miroir?: boolean;
+  /** Verrouillée (Ctrl+L) : ni déplacée, ni modifiée, ni supprimée tant qu'elle l'est. */
+  verrouille?: boolean;
+  /** Masquée (Ctrl+H) : invisible et hors sélection, jusqu'à « afficher tout » (Ctrl+Maj+H). */
+  masque?: boolean;
 }
 
 export type ShapeInit = Omit<Shape, 'id'>;

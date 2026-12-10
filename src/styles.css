@@ -195,6 +195,11 @@ button {
   box-shadow: 0 2px 6px rgb(0 0 0 / 0.3);
 }
 
+.shape-badge.locked::after {
+  content: ' 🔒';
+  font-size: 0.7em;
+}
+
 .shape-badge.selected {
   background: var(--accent);
   border-color: #ffd84d;
@@ -250,6 +255,30 @@ button {
 .inspector h2 {
   margin: 2px 0 10px;
   font-size: 18px;
+}
+
+.inspector-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.inspector-head h2 {
+  flex: 1;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.head-tool {
+  font-size: 12px;
+}
+
+/* Forme verrouillée : les réglages restent visibles mais grisés. */
+.inspector.is-locked .kind-row,
+.inspector.is-locked .dims,
+.inspector.is-locked .inspector-panel {
+  opacity: 0.45;
 }
 
 .inspector h3 {
@@ -584,7 +613,7 @@ button {
 
 /* --- Nom du design ouvert, dans la barre du haut --- */
 .design-name {
-  width: 260px;
+  width: 200px;
   min-height: 60px;
   margin-right: 6px;
   padding: 0 12px;

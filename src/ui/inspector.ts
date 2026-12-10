@@ -3,7 +3,7 @@ import type { Editor } from '../core/editor';
 import { KIND_NAMES } from '../core/commands';
 import { phraseButton } from './buttons';
 import type { Actions } from './actions';
-import type { IconName } from './icons';
+import { ICONS, type IconName } from './icons';
 
 const STEPS = [1, 5, 10];
 const ANGLES = [15, 45, 90];
@@ -38,6 +38,7 @@ export class Inspector {
   private readonly root = document.createElement('section');
   private readonly title = document.createElement('h2');
   private readonly solid: HTMLButtonElement;
+  private readonly lockButton: HTMLButtonElement;
   private readonly hole: HTMLButtonElement;
   private readonly dims = document.createElement('div');
   private readonly values = new Map<keyof Vec3, HTMLElement>();
@@ -131,7 +132,10 @@ export class Inspector {
     // Une rotation dictée ouvre l'onglet Tourner, un déplacement l'onglet Déplacer.
     this.showTab = (which) => (which === 'turn' ? turnTab : moveTab).click();
 
-    this.root.append(this.title, group('kind-row', this.solid, this.hole), heading('Dimensions'), this.dims, tabs, movePanel, turnPanel);
+    // En-tête façon Tinkercad : nom de la forme, verrou (Ctrl+L) et masquer (Ctrl+H).
+    this.lockButton = phraseButton(actions, { text: 'Verrouiller', icon: 'unlock', phrase: 'verrouiller', className: 'tool head-tool' });
+    const hideButton = phraseButton(actions, { text: 'Masquer', icon: 'hide', phrase: 'masquer', className: 'tool head-tool' });
+    this.root.append(group('inspector-head', this.title, this.lockButton, hideButton), group('kind-row', this.solid, this.hole), heading('Dimensions'), this.dims, tabs, movePanel, turnPanel);
     viewportRoot.append(this.root);
 
     editor.doc.onChange(() => this.refresh());
@@ -151,6 +155,11 @@ export class Inspector {
     const single = shapes.length === 1 ? shapes[0] : null;
     const name = single?.kind === 'groupe' ? `groupe de ${single.enfants?.length ?? 0} formes` : single ? (single.nom ?? KIND_NAMES[single.kind]) : '';
     this.title.textContent = single ? `Forme ${single.id} · ${single.nom && single.kind === 'groupe' ? `${single.nom} (${name})` : name}` : `${shapes.length} formes`;
+    const locked = shapes.every((s) => s.verrouille);
+    this.lockButton.setAttribute('aria-pressed', String(locked));
+    this.lockButton.querySelector('.text')!.textContent = locked ? 'Verrouillé' : 'Verrouiller';
+    this.lockButton.querySelector('.icon')!.innerHTML = ICONS[locked ? 'lock' : 'unlock'];
+    this.root.classList.toggle('is-locked', shapes.some((s) => s.verrouille));
     const holes = shapes.filter((s) => s.hole).length;
     this.solid.setAttribute('aria-pressed', String(holes === 0));
     this.hole.setAttribute('aria-pressed', String(holes === shapes.length));

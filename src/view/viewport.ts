@@ -313,8 +313,10 @@ export class Viewport implements CameraControl {
     for (const shape of shapes) {
       const view = this.views.get(shape.id) ?? this.createView(shape);
       this.applyShape(view, shape);
-      view.group.visible = this.overlay === null;
-      view.label.visible = this.overlay === null;
+      view.group.visible = this.overlay === null && !shape.masque;
+      view.label.visible = this.overlay === null && !shape.masque;
+      view.label.element.classList.toggle('locked', !!shape.verrouille);
+      view.label.element.title = shape.verrouille ? `Forme ${shape.id}, verrouillée` : '';
     }
     this.syncSelection();
   }
@@ -398,7 +400,7 @@ export class Viewport implements CameraControl {
       this.onOverlayPick?.((hit?.userData.objectNumber as number | undefined) ?? null, event.shiftKey || event.ctrlKey);
       return;
     }
-    const meshes = [...this.views.values()].map((v) => v.mesh);
+    const meshes = [...this.views.values()].filter((v) => v.group.visible).map((v) => v.mesh);
     const hit = this.raycaster.intersectObjects(meshes, false)[0];
     const id = hit?.object.userData.shapeId as number | undefined;
     this.onPick(id ?? null, event.shiftKey || event.ctrlKey);

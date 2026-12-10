@@ -126,3 +126,34 @@ describe('aligner', () => {
     expect(editor.runText('aligner gauche').ok).toBe(false);
   });
 });
+
+describe('verrou et visibilité', () => {
+  it('une forme verrouillée refuse déplacement, couleur et suppression', () => {
+    const editor = editorWith(box(1, 0), box(2, 30));
+    editor.runText('sélectionner 1');
+    expect(parse('verrouiller')).toEqual({ ok: true, actions: [{ type: 'lock' }] });
+    expect(editor.runText('verrouiller').ok).toBe(true);
+    expect(editor.doc.get(1)!.verrouille).toBe(true);
+    expect(editor.runText('droite 5').ok).toBe(false);
+    expect(editor.runText('couleur noir').ok).toBe(false);
+    expect(editor.runText('supprimer').ok).toBe(false);
+    expect(editor.doc.get(1)!.position.x).toBe(0);
+    editor.runText('verrouiller');
+    expect(editor.doc.get(1)!.verrouille).toBeFalsy();
+    expect(editor.runText('droite 5').ok).toBe(true);
+  });
+
+  it('masquer retire de la vue et de la sélection ; afficher les formes masquées les rend', () => {
+    const editor = editorWith(box(1, 0), box(2, 30));
+    editor.runText('sélectionner 2');
+    expect(editor.runText('masquer').ok).toBe(true);
+    expect(editor.doc.get(2)!.masque).toBe(true);
+    expect(editor.selectedIds()).toEqual([]);
+    editor.runText('tout sélectionner');
+    expect(editor.selectedIds()).toEqual([1]);
+    expect(editor.runText('sélectionner 2').ok).toBe(false);
+    expect(editor.runText('afficher les formes masquées').ok).toBe(true);
+    expect(editor.doc.get(2)!.masque).toBeFalsy();
+    expect(editor.selectedIds()).toEqual([2]);
+  });
+});

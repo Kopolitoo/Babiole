@@ -54,6 +54,10 @@ export type Action =
   /** Groupe : chaque forme garde sa couleur, ou tout prend celle du groupe. */
   | { type: 'multicolor'; multicolor: boolean | 'toggle' }
   | { type: 'mirror'; axis: Axis }
+  /** Verrouiller ou déverrouiller la sélection (bascule). */
+  | { type: 'lock' }
+  | { type: 'hide' }
+  | { type: 'showAll' }
   | { type: 'align'; axis: Axis; to: AlignTo }
   /** Ouvre, ferme ou bascule un panneau d'outil (couleurs, aligner, miroir). */
   | { type: 'tool'; tool: ToolName | null; toggle?: boolean }
@@ -518,6 +522,7 @@ export const HELP_TEXT = [
   'Modifier : Ctrl+Z annuler · Ctrl+Y rétablir · Ctrl+C copier · Ctrl+V coller · Ctrl+D dupliquer · Suppr supprimer',
   'Sélection : Ctrl+A tout sélectionner · Échap désélectionner (ou fermer la page, l’aperçu, la question)',
   'Groupes : Ctrl+G regrouper · Ctrl+Maj+G dissocier',
+  'Verrou et visibilité : Ctrl+L verrouiller / déverrouiller · Ctrl+H masquer · Ctrl+Maj+H afficher les formes masquées',
   'Outils : C couleurs (T transparent, U multicolore) · L aligner (puis 1 à 9) · M miroir (puis X, Y, Z) · Échap ferme le panneau',
   'Forme : H perçage · S solide · flèches déplacer du pas choisi · Ctrl+↑ / Ctrl+↓ monter / descendre',
   'Tourner de l’angle choisi : R / Maj+R autour de la verticale · T / Maj+T autour de x · G / Maj+G autour de y · Alt+R remettre droit',
@@ -599,6 +604,9 @@ function parseTools(tokens: string[]): Action | string | null {
   if (text === 'basculer multicolore') return { type: 'multicolor', multicolor: 'toggle' };
   if (text === 'multicolore') return { type: 'multicolor', multicolor: true };
   if (text === 'une couleur' || text === 'unicolore') return { type: 'multicolor', multicolor: false };
+  if (['verrouiller', 'deverrouiller', 'verrou', 'cadenas'].includes(text)) return { type: 'lock' };
+  if (['masquer', 'cacher', 'masquer la selection'].includes(text)) return { type: 'hide' };
+  if (['afficher les formes masquees', 'afficher masquees', 'tout montrer', 'reafficher'].includes(text)) return { type: 'showAll' };
   if (text === 'fermer outil' || text === 'fermer le panneau' || text === 'fermer panneau') return { type: 'tool', tool: null };
   const tool = TOOL_WORDS[tokens[0]];
   if (!tool) return null;

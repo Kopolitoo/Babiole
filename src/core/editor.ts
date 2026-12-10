@@ -60,7 +60,12 @@ export interface Feedback {
 /** Actions qui modifient la scène : refusées pendant l'aperçu d'un design Tinkercad. */
 const READ_ONLY_BLOCKED = new Set<Action['type']>([
   'create', 'move', 'rotate', 'resetRotation', 'group', 'ungroup', 'delete', 'duplicate', 'hole', 'resize', 'rename', 'undo', 'redo',
-  'color', 'transparent', 'multicolor', 'mirror', 'align', 'tool',
+  'color', 'transparent', 'multicolor', 'mirror', 'align', 'tool', 'lock', 'hide', 'showAll',
+]);
+
+/** Actions refusées sur une forme verrouillée (comme dans Tinkercad). */
+const LOCK_BLOCKED = new Set<Action['type']>([
+  'move', 'rotate', 'resetRotation', 'group', 'ungroup', 'delete', 'hole', 'resize', 'color', 'transparent', 'multicolor', 'mirror', 'align',
 ]);
 
 export class Editor {
@@ -159,7 +164,20 @@ export class Editor {
         };
       }
     }
+    if (LOCK_BLOCKED.has(action.type)) {
+      const locked = this.selectedShapes().filter((s) => s.verrouille);
+      if (locked.length > 0) {
+        const which = locked.length === 1 ? `La forme ${locked[0].id} est verrouillée` : `Les formes ${locked.map((s) => s.id).join(', ')} sont verrouillées`;
+        return { ok: false, message: `${which} : Ctrl+L pour déverrouiller` };
+      }
+    }
     switch (action.type) {
+      case 'lock':
+        return this.toggleLock();
+      case 'hide':
+        return this.hideSelection();
+      case 'showAll':
+        return this.showHidden();
       case 'create':
         return this.create(action.kind, action.dims);
       case 'move':
@@ -187,11 +205,13 @@ export class Editor {
       case 'select': {
         const missing = action.ids.filter((id) => !this.doc.has(id));
         if (missing.length > 0) return { ok: false, message: `Pas de forme numéro ${missing.join(', ')}` };
+        const hidden = action.ids.filter((id) => this.doc.get(id)?.masque);
+        if (hidden.length > 0) return { ok: false, message: `Forme ${hidden.join(', ')} masquée : Ctrl+Maj+H pour afficher les formes masquées` };
         this.setSelection(action.ids);
         return { ok: true, message: `Sélection : ${action.ids.join(', ')}` };
       }
       case 'selectAll': {
-        const ids = this.doc.all().map((s) => s.id);
+        const ids = this.doc.all().filter((s) => !s.masque).map((s) => s.id);
         this.setSelection(ids);
         return { ok: true, message: ids.length ? (ids.length > 1 ? `${ids.length} formes sélectionnées` : "1 forme sélectionnée") : 'La scène est vide' };
       }
@@ -580,6 +600,32 @@ export class Editor {
     });
     this.history.run(new UpdateShapes(`Alignement ${sides[axis][to]}`, patches));
     return { ok: true, message: `${shapes.length} formes alignées ${sides[axis][to]}` };
+  }
+
+  /** Verrouille la sélection, ou la déverrouille si elle l'est déjà toute. */
+  toggleLock(): Feedback {
+    const shapes = this.selectedShapes();
+    if (shapes.length === 0) return { ok: false, message: 'Rien à verrouiller : sélectionnez une forme' };
+    const lock = !shapes.every((s) => s.verrouille);
+    const word = lock ? 'verrouillée' : 'déverrouillée';
+    this.history.run(new UpdateShapes(lock ? 'Verrouillage' : 'Déverrouillage', shapes.map((s) => ({ id: s.id, patch: { verrouille: lock || undefined } }))));
+    return { ok: true, message: `${this.targetText(shapes)} ${word}${shapes.length > 1 ? 's' : ''}` };
+  }
+
+  hideSelection(): Feedback {
+    const shapes = this.selectedShapes();
+    if (shapes.length === 0) return { ok: false, message: 'Rien à masquer : sélectionnez une forme' };
+    this.history.run(new UpdateShapes('Masquer', shapes.map((s) => ({ id: s.id, patch: { masque: true } }))));
+    this.setSelection([]);
+    return { ok: true, message: `${this.targetText(shapes)} masquée${shapes.length > 1 ? 's' : ''} · Ctrl+Maj+H pour ${shapes.length > 1 ? 'les' : 'la'} réafficher` };
+  }
+
+  showHidden(): Feedback {
+    const hidden = this.doc.all().filter((s) => s.masque);
+    if (hidden.length === 0) return { ok: true, message: 'Aucune forme masquée' };
+    this.history.run(new UpdateShapes('Afficher les formes masquées', hidden.map((s) => ({ id: s.id, patch: { masque: undefined } }))));
+    this.setSelection(hidden.map((s) => s.id));
+    return { ok: true, message: `${this.targetText(hidden)} réaffichée${hidden.length > 1 ? 's' : ''} et sélectionnée${hidden.length > 1 ? 's' : ''}` };
   }
 
   private targetText(shapes: readonly Shape[]): string {

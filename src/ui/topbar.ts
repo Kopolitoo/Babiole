@@ -47,6 +47,7 @@ export function buildTopbar(root: HTMLElement, editor: Editor, actions: Actions)
   const none = b('Aucun', 'deselect', 'aucun');
   const alignButton = b('Aligner', 'align', 'aligner');
   const mirrorButton = b('Miroir', 'mirror', 'miroir');
+  const showAllButton = b('Afficher', 'showAll', 'afficher les formes masquées');
 
   const tinkercad = document.createElement('div');
   tinkercad.className = 'top-group';
@@ -60,7 +61,7 @@ export function buildTopbar(root: HTMLElement, editor: Editor, actions: Actions)
     group('top-group', undo, redo),
     group('top-group', copy, paste, duplicate, remove),
     group('top-group', all, none),
-    group('top-group', groupButton, ungroupButton, alignButton, mirrorButton),
+    group('top-group', groupButton, ungroupButton, alignButton, mirrorButton, showAllButton),
     spacer,
     tinkercad,
     group('top-group', b('Biblio­thèque', 'library', 'bibliothèque'), b('Aide', 'help', 'aide')),
@@ -83,6 +84,8 @@ export function buildTopbar(root: HTMLElement, editor: Editor, actions: Actions)
     setIdle(ungroupButton, viewer || !shapes.some((s) => s.kind === 'groupe'));
     setIdle(alignButton, viewer || shapes.length < 2);
     setIdle(mirrorButton, viewer || shapes.length === 0);
+    const hidden = editor.doc.all().filter((s) => s.masque).length;
+    setIdle(showAllButton, viewer || hidden === 0);
     refreshName();
   };
   function refreshName(): void {

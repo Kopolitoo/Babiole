@@ -63,6 +63,7 @@ export function thumbnailRenderer(): ThumbnailRenderer {
 export function shapesObject(shapes: readonly Shape[]): THREE.Group {
   const group = new THREE.Group();
   for (const shape of shapes) {
+    if (shape.masque) continue;
     const geometry = geometryOf(shape);
     const colored = shape.kind === 'groupe' && !shape.hole && geometry.hasAttribute('color');
     const material = new THREE.MeshStandardMaterial({

@@ -63,6 +63,9 @@ const ENTRIES: Entry[] = [
   { key: 'a', ctrl: true, label: 'Ctrl+A', phrase: 'tout sélectionner' },
   { key: 'g', ctrl: true, label: 'Ctrl+G', phrase: 'regrouper' },
   { key: 'g', ctrl: true, shift: true, label: 'Ctrl+Maj+G', phrase: 'dissocier' },
+  { key: 'l', ctrl: true, label: 'Ctrl+L', phrase: 'verrouiller' },
+  { key: 'h', ctrl: true, label: 'Ctrl+H', phrase: 'masquer' },
+  { key: 'h', ctrl: true, shift: true, label: 'Ctrl+Maj+H', phrase: 'afficher les formes masquées' },
   {
     key: 'escape',
     label: 'Échap',
