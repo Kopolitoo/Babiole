@@ -87,8 +87,11 @@ Quand un panneau d'outil est ouvert, ses touches passent avant les autres, et É
   (Inactif / Mixte / Activé, touche T) et Multicolore (groupes, Inactif / Activé, touche U).
   Colorer un perçage le rend solide, colorer un groupe lui donne une seule couleur.
 - **Aligner** : 1 à 9 (gauche, centre X, droite ; avant, centre Y, arrière ; bas, milieu Z, haut).
+  Les neuf poignées apparaissent aussi dans la vue 3D autour de la sélection ; les survoler (au regard)
+  montre le résultat en fantôme bleu avant de cliquer.
   Il faut au moins deux formes ; elles s'alignent sur leur encombrement commun.
 - **Miroir** : X, Y ou Z retourne la sélection autour de son centre, même une forme non symétrique.
+  Trois poignées ⇆ ⇅ dans la vue, avec le même aperçu au survol.
 - **Directions** : les chiffres sont disposés comme le pavé numérique (8 arrière, 2 avant, 4 gauche,
   6 droite…) ; seuls, la caméra est à hauteur ; avec Maj, en plongée (Maj+5 dessus) ; avec Alt, par en
   dessous (Alt+5 dessous). Le cube en haut à gauche tourne avec la caméra.
@@ -137,6 +140,7 @@ Déjà fait :
    - [x] Tourner (onglet Tourner de l'inspecteur, angles 15, 45 ou 90°, touches R, T, G).
    - [x] Couleurs (36 prédéfinies, personnalisées RGB / HSB / HEX, transparent, multicolore), miroir, aligner.
    - [x] Verrouiller (Ctrl+L), masquer (Ctrl+H), afficher les formes masquées (Ctrl+Maj+H).
+   - [x] Poignées Aligner et Miroir dans la vue 3D (cibles de 76 px), avec aperçu fantôme au survol.
 2. **Groupement et modèle**
    - [x] Regrouper (Ctrl+G) et dissocier (Ctrl+Maj+G), trous calculés (manifold-3d), groupes
      multicolores ; modèle aligné sur Tinkercad (rotations, groupes imbriqués, maillages).

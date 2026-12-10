@@ -6,6 +6,8 @@ import type { Shape, Vec3 } from '../core/document';
 import type { CameraControl, Editor } from '../core/editor';
 import type { Projection, ViewName } from '../core/parser';
 import { geometryOf, unitEdges } from './shapeGeometry';
+import { ToolHandles } from './toolHandles';
+import type { ToolName } from '../core/parser';
 
 const WORKPLANE_SIZE = 200; // mm
 const HOME_TARGET = new THREE.Vector3(0, 0, 0);
@@ -19,6 +21,9 @@ const VIEW_DIRECTIONS: Record<ViewName, THREE.Vector3> = {
   droite: new THREE.Vector3(1, 0, 0),
   iso: new THREE.Vector3(1, -1.4, 1.1),
 };
+
+/** Fantôme des poignées Aligner / Miroir : le résultat, translucide. */
+const GHOST_MATERIAL = new THREE.MeshBasicMaterial({ color: '#2f80ed', transparent: true, opacity: 0.3, depthWrite: false });
 
 interface ShapeView {
   group: THREE.Group;
@@ -45,6 +50,9 @@ export class Viewport implements CameraControl {
   onOverlayPick: ((number: number | null, additive: boolean) => void) | null = null;
   /** Objet affiché à la place de la scène de l'éditeur (visionneuse Tinkercad). */
   private overlay: THREE.Object3D | null = null;
+  /** Poignées des outils Aligner et Miroir ; `onHandle` reçoit leur phrase. */
+  private readonly handles: ToolHandles;
+  onHandle: ((phrase: string) => void) | null = null;
 
   /**
    * @param onPick appelé quand l'utilisateur vise une forme (ou le vide, avec null).
@@ -75,6 +83,8 @@ export class Viewport implements CameraControl {
 
     this.buildEnvironment();
     this.setView('iso');
+    this.handles = new ToolHandles(container, editor, (phrase) => this.onHandle?.(phrase), (shape) => this.ghostOf(shape));
+    this.scene.add(this.handles.root);
 
     editor.doc.onChange(() => this.syncShapes());
     // Un groupe calculé (trous creusés) remplace son aperçu.
@@ -91,6 +101,7 @@ export class Viewport implements CameraControl {
     this.resize();
     this.renderer.setAnimationLoop(() => {
       this.controls.update();
+      this.handles.update(this.active, this.container.clientWidth || 1, this.container.clientHeight || 1);
       this.renderer.render(this.scene, this.active);
       this.labels.render(this.scene, this.active);
     });
@@ -198,6 +209,7 @@ export class Viewport implements CameraControl {
   setOverlay(object: THREE.Object3D | null): void {
     if (this.overlay) this.scene.remove(this.overlay);
     this.overlay = object;
+    this.handles.setHidden(object !== null);
     for (const view of this.views.values()) {
       view.group.visible = object === null;
       view.label.visible = object === null;
@@ -343,19 +355,39 @@ export class Viewport implements CameraControl {
     return view;
   }
 
-  private applyShape(view: ShapeView, shape: Shape): void {
+  /** Outil ouvert : Aligner et Miroir montrent leurs poignées autour de la sélection. */
+  setTool(tool: ToolName | null): void {
+    this.handles.setTool(tool);
+  }
+
+  /** Forme translucide, pour l'aperçu des poignées. */
+  private ghostOf(shape: Shape): THREE.Object3D {
+    const group = new THREE.Group();
+    const mesh = new THREE.Mesh(geometryOf(shape), GHOST_MATERIAL);
+    mesh.renderOrder = 2;
+    group.add(mesh);
+    this.place(group, mesh, shape);
+    return group;
+  }
+
+  /** Position, taille, rotation et miroir d'une forme sur son objet 3D. */
+  private place(group: THREE.Object3D, mesh: THREE.Object3D, shape: Shape): void {
     const { x, y, z } = shape.size;
+    group.position.set(shape.position.x, shape.position.y, shape.position.z + z / 2);
+    // Miroir : x propre inversé ; Three.js retourne alors les faces de lui-même.
+    mesh.scale.set(shape.miroir ? -x : x, y, z);
+    const r = shape.rotation ?? { x: 0, y: 0, z: 0 };
+    const D = THREE.MathUtils.DEG2RAD;
+    mesh.rotation.set(r.x * D, r.y * D, r.z * D, 'XYZ');
+  }
+
+  private applyShape(view: ShapeView, shape: Shape): void {
+    const { z } = shape.size;
     // Un même numéro peut changer de forme (ouverture d'un autre design) : géométrie à jour.
     view.mesh.geometry = geometryOf(shape);
     view.edges.geometry = unitEdges(shape.kind);
-    view.group.position.set(shape.position.x, shape.position.y, shape.position.z + z / 2);
-    // Miroir : x propre inversé ; Three.js retourne alors les faces de lui-même.
-    const sx = shape.miroir ? -x : x;
-    view.mesh.scale.set(sx, y, z);
-    view.edges.scale.set(sx, y, z);
-    const r = shape.rotation ?? { x: 0, y: 0, z: 0 };
-    const D = THREE.MathUtils.DEG2RAD;
-    view.mesh.rotation.set(r.x * D, r.y * D, r.z * D, 'XYZ');
+    this.place(view.group, view.mesh, shape);
+    view.edges.scale.copy(view.mesh.scale);
     view.edges.rotation.copy(view.mesh.rotation);
     view.label.position.set(0, 0, z / 2 + 4);
     const material = view.mesh.material as THREE.MeshStandardMaterial;

@@ -1135,3 +1135,80 @@ button {
   border-color: var(--border);
   background: var(--raised);
 }
+
+/* --- Poignées Aligner / Miroir dans la vue 3D (grosses cibles pour le regard) --- */
+.tool-handle {
+  pointer-events: auto;
+  width: var(--target);
+  height: var(--target);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--radius);
+  border: 3px solid #2f80ed;
+  background: rgb(255 255 255 / 0.92);
+  color: #1d4f91;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.25);
+  cursor: pointer;
+}
+
+.handle-key {
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.handle-text {
+  font-size: 12px;
+  line-height: 1.1;
+  text-align: center;
+}
+
+.tool-handle[data-kind^='mirror'] .handle-text {
+  font-size: 26px;
+  line-height: 1;
+}
+
+.tool-handle:hover,
+.tool-handle:focus-visible {
+  background: #ffb020;
+  border-color: #b36b00;
+  color: #1d232b;
+  outline: none;
+}
+
+/* Avec les poignées dans la vue, les panneaux Aligner et Miroir se font petits. */
+.tool-panel[data-tool='aligner'],
+.tool-panel[data-tool='miroir'] {
+  top: auto;
+  bottom: 84px;
+  max-width: 360px;
+}
+
+.tool-panel-body.aligner,
+.tool-panel-body.miroir {
+  grid-template-columns: repeat(3, minmax(var(--target), 1fr));
+}
+
+.tool-panel-body.aligner .tool,
+.tool-panel-body.miroir .tool {
+  font-size: 14px;
+  padding: 4px;
+}
+
+.handle-layer {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.handle-layer .tool-handle {
+  position: absolute;
+  left: 0;
+  top: 0;
+}

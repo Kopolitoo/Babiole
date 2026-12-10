@@ -8,8 +8,8 @@ import { ALIGN_BUTTONS, COLOR_CHANNELS, COLOR_STEPS, MIRROR_BUTTONS, VIEW_LEVELS
 const TITLES: Record<ToolName, string> = { couleurs: 'Couleurs', aligner: 'Aligner', miroir: 'Mettre en miroir', vue: 'Direction de la vue' };
 const HINTS: Record<ToolName, string> = {
   couleurs: 'Couleur unie de la sélection. P change d’onglet, Échap ferme.',
-  aligner: 'Aligne les formes sélectionnées (au moins deux) sur leur encombrement commun. Touches 1 à 9, Échap ferme.',
-  miroir: 'Retourne la sélection autour de son centre. Touches X, Y, Z, Échap ferme.',
+  aligner: 'Au moins deux formes. Poignées dans la vue ou touches 1 à 9 ; le survol montre le résultat. Échap ferme.',
+  miroir: 'Poignées dans la vue ou touches X, Y, Z ; le survol montre le résultat. Échap ferme.',
   vue: 'D’où regarder la scène. Chiffres comme le pavé numérique : seuls à hauteur, avec Maj en plongée, avec Alt par en dessous. Échap ferme.',
 };
 

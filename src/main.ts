@@ -44,6 +44,9 @@ editor.panels = {
   showLibrary: (visible, tab) => library.showLibrary(visible, tab),
   showTool: (tool, toggle, tab) => tools.show(tool, toggle, tab),
 };
+// Poignées Aligner / Miroir dans la vue 3D : elles suivent le panneau ouvert.
+viewport.onHandle = (phrase) => actions.runPhrase(phrase);
+tools.onChange(() => viewport.setTool(tools.open));
 
 // Visionneuse des designs Tinkercad sauvegardés (lecture seule).
 let inspector: Inspector | null = null;
