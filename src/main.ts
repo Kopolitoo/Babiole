@@ -42,7 +42,7 @@ const library = new Library(document.querySelector<HTMLElement>('#library')!, ac
 const tools = new ToolPanel(viewportRoot, editor, actions);
 editor.panels = {
   showLibrary: (visible, tab) => library.showLibrary(visible, tab),
-  showTool: (tool, toggle) => tools.show(tool, toggle),
+  showTool: (tool, toggle, tab) => tools.show(tool, toggle, tab),
 };
 
 // Visionneuse des designs Tinkercad sauvegardés (lecture seule).
@@ -117,6 +117,8 @@ window.addEventListener('keydown', (event) => {
     pendingQuestion: editor.pendingSwitch !== null,
     angle: inspector?.angle ?? 45,
     tool: tools.open,
+    colorTab: tools.colorTab,
+    colorMode: tools.colorMode,
   });
   if (!shortcut?.phrase) return;
   if (typingInField(event.target)) {

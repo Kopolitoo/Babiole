@@ -60,7 +60,9 @@ export type Action =
   | { type: 'showAll' }
   | { type: 'align'; axis: Axis; to: AlignTo }
   /** Ouvre, ferme ou bascule un panneau d'outil (couleurs, aligner, miroir). */
-  | { type: 'tool'; tool: ToolName | null; toggle?: boolean }
+  | { type: 'tool'; tool: ToolName | null; toggle?: boolean; tab?: ColorOp }
+  /** Règle un canal de la couleur de la sélection (« couleur rouge plus 10 »). */
+  | { type: 'colorAdjust'; channel: ColorChannel; delta: number }
   | { type: 'tinkercad'; op: TinkercadOp };
 
 /** Commandes de la visionneuse de designs Tinkercad sauvegardés. */
@@ -79,6 +81,12 @@ export type TinkercadOp =
 /** Panneaux d'outils de la barre du haut, comme dans Tinkercad. */
 export type ToolName = 'couleurs' | 'aligner' | 'miroir' | 'vue';
 export type AlignTo = 'min' | 'centre' | 'max';
+/** Onglets du panneau des couleurs, comme dans Tinkercad. */
+export type ColorTab = 'predefinies' | 'personnalise';
+/** Ce qu'on demande au panneau des couleurs : un onglet, le mode RGB/HSB, copier ou saisir le code. */
+export type ColorOp = ColorTab | 'bascule' | 'rgb' | 'hsb' | 'mode' | 'copier' | 'saisir';
+/** Canaux réglables de l'onglet Personnalisé (RGB ou HSB). */
+export type ColorChannel = 'rouge' | 'vert' | 'bleu' | 'teinte' | 'saturation' | 'luminosite';
 
 /** Onglets de la bibliothèque, à droite de l'écran. */
 export type LibraryTab = 'formes';
@@ -523,7 +531,7 @@ export const HELP_TEXT = [
   'Sélection : Ctrl+A tout sélectionner · Échap désélectionner (ou fermer la page, l’aperçu, la question)',
   'Groupes : Ctrl+G regrouper · Ctrl+Maj+G dissocier',
   'Verrou et visibilité : Ctrl+L verrouiller / déverrouiller · Ctrl+H masquer · Ctrl+Maj+H afficher les formes masquées',
-  'Outils : C couleurs (T transparent, U multicolore) · L aligner (puis 1 à 9) · M miroir (puis X, Y, Z) · Échap ferme le panneau',
+  'Outils : C couleurs (P prédéfinies / personnalisé, T transparent, U multicolore ; onglet Personnalisé : 7 8 9 augmentent, 4 5 6 diminuent, Maj de 10, K RGB / HSB, I code HEX, J copier) · L aligner (puis 1 à 9) · M miroir (puis X, Y, Z) · Échap ferme le panneau',
   'Forme : H perçage · S solide · flèches déplacer du pas choisi · Ctrl+↑ / Ctrl+↓ monter / descendre',
   'Tourner de l’angle choisi : R / Maj+R autour de la verticale · T / Maj+T autour de x · G / Maj+G autour de y · Alt+R remettre droit',
   'Vue : F cadrer · Origine accueil · + / − zoom · 1 dessus · 2 face · 3 côté · 5 vue 2D ou perspective · V directions (chiffres du pavé, Maj en plongée, Alt par en dessous)',
@@ -604,6 +612,19 @@ function parseTools(tokens: string[]): Action | string | null {
   if (text === 'basculer multicolore') return { type: 'multicolor', multicolor: 'toggle' };
   if (text === 'multicolore') return { type: 'multicolor', multicolor: true };
   if (text === 'une couleur' || text === 'unicolore') return { type: 'multicolor', multicolor: false };
+  if (text === 'couleurs personnalisees' || text === 'couleur personnalisee') return { type: 'tool', tool: 'couleurs', tab: 'personnalise' };
+  if (text === 'couleurs predefinies' || text === 'couleur predefinie') return { type: 'tool', tool: 'couleurs', tab: 'predefinies' };
+  if (text === 'basculer onglet couleurs') return { type: 'tool', tool: 'couleurs', tab: 'bascule' };
+  if (text === 'couleurs rgb' || text === 'mode rgb') return { type: 'tool', tool: 'couleurs', tab: 'rgb' };
+  if (text === 'couleurs hsb' || text === 'mode hsb') return { type: 'tool', tool: 'couleurs', tab: 'hsb' };
+  if (text === 'basculer mode couleurs') return { type: 'tool', tool: 'couleurs', tab: 'mode' };
+  if (text === 'copier code couleur' || text === 'copier la couleur') return { type: 'tool', tool: 'couleurs', tab: 'copier' };
+  if (text === 'saisir code couleur' || text === 'code couleur') return { type: 'tool', tool: 'couleurs', tab: 'saisir' };
+  const adjust = /^couleur (rouge|vert|bleu|teinte|saturation|luminosite) (plus|moins) (\d+)$/.exec(text);
+  if (adjust) {
+    const amount = Number(adjust[3]) * (adjust[2] === 'moins' ? -1 : 1);
+    return { type: 'colorAdjust', channel: adjust[1] as ColorChannel, delta: amount };
+  }
   if (['verrouiller', 'deverrouiller', 'verrou', 'cadenas'].includes(text)) return { type: 'lock' };
   if (['masquer', 'cacher', 'masquer la selection'].includes(text)) return { type: 'hide' };
   if (['afficher les formes masquees', 'afficher masquees', 'tout montrer', 'reafficher'].includes(text)) return { type: 'showAll' };

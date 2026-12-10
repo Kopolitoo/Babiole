@@ -1,5 +1,5 @@
-import type { ToolName } from '../core/parser';
-import { ALIGN_BUTTONS, MIRROR_BUTTONS, VIEW_LEVELS } from './toolKeys';
+import type { ColorTab, ToolName } from '../core/parser';
+import { ALIGN_BUTTONS, COLOR_CHANNELS, COLOR_STEPS, MIRROR_BUTTONS, VIEW_LEVELS, colorStepPhrase, type ColorMode } from './toolKeys';
 /**
  * Raccourcis clavier, comme dans Tinkercad : chaque touche envoie la phrase de son bouton.
  * L'infobulle des boutons montre la touche (voir buttons.ts) et l'aide en donne la liste.
@@ -26,6 +26,9 @@ export interface ShortcutContext {
   angle: number;
   /** Panneau d'outil ouvert (couleurs, aligner, miroir) : ses touches passent avant les autres. */
   tool?: ToolName | null;
+  /** Onglet et mode du panneau des couleurs, quand il est ouvert. */
+  colorTab?: ColorTab;
+  colorMode?: ColorMode;
 }
 
 type Entry = Omit<Shortcut, 'phrase'> & {
@@ -35,6 +38,18 @@ type Entry = Omit<Shortcut, 'phrase'> & {
 };
 
 const inTool = (tool: ToolName) => (ctx: ShortcutContext) => ctx.tool === tool;
+const inCustomColors = (ctx: ShortcutContext) => ctx.tool === 'couleurs' && ctx.colorTab === 'personnalise';
+
+/** Touches − / + des trois canaux de l'onglet Personnalisé (voir COLOR_STEPS). */
+const COLOR_STEP_ENTRIES: Entry[] = [0, 1, 2].flatMap((index) =>
+  COLOR_STEPS.map((step) => ({
+    key: step.keyOf(index),
+    shift: step.shift,
+    label: `${step.shift ? 'Maj+' : ''}${step.keyOf(index)}`,
+    phrase: (ctx: ShortcutContext) => colorStepPhrase(COLOR_CHANNELS[ctx.colorMode ?? 'rgb'][index].channel, step.delta),
+    when: inCustomColors,
+  })),
+);
 
 /** Touches des panneaux d'outils ouverts : avant les autres, qu'elles remplacent. */
 const TOOL_ENTRIES: Entry[] = [
@@ -44,6 +59,11 @@ const TOOL_ENTRIES: Entry[] = [
     level.buttons.map((b) => ({ key: b.key, shift: b.shift, alt: b.alt, label: b.label, phrase: b.phrase, when: inTool('vue') })),
   ),
   { key: 't', label: 'T', phrase: 'basculer transparent', when: inTool('couleurs') },
+  { key: 'p', label: 'P', phrase: 'basculer onglet couleurs', when: inTool('couleurs') },
+  ...COLOR_STEP_ENTRIES,
+  { key: 'k', label: 'K', phrase: 'basculer mode couleurs', when: inCustomColors },
+  { key: 'j', label: 'J', phrase: 'copier code couleur', when: inCustomColors },
+  { key: 'i', label: 'I', phrase: 'saisir code couleur', when: inCustomColors },
   { key: 'u', label: 'U', phrase: 'basculer multicolore', when: inTool('couleurs') },
 ];
 

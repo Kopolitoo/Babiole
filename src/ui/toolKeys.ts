@@ -59,3 +59,34 @@ export const VIEW_LEVELS: { title: string; buttons: ViewButton[] }[] = [
     return { key: cell.digit, ...level.mod, label: `${level.prefix}${cell.digit}`, text, phrase };
   }),
 }));
+
+/** Canaux de l'onglet Personnalisé des couleurs, selon le mode. */
+export const COLOR_CHANNELS = {
+  rgb: [
+    { channel: 'rouge', text: 'Rouge', max: 255 },
+    { channel: 'vert', text: 'Vert', max: 255 },
+    { channel: 'bleu', text: 'Bleu', max: 255 },
+  ],
+  hsb: [
+    { channel: 'teinte', text: 'Teinte', max: 360 },
+    { channel: 'saturation', text: 'Saturation', max: 100 },
+    { channel: 'luminosite', text: 'Luminosité', max: 100 },
+  ],
+} as const;
+
+export type ColorMode = keyof typeof COLOR_CHANNELS;
+
+/**
+ * Boutons − / + de chaque canal, disposés comme le pavé numérique : 7, 8, 9 augmentent
+ * les canaux 1, 2, 3 et 4, 5, 6 les diminuent ; avec Maj, de 10 au lieu de 1.
+ */
+export const COLOR_STEPS: { delta: number; shift: boolean; keyOf: (index: number) => string; text: string }[] = [
+  { delta: -10, shift: true, keyOf: (i) => String(4 + i), text: '−10' },
+  { delta: -1, shift: false, keyOf: (i) => String(4 + i), text: '−1' },
+  { delta: 1, shift: false, keyOf: (i) => String(7 + i), text: '+1' },
+  { delta: 10, shift: true, keyOf: (i) => String(7 + i), text: '+10' },
+];
+
+export function colorStepPhrase(channel: string, delta: number): string {
+  return `couleur ${channel} ${delta < 0 ? 'moins' : 'plus'} ${Math.abs(delta)}`;
+}

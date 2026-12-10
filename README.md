@@ -80,8 +80,12 @@ recherche) : Échap en sort.
 
 Quand un panneau d'outil est ouvert, ses touches passent avant les autres, et Échap le ferme :
 
-- **Couleurs** : 36 couleurs nommées ; T transparent, U multicolore (groupes). Colorer un perçage le
-  rend solide, colorer un groupe lui donne une seule couleur.
+- **Couleurs** : le panneau s'ouvre à côté de l'inspecteur, avec deux onglets (P) comme dans
+  Tinkercad. « Prédéfinies » : 36 couleurs nommées. « Personnalisé » : réglage RGB ou HSB (K) par
+  boutons − / + (touches 7 8 9 pour augmenter les trois canaux, 4 5 6 pour diminuer, Maj pour 10),
+  code hexadécimal (I pour l'écrire, Entrée pour appliquer, J pour le copier). Transparent
+  (Inactif / Mixte / Activé, touche T) et Multicolore (groupes, Inactif / Activé, touche U).
+  Colorer un perçage le rend solide, colorer un groupe lui donne une seule couleur.
 - **Aligner** : 1 à 9 (gauche, centre X, droite ; avant, centre Y, arrière ; bas, milieu Z, haut).
   Il faut au moins deux formes ; elles s'alignent sur leur encombrement commun.
 - **Miroir** : X, Y ou Z retourne la sélection autour de son centre, même une forme non symétrique.
@@ -131,7 +135,8 @@ Déjà fait :
    - [x] Bouton dans la colonne de gauche pour passer de la perspective à la vue 2D (orthogonale).
    - [x] Cube de vue : il suit la caméra ; le viser ouvre les 26 directions (touche V).
    - [x] Tourner (onglet Tourner de l'inspecteur, angles 15, 45 ou 90°, touches R, T, G).
-   - [x] Couleurs (36 prédéfinies, transparent, multicolore), miroir, aligner.
+   - [x] Couleurs (36 prédéfinies, personnalisées RGB / HSB / HEX, transparent, multicolore), miroir, aligner.
+   - [x] Verrouiller (Ctrl+L), masquer (Ctrl+H), afficher les formes masquées (Ctrl+Maj+H).
 2. **Groupement et modèle**
    - [x] Regrouper (Ctrl+G) et dissocier (Ctrl+Maj+G), trous calculés (manifold-3d), groupes
      multicolores ; modèle aligné sur Tinkercad (rotations, groupes imbriqués, maillages).

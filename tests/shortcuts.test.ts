@@ -34,6 +34,12 @@ describe('raccourcis clavier', () => {
     expect(findShortcut(key('3'), ctx)?.phrase).toBe('vue droite');
     expect(findShortcut(key('x'), { ...ctx, tool: 'miroir' })?.phrase).toBe('miroir x');
     expect(findShortcut(key('t'), { ...ctx, tool: 'couleurs' })?.phrase).toBe('basculer transparent');
+    const custom = { ...ctx, tool: 'couleurs' as const, colorTab: 'personnalise' as const, colorMode: 'rgb' as const };
+    expect(findShortcut(key('7'), custom)?.phrase).toBe('couleur rouge plus 1');
+    expect(findShortcut(key('%', { code: 'Digit5', shiftKey: true }), custom)?.phrase).toBe('couleur vert moins 10');
+    expect(findShortcut(key('9'), { ...custom, colorMode: 'hsb' })?.phrase).toBe('couleur luminosite plus 1');
+    expect(findShortcut(key('7'), { ...custom, colorTab: 'predefinies' })?.phrase ?? '').not.toMatch(/^couleur/);
+    expect(findShortcut(key('k'), custom)?.phrase).toBe('basculer mode couleurs');
     expect(findShortcut(key('t'), ctx)?.phrase).toBe('tourner x 45');
     expect(findShortcut(key('!', { code: 'Digit1', shiftKey: true }), { ...ctx, tool: 'vue' })?.phrase).toBe('vue direction -1 -1 1');
     expect(findShortcut(key('&', { code: 'Digit1' }), { ...ctx, tool: 'vue' })?.phrase).toBe('vue direction -1 -1 0');

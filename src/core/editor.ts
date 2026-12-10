@@ -2,9 +2,9 @@ import { AddShape, DuplicateShapes, GroupShapes, KIND_NAMES, MoveShapes, RemoveS
 import { newDesignId, type DesignStore, type PageOp } from './designs';
 import { SceneDocument, type Shape, type ShapeKind, type Vec3 } from './document';
 import { History, type Command } from './history';
-import { HELP_TEXT, parse, type Action, type AlignTo, type Axis, type LibraryTab, type Projection, type TinkercadOp, type ToolName, type ViewName } from './parser';
+import { HELP_TEXT, parse, type Action, type AlignTo, type Axis, type LibraryTab, type Projection, type TinkercadOp, type ToolName, type ViewName, type ColorOp, type ColorChannel } from './parser';
 import { alignShapes, boundsOf, centerOf, mirrorShape } from './transform';
-import { colorName } from './colors';
+import { colorName, hexToRgb, hsbToRgb, rgbToHex, rgbToHsb } from './colors';
 import { isRotated, rotateAbout } from './rotation';
 import { sizeFromDims } from './shapes';
 
@@ -39,7 +39,7 @@ export interface TinkercadControl {
 export interface PanelControl {
   showLibrary(visible: boolean | 'toggle', tab?: LibraryTab): Feedback;
   /** Ouvre un panneau d'outil (null : le ferme) ; toggle : le ferme s'il est déjà ouvert. */
-  showTool?(tool: ToolName | null, toggle?: boolean): Feedback;
+  showTool?(tool: ToolName | null, toggle?: boolean, tab?: ColorOp): Feedback;
 }
 
 /** Ce que l'éditeur demande à la page des designs (plein écran). */
@@ -60,12 +60,12 @@ export interface Feedback {
 /** Actions qui modifient la scène : refusées pendant l'aperçu d'un design Tinkercad. */
 const READ_ONLY_BLOCKED = new Set<Action['type']>([
   'create', 'move', 'rotate', 'resetRotation', 'group', 'ungroup', 'delete', 'duplicate', 'hole', 'resize', 'rename', 'undo', 'redo',
-  'color', 'transparent', 'multicolor', 'mirror', 'align', 'tool', 'lock', 'hide', 'showAll',
+  'color', 'colorAdjust', 'transparent', 'multicolor', 'mirror', 'align', 'tool', 'lock', 'hide', 'showAll',
 ]);
 
 /** Actions refusées sur une forme verrouillée (comme dans Tinkercad). */
 const LOCK_BLOCKED = new Set<Action['type']>([
-  'move', 'rotate', 'resetRotation', 'group', 'ungroup', 'delete', 'hole', 'resize', 'color', 'transparent', 'multicolor', 'mirror', 'align',
+  'move', 'rotate', 'resetRotation', 'group', 'ungroup', 'delete', 'hole', 'resize', 'color', 'colorAdjust', 'transparent', 'multicolor', 'mirror', 'align',
 ]);
 
 export class Editor {
@@ -188,6 +188,8 @@ export class Editor {
         return this.resetRotation();
       case 'color':
         return this.setColor(action.color);
+      case 'colorAdjust':
+        return this.adjustColor(action.channel, action.delta);
       case 'transparent':
         return this.setTransparent(action.transparent);
       case 'multicolor':
@@ -197,7 +199,7 @@ export class Editor {
       case 'align':
         return this.align(action.axis, action.to);
       case 'tool':
-        return this.panels?.showTool ? this.panels.showTool(action.tool, action.toggle) : { ok: false, message: 'Outils indisponibles' };
+        return this.panels?.showTool ? this.panels.showTool(action.tool, action.toggle, action.tab) : { ok: false, message: 'Outils indisponibles' };
       case 'group':
         return this.group();
       case 'ungroup':
@@ -550,6 +552,33 @@ export class Editor {
     const name = colorName(color);
     this.history.run(new UpdateShapes(`Couleur ${name}`, patches));
     return { ok: true, message: `${this.targetText(shapes)} en ${name}` };
+  }
+
+  /**
+   * Règle un canal (RGB 0–255, teinte 0–360 en boucle, saturation et luminosité 0–100)
+   * en partant de la couleur de la première forme solide sélectionnée.
+   */
+  adjustColor(channel: ColorChannel, delta: number): Feedback {
+    const shapes = this.selectedShapes();
+    if (shapes.length === 0) return { ok: false, message: 'Rien à colorer : sélectionnez une forme' };
+    const base = (shapes.find((s) => !s.hole) ?? shapes[0]).color;
+    const rgb = hexToRgb(base);
+    let color: string;
+    if (channel === 'rouge' || channel === 'vert' || channel === 'bleu') {
+      const key = channel === 'rouge' ? 'r' : channel === 'vert' ? 'g' : 'b';
+      rgb[key] = Math.max(0, Math.min(255, rgb[key] + delta));
+      color = rgbToHex(rgb);
+    } else {
+      const hsb = rgbToHsb(rgb);
+      if (channel === 'teinte') hsb.h = (((hsb.h + delta) % 360) + 360) % 360;
+      else if (channel === 'saturation') hsb.s = Math.max(0, Math.min(100, hsb.s + delta));
+      else hsb.b = Math.max(0, Math.min(100, hsb.b + delta));
+      color = rgbToHex(hsbToRgb(hsb));
+    }
+    if (color === base.toLowerCase() && shapes.every((s) => s.color.toLowerCase() === color && !s.hole)) {
+      return { ok: true, message: `Couleur inchangée : ${color} (limite atteinte, ou pas trop petit : essayez ±10)` };
+    }
+    return this.setColor(color);
   }
 
   setTransparent(wanted: boolean | 'toggle'): Feedback {

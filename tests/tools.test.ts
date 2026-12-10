@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Editor } from '../src/core/editor';
-import { findColor, PALETTE } from '../src/core/colors';
+import { findColor, hexToRgb, hsbToRgb, PALETTE, rgbToHex, rgbToHsb } from '../src/core/colors';
 import { parse } from '../src/core/parser';
 import { bakeInto, mirrorShape, shapeMatrix, transformPoint } from '../src/core/transform';
 import type { Shape } from '../src/core/document';
@@ -33,6 +33,48 @@ describe('couleurs', () => {
     expect(parse('basculer transparent')).toEqual({ ok: true, actions: [{ type: 'transparent', transparent: 'toggle' }] });
     expect(parse('fermer outil')).toEqual({ ok: true, actions: [{ type: 'tool', tool: null }] });
     expect(parse('couleur fuchsia').ok).toBe(false);
+  });
+
+  it('conversions RGB, HSB et code hexadécimal', () => {
+    expect(hexToRgb('#e2262f')).toEqual({ r: 226, g: 38, b: 47 });
+    expect(rgbToHex({ r: 226, g: 38, b: 47 })).toBe('#e2262f');
+    expect(rgbToHex({ r: 300, g: -4, b: 0 })).toBe('#ff0000');
+    expect(rgbToHsb({ r: 255, g: 0, b: 0 })).toEqual({ h: 0, s: 100, b: 100 });
+    expect(rgbToHsb({ r: 0, g: 0, b: 255 })).toEqual({ h: 240, s: 100, b: 100 });
+    expect(hsbToRgb({ h: 120, s: 100, b: 50 })).toEqual({ r: 0, g: 128, b: 0 });
+    for (const color of PALETTE) {
+      const back = rgbToHex(hsbToRgb(rgbToHsb(hexToRgb(color.hex))));
+      const [a, b] = [hexToRgb(back), hexToRgb(color.hex)];
+      expect(Math.max(Math.abs(a.r - b.r), Math.abs(a.g - b.g), Math.abs(a.b - b.b))).toBeLessThanOrEqual(3);
+    }
+  });
+
+  it('phrases de l’onglet Personnalisé', () => {
+    expect(parse('couleur rouge plus 10')).toEqual({ ok: true, actions: [{ type: 'colorAdjust', channel: 'rouge', delta: 10 }] });
+    expect(parse('couleur luminosité moins 1')).toEqual({ ok: true, actions: [{ type: 'colorAdjust', channel: 'luminosite', delta: -1 }] });
+    expect(parse('couleur rouge')).toEqual({ ok: true, actions: [{ type: 'color', color: '#e2262f' }] });
+    expect(parse('couleurs personnalisées')).toEqual({ ok: true, actions: [{ type: 'tool', tool: 'couleurs', tab: 'personnalise' }] });
+    expect(parse('basculer onglet couleurs')).toEqual({ ok: true, actions: [{ type: 'tool', tool: 'couleurs', tab: 'bascule' }] });
+    expect(parse('couleurs hsb')).toEqual({ ok: true, actions: [{ type: 'tool', tool: 'couleurs', tab: 'hsb' }] });
+    expect(parse('basculer mode couleurs')).toEqual({ ok: true, actions: [{ type: 'tool', tool: 'couleurs', tab: 'mode' }] });
+    expect(parse('copier code couleur')).toEqual({ ok: true, actions: [{ type: 'tool', tool: 'couleurs', tab: 'copier' }] });
+  });
+
+  it('règle un canal de la couleur, dans ses bornes, et annuler revient', () => {
+    const editor = editorWith(box(1, 0, { color: '#f0f0f0' }));
+    editor.runText('sélectionner 1');
+    expect(editor.runText('couleur rouge plus 10').ok).toBe(true);
+    expect(editor.doc.get(1)!.color).toBe('#faf0f0');
+    editor.runText('couleur vert moins 10');
+    expect(editor.doc.get(1)!.color).toBe('#fae6f0');
+    editor.runText('couleur teinte plus 360');
+    expect(editor.doc.get(1)!.color).toBe('#fae6f0');
+    editor.runText('couleur luminosité moins 100');
+    expect(editor.doc.get(1)!.color).toBe('#000000');
+    editor.runText('annuler');
+    expect(editor.doc.get(1)!.color).toBe('#fae6f0');
+    editor.runText('aucun');
+    expect(editor.runText('couleur bleu plus 1').ok).toBe(false);
   });
 
   it('colore, rend solide, rend transparent, et annuler revient', () => {

@@ -1,13 +1,13 @@
-import { PALETTE } from '../core/colors';
+import { PALETTE, findColor, hexToRgb, rgbToHsb } from '../core/colors';
 import type { Editor, Feedback } from '../core/editor';
-import type { ToolName } from '../core/parser';
+import type { ColorOp, ColorTab, ToolName } from '../core/parser';
 import type { Actions } from './actions';
 import { phraseButton, setIdle } from './buttons';
-import { ALIGN_BUTTONS, MIRROR_BUTTONS, VIEW_LEVELS } from './toolKeys';
+import { ALIGN_BUTTONS, COLOR_CHANNELS, COLOR_STEPS, MIRROR_BUTTONS, VIEW_LEVELS, colorStepPhrase, type ColorMode } from './toolKeys';
 
 const TITLES: Record<ToolName, string> = { couleurs: 'Couleurs', aligner: 'Aligner', miroir: 'Mettre en miroir', vue: 'Direction de la vue' };
 const HINTS: Record<ToolName, string> = {
-  couleurs: 'Couleur unie de la sélection. Échap ferme.',
+  couleurs: 'Couleur unie de la sélection. P change d’onglet, Échap ferme.',
   aligner: 'Aligne les formes sélectionnées (au moins deux) sur leur encombrement commun. Touches 1 à 9, Échap ferme.',
   miroir: 'Retourne la sélection autour de son centre. Touches X, Y, Z, Échap ferme.',
   vue: 'D’où regarder la scène. Chiffres comme le pavé numérique : seuls à hauteur, avec Maj en plongée, avec Alt par en dessous. Échap ferme.',
@@ -23,8 +23,17 @@ export class ToolPanel {
   private readonly hint = document.createElement('p');
   private readonly body = document.createElement('div');
   private readonly swatches = new Map<string, HTMLButtonElement>();
-  private transparentButton: HTMLButtonElement | null = null;
-  private multicolorButton: HTMLButtonElement | null = null;
+  /** Bascules Inactif / Mixte / Activé (Transparent) et Inactif / Activé (Multicolore). */
+  private transparentStates: Record<'off' | 'mixed' | 'on', HTMLElement> | null = null;
+  private multicolorStates: Record<'off' | 'on', HTMLElement> | null = null;
+  private tabButtons: Partial<Record<ColorTab, HTMLButtonElement>> = {};
+  private modeButtons: Partial<Record<ColorMode, HTMLButtonElement>> = {};
+  private channelValues: HTMLElement[] = [];
+  private preview: HTMLElement | null = null;
+  private hexInput: HTMLInputElement | null = null;
+  /** Onglet et mode gardés d'une ouverture à l'autre. */
+  private tab: ColorTab = 'predefinies';
+  private mode: ColorMode = 'rgb';
   private current: ToolName | null = null;
   private readonly listeners = new Set<() => void>();
 
@@ -52,11 +61,20 @@ export class ToolPanel {
     return this.current;
   }
 
+  get colorTab(): ColorTab | undefined {
+    return this.current === 'couleurs' ? this.tab : undefined;
+  }
+
+  get colorMode(): ColorMode | undefined {
+    return this.current === 'couleurs' ? this.mode : undefined;
+  }
+
   onChange(listener: () => void): void {
     this.listeners.add(listener);
   }
 
-  show(tool: ToolName | null, toggle = false): Feedback {
+  show(tool: ToolName | null, toggle = false, op?: ColorOp): Feedback {
+    if (tool === 'couleurs' && op) return this.colorOp(op);
     if (toggle && tool === this.current) tool = null;
     this.current = tool;
     this.root.hidden = tool === null;
@@ -73,33 +91,56 @@ export class ToolPanel {
     return { ok: true, message: `${TITLES[tool]}${selection}` };
   }
 
+  /** Onglets, mode RGB/HSB, copie et saisie du code du panneau des couleurs. */
+  private colorOp(op: ColorOp): Feedback {
+    const wasOpen = this.current === 'couleurs';
+    let message = '';
+    if (op === 'predefinies' || op === 'personnalise') this.tab = op;
+    else if (op === 'bascule') {
+      if (wasOpen) this.tab = this.tab === 'predefinies' ? 'personnalise' : 'predefinies';
+    } else if (op === 'rgb' || op === 'hsb' || op === 'mode') {
+      this.tab = 'personnalise';
+      this.mode = op === 'mode' ? (this.mode === 'rgb' ? 'hsb' : 'rgb') : op;
+      message = `Mode ${this.mode.toUpperCase()}`;
+    } else if (op === 'copier') {
+      const hex = this.selectedColor();
+      if (!hex) return { ok: false, message: 'Pas de couleur à copier : sélectionnez une forme' };
+      void navigator.clipboard?.writeText(hex).catch(() => undefined);
+      return { ok: true, message: `Code ${hex} copié` };
+    } else if (op === 'saisir') this.tab = 'personnalise';
+    if (!wasOpen) this.show('couleurs');
+    else {
+      this.build('couleurs');
+      this.refresh();
+    }
+    if (op === 'saisir' && this.hexInput) {
+      this.hexInput.focus();
+      this.hexInput.select();
+      return { ok: true, message: 'Tapez le code (6 chiffres hexadécimaux) puis Entrée ; Échap quitte le champ' };
+    }
+    return { ok: true, message: message || (this.tab === 'predefinies' ? 'Couleurs prédéfinies' : 'Couleurs personnalisées') };
+  }
+
+  /** Couleur de la première forme solide sélectionnée (celle que règle l'onglet Personnalisé). */
+  private selectedColor(): string | null {
+    const shapes = this.editor.selectedShapes();
+    const shape = shapes.find((s) => !s.hole) ?? shapes[0];
+    return shape ? shape.color.toLowerCase() : null;
+  }
+
   private build(tool: ToolName): void {
     this.swatches.clear();
-    this.transparentButton = null;
-    this.multicolorButton = null;
+    this.transparentStates = null;
+    this.multicolorStates = null;
+    this.tabButtons = {};
+    this.modeButtons = {};
+    this.channelValues = [];
+    this.preview = null;
+    this.hexInput = null;
     this.body.className = `tool-panel-body ${tool}`;
     this.body.replaceChildren();
-    if (tool === 'couleurs') {
-      const grid = document.createElement('div');
-      grid.className = 'swatch-grid';
-      for (const color of PALETTE) {
-        const button = document.createElement('button');
-        button.type = 'button';
-        button.className = 'color-swatch';
-        button.style.setProperty('--swatch', color.hex);
-        button.title = color.name[0].toUpperCase() + color.name.slice(1);
-        button.setAttribute('aria-label', button.title);
-        button.addEventListener('click', () => this.actions.runPhrase(`couleur ${color.hex}`));
-        this.swatches.set(color.hex, button);
-        grid.append(button);
-      }
-      const options = document.createElement('div');
-      options.className = 'tool-panel-options';
-      this.transparentButton = phraseButton(this.actions, { text: 'Transparent', phrase: 'basculer transparent', className: 'tool tool-wide toggle', shortcut: 'T' });
-      this.multicolorButton = phraseButton(this.actions, { text: 'Multicolore', phrase: 'basculer multicolore', className: 'tool tool-wide toggle', shortcut: 'U' });
-      options.append(this.transparentButton, this.multicolorButton);
-      this.body.append(grid, options);
-    } else if (tool === 'vue') {
+    if (tool === 'couleurs') this.buildColors();
+    else if (tool === 'vue') {
       for (const level of VIEW_LEVELS) {
         const box = document.createElement('div');
         box.className = 'view-level';
@@ -121,6 +162,147 @@ export class ToolPanel {
     }
   }
 
+  private buildColors(): void {
+    const tabs = document.createElement('div');
+    tabs.className = 'segmented color-tabs';
+    for (const [tab, text] of [['predefinies', 'Prédéfinies'], ['personnalise', 'Personnalisé']] as const) {
+      const phrase = tab === 'predefinies' ? 'couleurs prédéfinies' : 'couleurs personnalisées';
+      const button = phraseButton(this.actions, { text, phrase, className: 'tool segment', shortcut: 'P' });
+      this.tabButtons[tab] = button;
+      tabs.append(button);
+    }
+    this.body.append(tabs);
+    if (this.tab === 'predefinies') {
+      const grid = document.createElement('div');
+      grid.className = 'swatch-grid';
+      for (const color of PALETTE) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'color-swatch';
+        button.style.setProperty('--swatch', color.hex);
+        button.title = color.name[0].toUpperCase() + color.name.slice(1);
+        button.setAttribute('aria-label', button.title);
+        button.addEventListener('click', () => this.actions.runPhrase(`couleur ${color.hex}`));
+        this.swatches.set(color.hex, button);
+        grid.append(button);
+      }
+      this.body.append(grid);
+    } else {
+      this.body.append(this.buildCustom());
+    }
+    const options = document.createElement('div');
+    options.className = 'tool-panel-options';
+    const transparent = this.segmentRow('Transparent', 'T', [
+      ['off', 'Inactif', 'opaque'],
+      ['mixed', 'Mixte', null],
+      ['on', 'Activé', 'transparent'],
+    ]);
+    this.transparentStates = transparent.states as Record<'off' | 'mixed' | 'on', HTMLElement>;
+    const multicolor = this.segmentRow('Multicolore', 'U', [
+      ['off', 'Inactif', 'une couleur'],
+      ['on', 'Activé', 'multicolore'],
+    ]);
+    this.multicolorStates = multicolor.states as Record<'off' | 'on', HTMLElement>;
+    options.append(transparent.row, multicolor.row);
+    this.body.append(options);
+  }
+
+  /** Onglet Personnalisé : aperçu, trois canaux réglés par boutons − / +, code hexadécimal. */
+  private buildCustom(): HTMLElement {
+    const box = document.createElement('div');
+    box.className = 'custom-color';
+    const top = document.createElement('div');
+    top.className = 'custom-color-top';
+    this.preview = document.createElement('div');
+    this.preview.className = 'color-preview';
+    const modes = document.createElement('div');
+    modes.className = 'segmented';
+    for (const mode of ['rgb', 'hsb'] as const) {
+      const button = phraseButton(this.actions, { text: mode.toUpperCase(), phrase: `couleurs ${mode}`, className: 'tool segment', shortcut: 'K' });
+      this.modeButtons[mode] = button;
+      modes.append(button);
+    }
+    top.append(this.preview, modes);
+    box.append(top);
+    COLOR_CHANNELS[this.mode].forEach((info, index) => {
+      const row = document.createElement('div');
+      row.className = 'channel-row';
+      const label = document.createElement('span');
+      label.className = 'channel-label';
+      label.textContent = info.text;
+      const value = document.createElement('output');
+      value.className = 'channel-value';
+      this.channelValues.push(value);
+      const buttons = COLOR_STEPS.map((step) =>
+        phraseButton(this.actions, {
+          text: step.text,
+          phrase: colorStepPhrase(info.channel, step.delta),
+          className: 'tool step',
+          shortcut: `${step.shift ? 'Maj+' : ''}${step.keyOf(index)}`,
+        }),
+      );
+      row.append(label, buttons[0], buttons[1], value, buttons[2], buttons[3]);
+      box.append(row);
+    });
+    const hexRow = document.createElement('div');
+    hexRow.className = 'hex-row';
+    const hexLabel = document.createElement('label');
+    hexLabel.className = 'hex-label';
+    hexLabel.textContent = 'HEX';
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.maxLength = 7;
+    input.spellcheck = false;
+    input.className = 'hex-input';
+    input.title = 'Code hexadécimal · Touche : I pour y aller, Entrée pour appliquer';
+    hexLabel.append(input);
+    this.hexInput = input;
+    const apply = () => this.actions.runPhrase(`couleur ${findColor(input.value) ?? (input.value.trim() || '?')}`);
+    input.addEventListener('blur', () => this.refresh());
+    input.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter') {
+        event.preventDefault();
+        apply();
+      }
+    });
+    const applyButton = document.createElement('button');
+    applyButton.type = 'button';
+    applyButton.className = 'tool';
+    applyButton.textContent = 'Appliquer';
+    applyButton.title = 'Appliquer le code · Touche : Entrée dans le champ';
+    applyButton.addEventListener('click', apply);
+    const copy = phraseButton(this.actions, { text: 'Copier', phrase: 'copier code couleur', className: 'tool', shortcut: 'J' });
+    hexRow.append(hexLabel, applyButton, copy);
+    box.append(hexRow);
+    return box;
+  }
+
+  private segmentRow(title: string, key: string, items: [string, string, string | null][]): { row: HTMLElement; states: Record<string, HTMLElement> } {
+    const row = document.createElement('div');
+    row.className = 'segment-row';
+    const label = document.createElement('span');
+    label.className = 'segment-label';
+    label.textContent = title;
+    label.title = `${title} · Touche : ${key} (bascule)`;
+    const group = document.createElement('div');
+    group.className = 'segmented';
+    const states: Record<string, HTMLElement> = {};
+    for (const [state, text, phrase] of items) {
+      let element: HTMLElement;
+      if (phrase) element = phraseButton(this.actions, { text, phrase, className: 'tool segment', shortcut: key });
+      else {
+        // « Mixte » n'est qu'un état (une partie de la sélection seulement) : il ne se choisit pas.
+        element = document.createElement('span');
+        element.className = 'segment segment-state';
+        element.textContent = text;
+      }
+      states[state] = element;
+      group.append(element);
+    }
+    row.append(label, group);
+    return { row, states };
+  }
+
   private refresh(): void {
     if (this.current === null || this.current === 'vue') return;
     const shapes = this.editor.selectedShapes();
@@ -132,11 +314,40 @@ export class ToolPanel {
     // Couleur de la sélection cochée, état des bascules.
     const colors = new Set(shapes.filter((s) => !s.hole).map((s) => s.color.toLowerCase()));
     for (const [hex, button] of this.swatches) button.setAttribute('aria-pressed', String(colors.size === 1 && colors.has(hex)));
-    if (this.transparentButton) this.transparentButton.setAttribute('aria-pressed', String(!empty && shapes.every((s) => s.transparent)));
-    if (this.multicolorButton) {
-      const groups = shapes.filter((s) => s.kind === 'groupe');
-      setIdle(this.multicolorButton, groups.length === 0);
-      this.multicolorButton.setAttribute('aria-pressed', String(groups.length > 0 && groups.every((s) => s.multicolore)));
+    for (const [tab, button] of Object.entries(this.tabButtons)) {
+      setIdle(button, false);
+      button.setAttribute('aria-pressed', String(this.tab === tab));
     }
+    for (const [mode, button] of Object.entries(this.modeButtons)) {
+      setIdle(button, false);
+      button.setAttribute('aria-pressed', String(this.mode === mode));
+    }
+    if (this.transparentStates) {
+      const count = shapes.filter((s) => s.transparent).length;
+      const state = count === 0 ? 'off' : count === shapes.length ? 'on' : 'mixed';
+      for (const [name, element] of Object.entries(this.transparentStates)) element.setAttribute('aria-pressed', String(!empty && name === state));
+      this.transparentStates.mixed.hidden = state !== 'mixed';
+    }
+    if (this.multicolorStates) {
+      const groups = shapes.filter((s) => s.kind === 'groupe');
+      const on = groups.length > 0 && groups.every((s) => s.multicolore);
+      for (const [name, button] of Object.entries(this.multicolorStates)) {
+        setIdle(button, groups.length === 0);
+        button.setAttribute('aria-pressed', String(groups.length > 0 && (name === 'on') === on));
+      }
+    }
+    const hex = empty ? null : this.selectedColor();
+    if (this.preview) {
+      this.preview.style.background = hex ?? 'transparent';
+      this.preview.textContent = hex ?? 'Aucune forme';
+      this.preview.classList.toggle('dark', hex !== null && rgbToHsb(hexToRgb(hex)).b < 60);
+    }
+    if (this.channelValues.length > 0) {
+      const rgb = hex ? hexToRgb(hex) : null;
+      const hsb = rgb ? rgbToHsb(rgb) : null;
+      const values = !rgb || !hsb ? ['—', '—', '—'] : this.mode === 'rgb' ? [rgb.r, rgb.g, rgb.b] : [hsb.h, hsb.s, hsb.b];
+      this.channelValues.forEach((element, i) => (element.textContent = String(values[i])));
+    }
+    if (this.hexInput && document.activeElement !== this.hexInput) this.hexInput.value = hex ?? '';
   }
 }
