@@ -10,13 +10,13 @@ const AXES: Axis[] = ['x', 'y', 'z'];
 const SIDES: AlignTo[] = ['min', 'centre', 'max'];
 
 /** Écart minimal entre deux poignées, et entre les poignées et les formes, en pixels. */
-const HANDLE_SPACING_PX = 90;
-const HANDLE_OFFSET_PX = 64;
+const HANDLE_SPACING_PX = 60;
+const HANDLE_OFFSET_PX = 44;
 
 /** Côté d'une poignée, et marge à garder libre à droite (inspecteur) et à gauche (boutons de vue). */
-const HANDLE_SIZE_PX = 76;
-const FREE_LEFT_PX = 100;
-const FREE_RIGHT_PX = 330;
+const HANDLE_SIZE_PX = 44;
+const FREE_LEFT_PX = 80;
+const FREE_RIGHT_PX = 300;
 
 interface Handle {
   element: HTMLElement;

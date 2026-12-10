@@ -1,7 +1,8 @@
-import type { Vec3 } from '../core/document';
+import type { Shape, Vec3 } from '../core/document';
 import type { Editor } from '../core/editor';
 import { KIND_NAMES } from '../core/commands';
-import { paramsOf } from '../core/shapeParams';
+import { paramsOf, paramValue } from '../core/shapeParams';
+import { paramStepPhrase } from './toolKeys';
 import { phraseButton } from './buttons';
 import type { Actions } from './actions';
 import { ICONS, type IconName } from './icons';
@@ -46,8 +47,11 @@ export class Inspector {
   private readonly values = new Map<keyof Vec3, HTMLElement>();
   private currentStep = 5;
   private currentAngle = 45;
-  /** Affiche l'onglet Déplacer ou Tourner. */
-  showTab: (which: 'move' | 'turn') => void = () => {};
+  /** Propriétés de la forme (côtés, biseau…), sous les dimensions. */
+  private readonly paramsHead = document.createElement('div');
+  private readonly params = document.createElement('div');
+  /** Forme et propriétés montrées, pour ne reconstruire les lignes qu'à un changement de forme. */
+  private paramsKey = '';
   private readonly angles = document.createElement('p');
 
   /** Angle choisi (15, 45 ou 90°), aussi utilisé par les raccourcis de rotation. */
@@ -79,8 +83,8 @@ export class Inspector {
       button.prepend(swatch);
     }
 
-    // Propriétés de la forme (côtés, biseau, rayon…), dans un panneau à côté : touche O.
-    this.paramsButton = phraseButton(actions, { text: 'Propriétés', icon: 'sliders', phrase: 'propriétés', className: 'kind-choice params' });
+    // Touche O : les chiffres 7 8 9 / 4 5 6 règlent alors les propriétés (Échap pour finir).
+    this.paramsButton = phraseButton(actions, { text: 'Au clavier', icon: 'sliders', phrase: 'propriétés', className: 'tool head-tool params-keys' });
 
     this.dims.className = 'dims';
     for (const side of SIDES) this.dims.append(this.dimRow(side));
@@ -107,48 +111,31 @@ export class Inspector {
 
     turnGrid.append(phraseButton(actions, { text: 'Remettre droit', icon: 'upright', phrase: 'redresser', className: 'tool upright' }));
 
-    // Déplacer et Tourner se partagent la place : un onglet à la fois, tout reste visible
-    // sans faire défiler l'inspecteur.
+    // Tout est visible ensemble : déplacer, puis tourner (boutons compacts).
     const movePanel = group('inspector-panel', this.stepPicker(), moveGrid);
     const turnPanel = group('inspector-panel', this.angles, this.anglePicker(), turnGrid);
-    const tabs = document.createElement('div');
-    tabs.className = 'step-picker inspector-tabs';
-    tabs.setAttribute('role', 'tablist');
-    const tab = (text: string, panel: HTMLElement, other: HTMLElement) => {
-      const button = document.createElement('button');
-      button.type = 'button';
-      button.className = 'step';
-      button.textContent = text;
-      button.setAttribute('role', 'tab');
-      button.addEventListener('click', () => {
-        panel.hidden = false;
-        other.hidden = true;
-        tabs.querySelectorAll('.step').forEach((b) => b.setAttribute('aria-checked', String(b === button)));
-        this.actions.releaseFocus();
-      });
-      return button;
-    };
-    const moveTab = tab('Déplacer', movePanel, turnPanel);
-    const turnTab = tab('Tourner', turnPanel, movePanel);
-    moveTab.setAttribute('aria-checked', 'true');
-    turnTab.setAttribute('aria-checked', 'false');
-    turnPanel.hidden = true;
-    tabs.append(moveTab, turnTab);
-    // Une rotation dictée ouvre l'onglet Tourner, un déplacement l'onglet Déplacer.
-    this.showTab = (which) => (which === 'turn' ? turnTab : moveTab).click();
 
     // En-tête façon Tinkercad : nom de la forme, verrou (Ctrl+L) et masquer (Ctrl+H).
     this.lockButton = phraseButton(actions, { text: 'Verrouiller', icon: 'unlock', phrase: 'verrouiller', className: 'tool head-tool' });
     const hideButton = phraseButton(actions, { text: 'Masquer', icon: 'hide', phrase: 'masquer', className: 'tool head-tool' });
-    this.root.append(group('inspector-head', this.title, this.lockButton, hideButton), group('kind-row', this.solid, this.hole, this.paramsButton), heading('Dimensions'), this.dims, tabs, movePanel, turnPanel);
+    this.paramsHead.className = 'params-head';
+    this.paramsHead.append(heading('Propriétés'), this.paramsButton);
+    this.params.className = 'dims params';
+    this.root.append(
+      group('inspector-head', this.title, this.lockButton, hideButton),
+      group('kind-row', this.solid, this.hole),
+      heading('Dimensions'),
+      this.dims,
+      this.paramsHead,
+      this.params,
+      heading('Déplacer'),
+      movePanel,
+      heading('Tourner'),
+      turnPanel,
+    );
     viewportRoot.append(this.root);
 
     editor.doc.onChange(() => this.refresh());
-    editor.history.onChange(() => {
-      const label = editor.history.last?.label ?? '';
-      if (/^(Rotation|Remise droite)/.test(label)) this.showTab('turn');
-      else if (/^Déplacement/.test(label)) this.showTab('move');
-    });
     editor.onSelectionChange(() => this.refresh());
     this.refresh();
   }
@@ -170,7 +157,7 @@ export class Inspector {
     this.hole.setAttribute('aria-pressed', String(holes === shapes.length));
     if (single) this.solid.style.setProperty('--shape-color', single.color);
     else this.solid.style.removeProperty('--shape-color');
-    this.paramsButton.classList.toggle('idle', !shapes.some((s) => paramsOf(s.kind).length > 0));
+    this.refreshParams(shapes);
     const turned = single?.rotation;
     this.angles.textContent = single
       ? `Rotation : X ${format(turned?.x ?? 0)}°, Y ${format(turned?.y ?? 0)}°, Z ${format(turned?.z ?? 0)}°`
@@ -179,6 +166,56 @@ export class Inspector {
     for (const side of SIDES) {
       const sizes = new Set(shapes.map((s) => s.size[side.key]));
       this.values.get(side.key)!.textContent = sizes.size === 1 ? `${format([...sizes][0])} mm` : 'variable';
+    }
+  }
+
+  /** Les chiffres règlent les propriétés (touche O) : on le montre sur le bouton et les lignes. */
+  setParamKeysActive(active: boolean): void {
+    this.paramsButton.setAttribute('aria-pressed', String(active));
+    this.params.classList.toggle('keys-active', active);
+  }
+
+  /** Une ligne − / valeur / + par propriété de la première forme qui en a. */
+  private refreshParams(shapes: Shape[]): void {
+    const shape = shapes.find((s) => paramsOf(s.kind).length > 0);
+    this.paramsHead.hidden = !shape;
+    this.params.hidden = !shape;
+    if (!shape) return;
+    const key = `${shape.id}|${shape.kind}`;
+    if (key !== this.paramsKey) {
+      this.paramsKey = key;
+      this.params.replaceChildren(
+        ...paramsOf(shape.kind).map((spec, index) => {
+          const value = document.createElement('output');
+          value.className = 'dim-value';
+          value.dataset.param = spec.key;
+          const label = document.createElement('span');
+          label.className = 'dim-label';
+          label.textContent = spec.label;
+          const keys = index < 3 ? { minus: String(4 + index), plus: String(7 + index) } : null;
+          const button = (sign: 1 | -1) =>
+            phraseButton(this.actions, {
+              text: '',
+              icon: sign < 0 ? 'minus' : 'plus',
+              phrase: paramStepPhrase(spec.key, sign * spec.step),
+              className: 'tool dim-button',
+              shortcut: keys ? `O puis ${sign < 0 ? keys.minus : keys.plus} (Maj : ${String(spec.bigStep).replace('.', ',')})` : undefined,
+            });
+          const minus = button(-1);
+          const plus = button(1);
+          minus.setAttribute('aria-label', `${spec.label} moins`);
+          plus.setAttribute('aria-label', `${spec.label} plus`);
+          const text = document.createElement('div');
+          text.className = 'dim-text';
+          text.append(label, value);
+          return group('dim-row', minus, text, plus);
+        }),
+      );
+    }
+    for (const output of this.params.querySelectorAll<HTMLElement>('output[data-param]')) {
+      const spec = paramsOf(shape.kind).find((p) => p.key === output.dataset.param)!;
+      const n = paramValue(shape, spec.key);
+      output.textContent = `${String(n).replace('.', ',')}${spec.unit ? ' mm' : ''}`;
     }
   }
 
@@ -191,14 +228,14 @@ export class Inspector {
     label.textContent = side.label;
     const current = () => Math.max(...this.editor.selectedShapes().map((s) => s.size[side.key]), 0);
     const minus = phraseButton(this.actions, {
-      text: 'moins',
+      text: '',
       icon: 'minus',
       // Sous zéro, on divise par deux plutôt que de refuser.
       phrase: () => `${side.word} ${format(current() > this.step ? current() - this.step : current() / 2)}`,
       className: 'tool dim-button',
     });
     const plus = phraseButton(this.actions, {
-      text: 'plus',
+      text: '',
       icon: 'plus',
       phrase: () => `${side.word} ${format(current() + this.step)}`,
       className: 'tool dim-button',

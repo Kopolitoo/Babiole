@@ -99,7 +99,7 @@ Quand un panneau d'outil est ouvert, ses touches passent avant les autres, et É
 ## Piloter au regard
 
 - Chaque forme porte une grosse pastille numérotée : la viser la sélectionne.
-- Tous les boutons font au moins 76 pixels et sont bien espacés.
+- Boutons compacts (44 pixels, variable `--target` de `src/styles.css`), tous avec un raccourci clavier.
 - Chaque bouton a un raccourci clavier ; son infobulle l'affiche.
 - Aucune action n'exige de glisser-déposer.
 
@@ -140,8 +140,8 @@ Déjà fait :
    - [x] Tourner (onglet Tourner de l'inspecteur, angles 15, 45 ou 90°, touches R, T, G).
    - [x] Couleurs (36 prédéfinies, personnalisées RGB / HSB / HEX, transparent, multicolore), miroir, aligner.
    - [x] Verrouiller (Ctrl+L), masquer (Ctrl+H), afficher les formes masquées (Ctrl+Maj+H).
-   - [x] Poignées Aligner et Miroir dans la vue 3D (cibles de 76 px), avec aperçu fantôme au survol.
-   - [x] Propriétés des formes (O, ou bouton Propriétés de l'inspecteur) : rayon et étapes de la boîte, côtés, biseau et segments du cylindre et du prisme, rayon supérieur du cône, étapes de la sphère, épaisseur du tube.
+   - [x] Poignées Aligner et Miroir dans la vue 3D, avec aperçu fantôme au survol.
+   - [x] Propriétés des formes, affichées dans l'inspecteur sous les dimensions (O : les chiffres les règlent) : rayon et étapes de la boîte, côtés, biseau et segments du cylindre et du prisme, rayon supérieur du cône, étapes de la sphère, épaisseur du tube.
 2. **Groupement et modèle**
    - [x] Regrouper (Ctrl+G) et dissocier (Ctrl+Maj+G), trous calculés (manifold-3d), groupes
      multicolores ; modèle aligné sur Tinkercad (rotations, groupes imbriqués, maillages).

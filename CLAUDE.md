@@ -2,7 +2,8 @@
 
 - L'utilisateur principal est tétraplégique et pilote au regard (Tobii) et au clavier : il lance
   les raccourcis à la voix avec le logiciel vocea. Il n'y a plus de barre de commande à dicter.
-  Toute nouvelle fonction doit avoir un bouton d'au moins 76 px et un raccourci clavier façon
+  Toute nouvelle fonction doit avoir un bouton (taille commune `--target` dans `src/styles.css`,
+  44 px depuis décembre 2026 : l'utilisateur préfère des boutons compacts) et un raccourci clavier façon
   Tinkercad (table dans `src/ui/shortcuts.ts`, rappelé dans l'infobulle et l'aide F1), sans
   glisser-déposer. En interne, boutons et touches envoient une phrase d'action
   (`src/core/parser.ts`), ce qui garde la logique testable.
