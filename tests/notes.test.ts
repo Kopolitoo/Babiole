@@ -112,4 +112,14 @@ describe('poser une forme à un endroit (glisser-déposer)', () => {
     editor.runText('annuler');
     expect(editor.doc.all()).toHaveLength(0);
   });
+
+  it('collée sur une face de côté, la forme garde la rotation donnée', () => {
+    expect(parse('placer cube en 10 0 0 rotation 0 90 0')).toMatchObject({ ok: true, actions: [{ type: 'create', at: { x: 10, y: 0, z: 0 }, rotation: { x: 0, y: 90, z: 0 } }] });
+    expect(parse('placer cube en 10 0 0 rotation 90')).toMatchObject({ ok: false });
+    const editor = new Editor();
+    editor.runText('placer cylindre en 20 0 0 rotation 0 90 0');
+    expect(editor.doc.get(1)!.rotation).toEqual({ x: 0, y: 90, z: 0 });
+    editor.runText('placer cube en 0 0 0 rotation 0 0 0');
+    expect(editor.doc.get(2)!.rotation).toBeUndefined();
+  });
 });

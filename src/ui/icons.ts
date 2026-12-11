@@ -34,6 +34,7 @@ export const ICONS = {
   front: svg('<path d="M12 5v14M6 13l6 6 6-6"/>'),
   raise: svg('<path d="M5 4h14"/><path d="M12 20V8M7 13l5-5 5 5"/>'),
   lower: svg('<path d="M5 20h14"/><path d="M12 4v12M7 11l5 5 5-5"/>'),
+  download: svg('<path d="M12 4v11"/><path d="m7 10 5 5 5-5"/><path d="M5 19h14"/>'),
   save: svg('<path d="M5 4h11l3 3v12a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1z"/><path d="M8 4v5h7V4"/><rect x="8" y="13" width="8" height="5" rx="1"/>'),
   file: svg('<path d="M6 3h8l4 4v13a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z"/><path d="M14 3v4h4"/><path d="M12 11v6M9 14h6"/>'),
   grid: svg('<rect x="4" y="4" width="7" height="7" rx="1"/><rect x="13" y="4" width="7" height="7" rx="1"/><rect x="4" y="13" width="7" height="7" rx="1"/><rect x="13" y="13" width="7" height="7" rx="1"/>'),

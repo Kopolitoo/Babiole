@@ -149,8 +149,9 @@ Déjà fait :
    - [x] Regrouper (Ctrl+G) et dissocier (Ctrl+Maj+G), trous calculés (manifold-3d), groupes
      multicolores ; modèle aligné sur Tinkercad (rotations, groupes imbriqués, maillages).
    - [ ] Regrouper en lot (sans fusion) et choisir la couleur unique d'un groupe.
-3. **Fichiers** : import et export STL / OBJ, export et import des designs Babiole en fichiers sur
-   le disque.
+3. **Fichiers**
+   - [x] Export STL (bouton Exporter, Ctrl+E) : formes sélectionnées, sinon toute la scène.
+   - [ ] Import STL / OBJ, export OBJ, designs Babiole en fichiers sur le disque.
 4. **Échange avec Tinkercad**
    - [x] Sauvegarder l'essentiel de ses créations en ligne, au cas où Tinkercad disparaîtrait.
    - [x] Copier des objets d'un design Tinkercad et les coller dans Babiole.
@@ -162,7 +163,7 @@ Déjà fait :
 5. **Glisser-déposer** (en plus des boutons et des touches, jamais à leur place)
    - [x] Faire glisser une forme de la bibliothèque vers le plan de travail : un fantôme suit le pointeur.
    - [x] La poser sur le dessus d'un volume déjà présent.
-   - [ ] La coller sur une face de côté (orientée selon la face).
+   - [x] La coller sur une face de côté : elle s'oriente selon la face.
 6. **Confort** : clic par fixation du regard, essais avec vocea et Tobii.
 
 ## Licence

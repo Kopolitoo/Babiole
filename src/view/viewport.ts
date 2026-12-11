@@ -54,7 +54,7 @@ export class Viewport implements CameraControl {
   private readonly handles: ToolHandles;
   onHandle: ((phrase: string) => void) | null = null;
   /** Forme en cours de pose (glisser-déposer depuis la bibliothèque, ou « placer cube »). */
-  private placement: { shape: ShapeInit; phrase: string; ghost: THREE.Object3D; at: Vec3 | null } | null = null;
+  private placement: { shape: ShapeInit; phrase: string; ghost: THREE.Object3D; at: Vec3 | null; rotation: Vec3 | null } | null = null;
 
   /**
    * @param onPick appelé quand l'utilisateur vise une forme (ou le vide, avec null).
@@ -386,13 +386,14 @@ export class Viewport implements CameraControl {
     const ghost = this.ghostOf({ ...shape, id: 0 });
     ghost.visible = false;
     this.scene.add(ghost);
-    this.placement = { shape, phrase, ghost, at: null };
+    this.placement = { shape, phrase, ghost, at: null, rotation: null };
     this.renderer.domElement.classList.add('placing');
   }
 
   /**
-   * Place le fantôme sous le pointeur : sur le dessus d'une forme visée, sinon sur le plan
-   * de travail, au millimètre près.
+   * Place le fantôme sous le pointeur : sur la face d'une forme visée (le dessous de la
+   * forme collé à la face, son axe vertical selon la normale), sinon sur le plan de
+   * travail, au millimètre près.
    */
   private followPointer(clientX: number, clientY: number): void {
     const placement = this.placement;
@@ -402,21 +403,58 @@ export class Viewport implements CameraControl {
     this.raycaster.setFromCamera(pointer, this.active);
     const meshes = [...this.views.values()].filter((v) => v.group.visible).map((v) => v.mesh);
     const hit = this.raycaster.intersectObjects(meshes, false)[0];
-    let point: THREE.Vector3 | null = null;
     if (hit?.face) {
-      const normal = hit.face.normal.clone().transformDirection(hit.object.matrixWorld);
-      if (normal.z > 0.5) point = hit.point.clone();
+      const normal = hit.face.normal.clone().transformDirection(hit.object.matrixWorld).normalize();
+      if (normal.z < 0.999) {
+        this.showGhost(placement, ...onFace(hit.point, normal, placement.shape.size.z));
+        return;
+      }
+      const p = hit.point;
+      this.showGhost(placement, { x: Math.round(p.x), y: Math.round(p.y), z: Math.max(0, Math.round(p.z * 10) / 10) }, null);
+      return;
     }
-    point ??= this.raycaster.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 0, 1), 0), new THREE.Vector3());
+    const point = this.raycaster.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 0, 1), 0), new THREE.Vector3());
     if (!point) {
       placement.ghost.visible = false;
       placement.at = null;
       return;
     }
-    const at = { x: Math.round(point.x), y: Math.round(point.y), z: Math.max(0, Math.round(point.z * 10) / 10) };
+    this.showGhost(placement, { x: Math.round(point.x), y: Math.round(point.y), z: 0 }, null);
+  }
+
+  private showGhost(placement: NonNullable<Viewport['placement']>, at: Vec3, rotation: Vec3 | null): void {
     placement.at = at;
-    this.place(placement.ghost, placement.ghost.children[0], { ...placement.shape, id: 0, position: at });
+    placement.rotation = rotation;
+    const shape: Shape = { ...placement.shape, id: 0, position: at };
+    if (rotation) shape.rotation = rotation;
+    this.place(placement.ghost, placement.ghost.children[0], shape);
     placement.ghost.visible = true;
+  }
+
+  /** Triangles de ces formes, en millimètres dans le repère de la scène (export STL). */
+  triangles(ids: number[]): Float32Array {
+    const out: number[] = [];
+    const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+    for (const id of ids) {
+      const view = this.views.get(id);
+      if (!view) continue;
+      view.mesh.updateWorldMatrix(true, false);
+      const matrix = view.mesh.matrixWorld;
+      // Miroir (échelle négative) : on inverse l'ordre des sommets pour garder les faces dehors.
+      const flip = matrix.determinant() < 0;
+      const position = view.mesh.geometry.getAttribute('position');
+      const index = view.mesh.geometry.getIndex();
+      const count = index ? index.count : position.count;
+      for (let i = 0; i + 2 < count; i += 3) {
+        const at = (k: number) => (index ? index.getX(i + k) : i + k);
+        a.fromBufferAttribute(position, at(0)).applyMatrix4(matrix);
+        b.fromBufferAttribute(position, at(1)).applyMatrix4(matrix);
+        c.fromBufferAttribute(position, at(2)).applyMatrix4(matrix);
+        if (flip) out.push(a.x, a.y, a.z, c.x, c.y, c.z, b.x, b.y, b.z);
+        else out.push(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z);
+      }
+    }
+    return new Float32Array(out);
   }
 
   /** Pose la forme où est le fantôme (phrase « placer cube en x y z », donc annulable). */
@@ -424,7 +462,8 @@ export class Viewport implements CameraControl {
     const placement = this.placement;
     if (!placement?.at) return false;
     const { x, y, z } = placement.at;
-    this.onHandle?.(`placer ${placement.phrase} en ${x} ${y} ${z}`);
+    const r = placement.rotation;
+    this.onHandle?.(`placer ${placement.phrase} en ${x} ${y} ${z}${r ? ` rotation ${r.x} ${r.y} ${r.z}` : ''}`);
     return true;
   }
 
@@ -525,4 +564,32 @@ export class Viewport implements CameraControl {
     this.renderer.setSize(width, height);
     this.labels.setSize(width, height);
   }
+}
+
+/** Arrondi qui évite « -0 » dans les phrases. */
+function round(value: number, step: number): number {
+  return Number((Math.round(value / step) * step).toFixed(2)) + 0;
+}
+
+/**
+ * Forme collée sur une face de normale `normal` au point `point` : son axe vertical suit la
+ * normale et le centre de son dessous est sur le point. Renvoie sa position (centre du dessous
+ * avant rotation, voir Shape) et sa rotation en degrés (ordre XYZ). Sur une face droite, les
+ * coordonnées le long de la face sont arrondies au millimètre.
+ */
+function onFace(point: THREE.Vector3, normal: THREE.Vector3, height: number): [Vec3, Vec3] {
+  const p = point.clone();
+  const axes = ['x', 'y', 'z'] as const;
+  const main = axes.reduce((a, b) => (Math.abs(normal[b]) > Math.abs(normal[a]) ? b : a));
+  if (Math.abs(normal[main]) > 0.999) {
+    for (const axis of axes) p[axis] = axis === main ? round(p[axis], 0.01) : round(p[axis], 1);
+    normal = new THREE.Vector3().setComponent(axes.indexOf(main), Math.sign(normal[main]));
+  }
+  const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), normal);
+  const e = new THREE.Euler().setFromQuaternion(q, 'XYZ');
+  const D = THREE.MathUtils.RAD2DEG;
+  const rotation = { x: round(e.x * D, 0.1), y: round(e.y * D, 0.1), z: round(e.z * D, 0.1) };
+  // Centre de la forme : à une demi-hauteur du point le long de la normale.
+  const center = p.addScaledVector(normal, height / 2);
+  return [{ x: round(center.x, 0.01), y: round(center.y, 0.01), z: round(center.z - height / 2, 0.01) }, rotation];
 }

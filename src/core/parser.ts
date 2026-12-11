@@ -16,7 +16,7 @@ export type Projection = 'perspective' | 'orthogonale';
 export type ViewName = 'dessus' | 'dessous' | 'face' | 'arriere' | 'gauche' | 'droite' | 'iso';
 
 export type Action =
-  | { type: 'create'; kind: ShapeKind; dims: number[]; at?: Vec3 }
+  | { type: 'create'; kind: ShapeKind; dims: number[]; at?: Vec3; rotation?: Vec3 }
   /** « Clic pour poser » : la forme suit le pointeur (le regard) jusqu'au clic ; null : on arrête. */
   | { type: 'place'; kind: ShapeKind; dims: number[] }
   | { type: 'cancelPlace' }
@@ -64,6 +64,8 @@ export type Action =
   | { type: 'lock' }
   | { type: 'hide' }
   | { type: 'showAll' }
+  /** Export STL (formes sélectionnées, sinon toute la scène). */
+  | { type: 'exportStl' }
   | { type: 'align'; axis: Axis; to: AlignTo }
   /** Ouvre, ferme ou bascule un panneau d'outil (couleurs, aligner, miroir). */
   | { type: 'tool'; tool: ToolName | null; toggle?: boolean; tab?: ColorOp }
@@ -261,10 +263,15 @@ function parseOne(phrase: string): Action | string {
     if (dims.next < head.length) return `Je n'ai pas compris « ${head.slice(dims.next).join(' ')} »`;
     if (dims.values.some((v) => v <= 0)) return 'Les dimensions doivent être positives';
     if (split < 0) return { type: 'place', kind, dims: dims.values };
-    const at = readNumbers(tokens, split + 1);
-    if (at.values.length !== 3 || at.next < tokens.length) return 'Position : trois nombres, par exemple « placer cube en 10 -5 0 »';
+    // Collée sur une face de côté : « placer cube en 10 -5 0 rotation 0 -90 0 ».
+    const turn = tokens.indexOf('rotation', split + 1);
+    const at = readNumbers(turn < 0 ? tokens : tokens.slice(0, turn), split + 1);
+    if (at.values.length !== 3 || at.next < (turn < 0 ? tokens.length : turn)) return 'Position : trois nombres, par exemple « placer cube en 10 -5 0 »';
     const [x, y, z] = at.values;
-    return { type: 'create', kind, dims: dims.values, at: { x, y, z } };
+    if (turn < 0) return { type: 'create', kind, dims: dims.values, at: { x, y, z } };
+    const r = readNumbers(tokens, turn + 1);
+    if (r.values.length !== 3 || r.next < tokens.length) return 'Rotation : trois angles, par exemple « rotation 0 -90 0 »';
+    return { type: 'create', kind, dims: dims.values, at: { x, y, z }, rotation: { x: r.values[0], y: r.values[1], z: r.values[2] } };
   }
   if (tokens.join(' ') === 'annuler pose' || tokens.join(' ') === 'arreter pose') return { type: 'cancelPlace' };
 
@@ -558,7 +565,7 @@ export function parse(text: string): ParseResult {
 /** Aide (F1) : chaque bouton a sa touche, rappelée aussi dans son infobulle. */
 export const HELP_TEXT = [
   'Raccourcis clavier (l’infobulle de chaque bouton rappelle sa touche)',
-  'Design : enregistré automatiquement · Ctrl+S enregistrer · Ctrl+O page des designs · Alt+N nouveau design · « supprimer design 3 » puis Entrée deux fois',
+  'Design : enregistré automatiquement · Ctrl+S enregistrer · Ctrl+O page des designs · Alt+N nouveau design · Ctrl+E exporter en STL (sélection, sinon tout) · « supprimer design 3 » puis Entrée deux fois',
   'Dimensions : N met le curseur dans la longueur, Tab passe à la suivante, Entrée valide, Échap sort',
   'Modifier : Ctrl+Z annuler · Ctrl+Y rétablir · Ctrl+C copier · Ctrl+V coller · Ctrl+D dupliquer · Suppr supprimer',
   'Sélection : Ctrl+A tout sélectionner · Échap désélectionner (ou fermer la page, l’aperçu, la question)',
@@ -671,6 +678,7 @@ function parseTools(tokens: string[]): Action | string | null {
   }
   if (['verrouiller', 'deverrouiller', 'verrou', 'cadenas'].includes(text)) return { type: 'lock' };
   if (['masquer', 'cacher', 'masquer la selection'].includes(text)) return { type: 'hide' };
+  if (['exporter', 'exporter stl', 'export stl', 'exporter en stl', 'telecharger stl'].includes(text)) return { type: 'exportStl' };
   if (['afficher les formes masquees', 'afficher masquees', 'tout montrer', 'reafficher'].includes(text)) return { type: 'showAll' };
   if (text === 'fermer outil' || text === 'fermer le panneau' || text === 'fermer panneau') return { type: 'tool', tool: null };
   const tool = TOOL_WORDS[tokens[0]];

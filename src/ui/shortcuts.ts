@@ -96,6 +96,7 @@ const ENTRIES: Entry[] = [
   { key: 'o', ctrl: true, label: 'Ctrl+O', phrase: 'designs' },
   { key: 'n', alt: true, label: 'Alt+N', phrase: 'nouveau design' },
   { key: 's', ctrl: true, label: 'Ctrl+S', phrase: 'enregistrer' },
+  { key: 'e', ctrl: true, label: 'Ctrl+E', phrase: 'exporter' },
   { key: 'z', ctrl: true, label: 'Ctrl+Z', phrase: 'annuler' },
   { key: 'y', ctrl: true, label: 'Ctrl+Y', phrase: 'rétablir' },
   { key: 'z', ctrl: true, shift: true, label: 'Ctrl+Maj+Z', phrase: 'rétablir' },

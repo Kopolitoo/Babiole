@@ -34,6 +34,7 @@ export function buildTopbar(root: HTMLElement, editor: Editor, actions: Actions)
     }
   });
   const save = b('Enregistrer', 'save', 'enregistrer');
+  const exportButton = b('Exporter', 'download', 'exporter');
 
   const undo = b('Annuler', 'undo', 'annuler');
   const redo = b('Rétablir', 'redo', 'rétablir');
@@ -57,7 +58,7 @@ export function buildTopbar(root: HTMLElement, editor: Editor, actions: Actions)
   root.append(
     brand,
     name,
-    group('top-group', b('Designs', 'grid', 'designs'), b('Nouveau', 'file', 'nouveau design'), save),
+    group('top-group', b('Designs', 'grid', 'designs'), b('Nouveau', 'file', 'nouveau design'), save, exportButton),
     group('top-group', undo, redo),
     group('top-group', copy, paste, duplicate, remove),
     group('top-group', all, none),
@@ -86,6 +87,7 @@ export function buildTopbar(root: HTMLElement, editor: Editor, actions: Actions)
     setIdle(mirrorButton, viewer || shapes.length === 0);
     const hidden = editor.doc.all().filter((s) => s.masque).length;
     setIdle(showAllButton, viewer || hidden === 0);
+    setIdle(exportButton, viewer || !editor.doc.all().some((s) => !s.hole && !s.masque));
     refreshName();
   };
   function refreshName(): void {

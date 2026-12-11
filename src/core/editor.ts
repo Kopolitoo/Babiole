@@ -1,3 +1,4 @@
+import { encodeStl, fileName } from './stl';
 import { AddShape, DuplicateShapes, GroupShapes, KIND_NAMES, MoveShapes, RemoveShapes, ReplaceScene, UngroupShapes, UpdateShapes, defaultShape } from './commands';
 import { newDesignId, type DesignStore, type PageOp } from './designs';
 import { SceneDocument, type Shape, type ShapeInit, type ShapeKind, type Vec3 } from './document';
@@ -26,6 +27,13 @@ export interface CameraControl {
   startPlacement?(shape: ShapeInit | null, phrase: string): void;
   /** Forme en cours de pose, s'il y en a une. */
   readonly placing?: string | null;
+  /** Triangles de ces formes en millimètres, dans le repère de la scène (export STL). */
+  triangles?(ids: number[]): Float32Array;
+}
+
+/** Enregistre un fichier produit par l'éditeur (téléchargement du navigateur). */
+export interface FileSaver {
+  download(name: string, data: Uint8Array, type: string): void;
 }
 
 /** Ce que l'éditeur demande à la visionneuse Tinkercad (lecture seule, hors historique). */
@@ -74,6 +82,7 @@ const SHAPE_PHRASE = Object.fromEntries(SHAPES.map((s) => [s.kind, s.phrase])) a
 const READ_ONLY_BLOCKED = new Set<Action['type']>([
   'create', 'move', 'rotate', 'resetRotation', 'group', 'ungroup', 'delete', 'duplicate', 'hole', 'resize', 'rename', 'undo', 'redo',
   'color', 'colorAdjust', 'shapeParam', 'focusField', 'transparent', 'multicolor', 'mirror', 'align', 'tool', 'lock', 'hide', 'showAll',
+  'exportStl',
 ]);
 
 /** Actions refusées sur une forme verrouillée (comme dans Tinkercad). */
@@ -90,6 +99,7 @@ export class Editor {
   tinkercad: TinkercadControl | null = null;
   panels: PanelControl | null = null;
   pages: PageControl | null = null;
+  files: FileSaver | null = null;
   /** Où sont enregistrés les designs Babiole. */
   store: DesignStore | null = null;
   /** Formes copiées, en attente de « coller ». */
@@ -201,9 +211,11 @@ export class Editor {
         return this.hideSelection();
       case 'showAll':
         return this.showHidden();
+      case 'exportStl':
+        return this.exportStl();
       case 'create':
         this.camera?.startPlacement?.(null, '');
-        return this.create(action.kind, action.dims, action.at);
+        return this.create(action.kind, action.dims, action.at, action.rotation);
       case 'place':
         return this.startPlace(action.kind, action.dims);
       case 'cancelPlace':
@@ -340,12 +352,32 @@ export class Editor {
     return { ok: true, message: `${KIND_NAMES[kind][0].toUpperCase()}${KIND_NAMES[kind].slice(1)} : glissez ou visez l'endroit puis cliquez (sur le plan ou sur une forme) · Entrée : à une place libre · Échap : annuler` };
   }
 
-  create(kind: ShapeKind, dims: number[], at?: Vec3): Feedback {
+  /**
+   * Export STL, comme « Exporter » de Tinkercad : formes sélectionnées, sinon toute la scène.
+   * Les perçages hors groupe et les formes masquées n'y sont pas (rien à imprimer).
+   */
+  exportStl(): Feedback {
+    if (!this.camera?.triangles || !this.files) return { ok: false, message: 'Export indisponible' };
+    const selected = this.selectedShapes();
+    const pool = selected.length > 0 ? selected : this.doc.all();
+    const shapes = pool.filter((s) => !s.hole && !s.masque);
+    if (shapes.length === 0) return { ok: false, message: 'Rien à exporter : aucune forme solide visible' };
+    const triangles = this.camera.triangles(shapes.map((s) => s.id));
+    const title = this.current?.nom ?? 'Design sans nom';
+    const name = fileName(title, 'stl');
+    this.files.download(name, encodeStl(triangles, title), 'model/stl');
+    const what = selected.length > 0 ? `${shapes.length} forme${shapes.length > 1 ? 's' : ''} sélectionnée${shapes.length > 1 ? 's' : ''}` : 'toute la scène';
+    return { ok: true, message: `Export STL (${what}, ${triangles.length / 9} triangles) : ${name}` };
+  }
+
+  create(kind: ShapeKind, dims: number[], at?: Vec3, rotation?: Vec3): Feedback {
     const size = sizeFromDims(kind, dims);
     if (!size) return { ok: false, message: `Trop de dimensions pour : ${KIND_NAMES[kind]}` };
     // Une forme ajoutée pendant la visionneuse serait invisible : on revient à l'éditeur.
     if (this.tinkercad?.active) this.tinkercad.run({ kind: 'close' });
-    const command = new AddShape(defaultShape(kind, size, at ?? this.freeSpot(size)));
+    const init = defaultShape(kind, size, at ?? this.freeSpot(size));
+    if (rotation && (rotation.x || rotation.y || rotation.z)) init.rotation = rotation;
+    const command = new AddShape(init);
     this.history.run(command);
     this.setSelection([command.shapeId]);
     return { ok: true, message: `Forme ${command.shapeId} ajoutée (${KIND_NAMES[kind]})` };

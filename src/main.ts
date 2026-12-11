@@ -45,6 +45,17 @@ editor.panels = {
   showTool: (tool, toggle, tab) => tools.show(tool, toggle, tab),
   focusField: (field) => inspector?.focusField(field) ?? { ok: false, message: 'Inspecteur indisponible' },
 };
+// Fichiers produits par l'éditeur (export STL) : téléchargement du navigateur.
+editor.files = {
+  download(name, data, type) {
+    const url = URL.createObjectURL(new Blob([data as BlobPart], { type }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = name;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 10_000);
+  },
+};
 // Fin d'un glisser depuis la bibliothèque : si la forme n'a pas été lâchée dans la scène, on arrête.
 library.onDragEnd = () => {
   if (viewport.placing) viewport.startPlacement(null, '');

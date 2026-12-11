@@ -614,7 +614,9 @@ button {
 
 /* --- Nom du design ouvert, dans la barre du haut --- */
 .design-name {
-  width: 200px;
+  width: 170px;
+  flex-shrink: 1;
+  min-width: 110px;
   min-height: 60px;
   margin-right: 6px;
   padding: 0 12px;
