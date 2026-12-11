@@ -99,6 +99,7 @@ const SKETCH_ENTRIES: Entry[] = [
   { key: 'a', label: 'A', phrase: 'esquisse modifier' },
   { key: '1', label: '1', phrase: 'esquisse anguleux' },
   { key: '2', label: '2', phrase: 'esquisse lisse' },
+  { key: '3', label: '3', phrase: 'esquisse deconnecter' },
   { key: 'i', label: 'I', phrase: 'esquisse inserer' },
   { key: 'delete', label: 'Suppr', phrase: 'esquisse supprimer' },
   { key: 'backspace', label: 'Retour arrière', phrase: 'esquisse retirer' },

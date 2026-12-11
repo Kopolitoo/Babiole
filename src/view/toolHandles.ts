@@ -3,11 +3,18 @@ import type { Shape, Vec3 } from '../core/document';
 import type { Editor } from '../core/editor';
 import type { ToolName } from '../core/parser';
 import { alignShapes, boundsOf, centerOf, mirrorShape, type AlignTo } from '../core/transform';
+import { rotateAbout } from '../core/rotation';
 import { ALIGN_BUTTONS, MIRROR_BUTTONS } from '../ui/toolKeys';
 
 type Axis = 'x' | 'y' | 'z';
 const AXES: Axis[] = ['x', 'y', 'z'];
 const SIDES: AlignTo[] = ['min', 'centre', 'max'];
+
+/** Poignées de rotation : touche de chaque axe (comme R, T, G) et angles proposés en cercle. */
+const ROTATE_KEYS: Record<Axis, string> = { z: 'R', x: 'T', y: 'G' };
+const ROTATE_ANGLES = [15, 45, 90, 180, -90, -45, -15];
+/** Plan de rotation de chaque axe : un angle positif va de u vers v (main droite). */
+const ROTATE_PLANE: Record<Axis, [Axis, Axis]> = { z: ['x', 'y'], x: ['y', 'z'], y: ['z', 'x'] };
 
 /** Écart minimal entre deux poignées, et entre les poignées et les formes, en pixels. */
 const HANDLE_SPACING_PX = 60;
@@ -40,8 +47,8 @@ interface Frame {
 }
 
 /**
- * Poignées des outils Aligner et Miroir dans la vue 3D, comme dans Tinkercad : de grosses cibles
- * (76 px) autour de la sélection, qui envoient la même phrase que les boutons du panneau.
+ * Poignées dans la vue 3D, comme dans Tinkercad : rotation (sans outil ouvert), Aligner et
+ * Miroir. De grosses cibles autour de la sélection, qui envoient la même phrase que les boutons du panneau.
  * Au survol (ou au regard), un fantôme montre le résultat avant de cliquer.
  */
 export class ToolHandles {
@@ -53,6 +60,8 @@ export class ToolHandles {
   private tool: ToolName | null = null;
   private bounds: { min: THREE.Vector3; max: THREE.Vector3 } | null = null;
   private hidden = false;
+  /** Axe dont les angles sont montrés en cercle (après un clic sur sa flèche de rotation). */
+  private rotateAxis: Axis | null = null;
 
   constructor(
     container: HTMLElement,
@@ -64,7 +73,10 @@ export class ToolHandles {
     this.root.add(this.ghost);
     this.layer.className = 'handle-layer';
     container.append(this.layer);
-    editor.onSelectionChange(() => this.rebuild());
+    editor.onSelectionChange(() => {
+      this.resetRotate();
+      this.rebuild();
+    });
     editor.doc.onChange(() => this.rebuild());
   }
 
@@ -72,6 +84,7 @@ export class ToolHandles {
   setTool(tool: ToolName | null): void {
     if (tool === this.tool) return;
     this.tool = tool;
+    this.resetRotate();
     this.rebuild();
   }
 
@@ -160,6 +173,11 @@ export class ToolHandles {
     });
   }
 
+  /** Sélection changée ou outil ouvert : on referme le cercle des angles. */
+  private resetRotate(): void {
+    this.rotateAxis = null;
+  }
+
   private clear(): void {
     for (const handle of this.handles) handle.element.remove();
     this.handles = [];
@@ -172,6 +190,7 @@ export class ToolHandles {
     if (this.hidden || shapes.length === 0) return;
     if (this.tool === 'aligner' && shapes.length >= 2) this.buildAlign(shapes);
     else if (this.tool === 'miroir') this.buildMirror(shapes);
+    else if (this.tool === null && !shapes.some((s) => s.verrouille)) this.buildRotate(shapes);
     else return;
     const b = boundsOf(shapes);
     this.bounds = {
@@ -227,12 +246,72 @@ export class ToolHandles {
     });
   }
 
+  /**
+   * Rotation, comme les flèches courbes de Tinkercad mais sans glisser : une flèche par axe ;
+   * un clic sur une flèche montre les angles en cercle autour de la sélection (dans le plan de
+   * la rotation, à leur place sur le rapporteur), un clic sur un angle tourne la sélection.
+   */
+  private buildRotate(shapes: Shape[]): void {
+    const names: Record<Axis, string> = { z: 'autour de la verticale (Z)', x: 'autour de X', y: 'autour de Y' };
+    for (const axis of AXES) {
+      if (this.rotateAxis && this.rotateAxis !== axis) continue;
+      const open = this.rotateAxis === axis;
+      const element = this.handleElement(
+        open ? '×' : axis === 'z' ? '↻' : '⟲',
+        open ? 'Fermer les angles' : `Tourner ${names[axis]} : choisir l’angle`,
+        ROTATE_KEYS[axis],
+        null,
+        null,
+        `rotate ${axis}`,
+        () => {
+          this.rotateAxis = open ? null : axis;
+          this.rebuild();
+        },
+      );
+      element.setAttribute('aria-pressed', String(open));
+      element.querySelector('.handle-key')!.textContent = axis.toUpperCase();
+      this.add(element, (f) => {
+        const off = HANDLE_OFFSET_PX * f.mmPerPx;
+        const side = (a: Axis) => (f.near[a] > 0 ? f.max[a] + off : f.min[a] - off);
+        // Z : coin bas avant ; X et Y : au-dessus, au milieu du côté visible.
+        if (axis === 'z') return new THREE.Vector3(side('x'), side('y'), f.min.z);
+        if (axis === 'x') return new THREE.Vector3(side('x'), f.center.y, f.max.z + off);
+        return new THREE.Vector3(f.center.x, side('y'), f.max.z + off);
+      });
+    }
+    const axis = this.rotateAxis;
+    if (!axis) return;
+    const [u, v] = ROTATE_PLANE[axis];
+    for (const degrees of ROTATE_ANGLES) {
+      const preview = shapes.map((shape) => ({ ...shape, rotation: rotateAbout(shape.rotation, axis, degrees) }));
+      const label = `${degrees > 0 ? '+' : ''}${degrees}°`;
+      const element = this.handleElement(label, `Tourner de ${degrees}° ${names[axis]}`, '', `tourner ${axis} ${degrees}`, preview, 'rotate-angle', undefined);
+      this.add(element, (f) => {
+        const off = HANDLE_OFFSET_PX * 1.5 * f.mmPerPx;
+        const radius = Math.max(f.max[u] - f.min[u], f.max[v] - f.min[v]) / 2 + off;
+        const t = THREE.MathUtils.degToRad(degrees);
+        const p = f.center.clone();
+        p[u] += radius * Math.cos(t);
+        p[v] += radius * Math.sin(t);
+        return p;
+      });
+    }
+  }
+
   private add(element: HTMLElement, place: Handle['place']): void {
     this.layer.append(element);
     this.handles.push({ element, place });
   }
 
-  private handleElement(text: string, name: string, key: string, phrase: string, preview: Shape[], kind: string): HTMLButtonElement {
+  private handleElement(
+    text: string,
+    name: string,
+    key: string,
+    phrase: string | null,
+    preview: Shape[] | null,
+    kind: string,
+    action?: () => void,
+  ): HTMLButtonElement {
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'tool-handle';
@@ -244,7 +323,7 @@ export class ToolHandles {
     textLabel.className = 'handle-text';
     textLabel.textContent = text;
     button.append(keyLabel, textLabel);
-    button.title = `${name} · Touche : ${key}`;
+    button.title = key ? `${name} · Touche : ${key}` : name;
     button.setAttribute('aria-label', name);
     button.addEventListener('pointerenter', () => this.showGhost(preview));
     button.addEventListener('pointerleave', () => this.showGhost(null));
@@ -252,7 +331,8 @@ export class ToolHandles {
     button.addEventListener('blur', () => this.showGhost(null));
     button.addEventListener('click', () => {
       this.showGhost(null);
-      this.run(phrase);
+      if (action) action();
+      else if (phrase) this.run(phrase);
     });
     return button;
   }

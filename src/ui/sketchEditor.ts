@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { Editor, Feedback } from '../core/editor';
 import type { Shape } from '../core/document';
 import type { SketchOp } from '../core/parser';
-import { defaultProfile, normalizeSketch, profileBounds, sampleProfile, sketchProblem, type Point2, type ProfileKind } from '../core/profile';
+import { cleanPoint, defaultProfile, normalizeSketch, pointHandles, profileBounds, sampleProfile, sketchProblem, type Point2, type ProfileKind, type Vec2 } from '../core/profile';
 import { paramValue } from '../core/shapeParams';
 import { geometryOf } from '../view/shapeGeometry';
 import type { Actions } from './actions';
@@ -15,6 +15,7 @@ const STEPS = [0.5, 1, 2, 5, 10];
 const HIT_PX = 16;
 
 type Mode = 'plume' | 'modifier';
+type HandleSide = 'entree' | 'sortie';
 
 /**
  * Éditeur d'esquisse plein écran, comme celui de Tinkercad mais sans glisser : grille
@@ -34,6 +35,8 @@ export class SketchEditor {
   private shape: Shape | null = null;
   private points: Point2[] = [];
   private selected: number | null = null;
+  /** Poignée choisie du point choisi (point lissé), sinon null : le clic suivant la déplace. */
+  private handle: HandleSide | null = null;
   private mode: Mode = 'modifier';
   private past: Point2[][] = [];
   private future: Point2[][] = [];
@@ -85,6 +88,7 @@ export class SketchEditor {
       separator(),
       b('Anguleux', 'pieces', 'anguleux'),
       b('Lissé', 'final', 'lisse'),
+      b('Déconnecter', 'ungroup', 'deconnecter'),
       b('Insérer', 'plus', 'inserer'),
       b('Retirer le dernier', 'minus', 'retirer'),
       b('Point préc.', 'previous', 'precedent'),
@@ -146,6 +150,8 @@ export class SketchEditor {
       case 'anguleux':
       case 'lisse':
         return this.setSmooth(op === 'lisse');
+      case 'deconnecter':
+        return this.disconnect();
       case 'inserer':
         return this.insert();
       case 'supprimer':
@@ -225,11 +231,19 @@ export class SketchEditor {
 
   private finish(): Feedback {
     const before = this.shape?.profil ?? defaultProfile(this.kind);
-    if (JSON.stringify(before) === JSON.stringify(this.points)) {
+    if (JSON.stringify(before.map(cleanPoint)) === JSON.stringify(this.points.map(cleanPoint))) {
       this.close();
       return { ok: true, message: 'Esquisse fermée, rien n’a changé' };
     }
-    const text = this.points.map((p) => `${num(p.x)} ${num(p.y)}${p.lisse ? ' lisse' : ''}`).join(' ');
+    const text = this.points
+      .map((p) => {
+        let t = `${num(p.x)} ${num(p.y)}`;
+        if (!p.lisse) return t;
+        t += p.libre ? ' libre' : ' lisse';
+        if (p.entree && p.sortie) t += ` poignees ${num(p.entree.x)} ${num(p.entree.y)} ${num(p.sortie.x)} ${num(p.sortie.y)}`;
+        return t;
+      })
+      .join(' ');
     const result = this.editor.runText(`profil ${text}`);
     if (result.ok) this.close();
     return result.ok ? { ok: true, message: `${result.message} · Ctrl+Z pour revenir en arrière` } : result;
@@ -239,7 +253,18 @@ export class SketchEditor {
 
   private click(event: MouseEvent): Feedback {
     const at = this.snap(this.toMm(event));
+    const handleHit = this.hitHandle(event);
+    if (handleHit) {
+      this.handle = handleHit;
+      this.draw();
+      return { ok: true, message: `Poignée ${handleHit === 'entree' ? 'd’entrée' : 'de sortie'} du point ${this.selected! + 1} choisie : cliquez où la mettre, ou flèches` };
+    }
+    if (this.handle !== null && this.selected !== null && this.mode === 'modifier') {
+      const p = this.points[this.selected];
+      return this.moveHandle({ x: at.x - p.x, y: at.y - p.y });
+    }
     const hit = this.hit(event);
+    this.handle = null;
     if (this.mode === 'plume') {
       if (hit === 0 && this.points.length >= 3) {
         this.mode = 'modifier';
@@ -271,12 +296,46 @@ export class SketchEditor {
   private setSmooth(smooth: boolean): Feedback {
     if (this.selected === null) return { ok: false, message: 'Choisissez d’abord un point' };
     const index = this.selected;
+    this.handle = null;
     this.change(() => {
-      const { x, y } = this.points[index];
-      this.points[index] = smooth ? { x, y, lisse: true } : { x, y };
+      const p = this.points[index];
+      const { x, y } = p;
+      if (!smooth) this.points[index] = { x, y };
+      // Lissé : poignées reconnectées (la sortie s'aligne sur l'entrée, en gardant sa longueur).
+      else if (p.entree && p.sortie) this.points[index] = { x, y, lisse: true, entree: p.entree, sortie: opposite(p.entree, p.sortie) };
+      else this.points[index] = { x, y, lisse: true };
     });
     this.draw();
-    return { ok: true, message: `Point ${index + 1} ${smooth ? 'lissé' : 'anguleux'}` };
+    return { ok: true, message: smooth ? `Point ${index + 1} lissé : ses deux poignées carrées règlent la courbe` : `Point ${index + 1} anguleux` };
+  }
+
+  /** Touche 3 : point lissé aux poignées déconnectées (chacune garde sa direction). */
+  private disconnect(): Feedback {
+    if (this.selected === null) return { ok: false, message: 'Choisissez d’abord un point' };
+    const index = this.selected;
+    this.change(() => {
+      const p = this.points[index];
+      const handles = pointHandles([...this.points.slice(0, index), { ...p, lisse: true }, ...this.points.slice(index + 1)], index)!;
+      this.points[index] = { x: p.x, y: p.y, lisse: true, libre: true, entree: { ...handles.entree }, sortie: { ...handles.sortie } };
+    });
+    this.draw();
+    return { ok: true, message: `Point ${index + 1} : poignées déconnectées, cliquez une poignée carrée puis où la mettre` };
+  }
+
+  /** Nouvelle position (décalage depuis le point) de la poignée choisie. */
+  private moveHandle(offset: Vec2): Feedback {
+    const index = this.selected!;
+    const side = this.handle!;
+    const p = this.points[index];
+    const handles = pointHandles(this.points, index);
+    if (!handles) return { ok: false, message: 'Ce point n’est pas lissé' };
+    if (offset.x === 0 && offset.y === 0) return { ok: false, message: 'La poignée ne peut pas être sur le point' };
+    const other: HandleSide = side === 'entree' ? 'sortie' : 'entree';
+    const next = { ...handles, [side]: offset } as { entree: Vec2; sortie: Vec2 };
+    if (!p.libre) next[other] = opposite(offset, handles[other]);
+    this.change(() => (this.points[index] = { ...p, entree: next.entree, sortie: next.sortie }));
+    this.draw();
+    return { ok: true, message: `Poignée du point ${index + 1} : ${num(offset.x)} ; ${num(offset.y)} mm${p.libre ? '' : ' (l’autre suit)'}` };
   }
 
   private insert(): Feedback {
@@ -307,6 +366,10 @@ export class SketchEditor {
     const step = STEPS[this.stepIndex];
     const dx = direction === 'gauche' ? -step : direction === 'droite' ? step : 0;
     const dy = direction === 'bas' ? -step : direction === 'haut' ? step : 0;
+    if (this.handle !== null) {
+      const h = pointHandles(this.points, index)![this.handle];
+      return this.moveHandle({ x: round(h.x + dx), y: round(h.y + dy) });
+    }
     this.change(() => {
       const p = this.points[index];
       this.points[index] = { ...p, x: round(p.x + dx), y: round(p.y + dy) };
@@ -376,6 +439,26 @@ export class SketchEditor {
     return { x: round(Math.round(p.x / step) * step), y: round(Math.round(p.y / step) * step) };
   }
 
+  /** Poignée visée du point choisi (seules ses poignées sont montrées). */
+  private hitHandle(event: MouseEvent): HandleSide | null {
+    if (this.selected === null || this.mode !== 'modifier') return null;
+    const handles = pointHandles(this.points, this.selected);
+    if (!handles) return null;
+    const rect = this.svg.getBoundingClientRect();
+    const p = this.points[this.selected];
+    let best: HandleSide | null = null;
+    let bestDistance = HIT_PX;
+    for (const side of ['entree', 'sortie'] as const) {
+      const [x, y] = this.toPx({ x: p.x + handles[side].x, y: p.y + handles[side].y }, rect);
+      const d = Math.hypot(x - (event.clientX - rect.left), y - (event.clientY - rect.top));
+      if (d <= bestDistance) {
+        best = side;
+        bestDistance = d;
+      }
+    }
+    return best;
+  }
+
   private hit(event: MouseEvent): number | null {
     const rect = this.svg.getBoundingClientRect();
     let best: number | null = null;
@@ -435,9 +518,27 @@ export class SketchEditor {
         parts.push(`<polyline class="pen-preview" points="${lx},${ly} ${px},${py} ${fx},${fy}"/>`);
       }
       parts.push(`<circle class="cursor" cx="${px}" cy="${py}" r="6"/>`);
-      if (this.mode === 'modifier' && this.selected !== null) {
+      if (this.mode === 'modifier' && this.selected !== null && this.handle === null) {
         const [sx, sy] = this.toPx(this.points[this.selected], rect);
         parts.push(`<line class="move-preview" x1="${sx}" y1="${sy}" x2="${px}" y2="${py}"/>`);
+      }
+    }
+    // Poignées du point choisi (lissé) : traits jusqu'à deux carrés.
+    const handles = this.selected !== null && this.mode === 'modifier' ? pointHandles(this.points, this.selected) : null;
+    if (handles && this.selected !== null) {
+      const p = this.points[this.selected];
+      const [px, py] = this.toPx(p, rect);
+      for (const side of ['entree', 'sortie'] as const) {
+        const [hx, hy] = this.toPx({ x: p.x + handles[side].x, y: p.y + handles[side].y }, rect);
+        parts.push(`<line class="handle-line" x1="${px}" y1="${py}" x2="${hx}" y2="${hy}"/>`);
+        const size = side === this.handle ? 20 : 16;
+        parts.push(`<rect class="handle${side === this.handle ? ' selected' : ''}" x="${hx - size / 2}" y="${hy - size / 2}" width="${size}" height="${size}"/>`);
+      }
+      if (this.handle && this.pointer) {
+        const h = handles[this.handle];
+        const [hx, hy] = this.toPx({ x: p.x + h.x, y: p.y + h.y }, rect);
+        const [mx, my] = this.toPx(this.pointer, rect);
+        parts.push(`<line class="move-preview" x1="${hx}" y1="${hy}" x2="${mx}" y2="${my}"/>`);
       }
     }
     this.points.forEach((p, i) => {
@@ -491,6 +592,13 @@ export class SketchEditor {
     }
     this.renderer.render(this.scene3d!, this.camera3d!);
   }
+}
+
+/** Direction opposée à `toward`, longueur de `keep` (poignées alignées). */
+function opposite(toward: Vec2, keep: Vec2): Vec2 {
+  const length = Math.hypot(toward.x, toward.y) || 1;
+  const size = Math.hypot(keep.x, keep.y) || length;
+  return { x: round((-toward.x / length) * size), y: round((-toward.y / length) * size) };
 }
 
 function separator(): HTMLElement {

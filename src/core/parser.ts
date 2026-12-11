@@ -3,6 +3,7 @@
  * en actions. Pensé pour Dragon : insensible aux accents, à la casse,
  * à la ponctuation ajoutée, et accepte les nombres écrits en lettres.
  */
+import type { Point2 } from './profile';
 import type { ShapeKind, Vec3 } from './document';
 import type { DesignsTab, PageOp } from './designs';
 import { SHAPE_WORDS } from './shapes';
@@ -69,7 +70,7 @@ export type Action =
   /** Éditeur d'esquisse (extrusion) : ouvrir, outils, points, vue, terminer. */
   | { type: 'sketch'; op: SketchOp }
   /** Extrusion sélectionnée : nouveau contour (x y en mm, point après point). */
-  | { type: 'profile'; points: { x: number; y: number; lisse?: boolean }[] }
+  | { type: 'profile'; points: Point2[] }
   | { type: 'align'; axis: Axis; to: AlignTo }
   /** Répartit la sélection (au moins trois formes) à espaces égaux le long d'un axe. */
   | { type: 'distribute'; axis: Axis }
@@ -104,7 +105,7 @@ export type ColorTab = 'predefinies' | 'personnalise';
 /** Ce qu'on demande au panneau des couleurs : un onglet, le mode RGB/HSB, copier ou saisir le code. */
 /** Opérations de l'éditeur d'esquisse (« esquisse plume », « esquisse lisse »…). */
 export const SKETCH_OPS = [
-  'ouvrir', 'terminer', 'abandonner', 'plume', 'modifier', 'anguleux', 'lisse', 'inserer', 'supprimer', 'retirer',
+  'ouvrir', 'terminer', 'abandonner', 'plume', 'modifier', 'anguleux', 'lisse', 'deconnecter', 'inserer', 'supprimer', 'retirer',
   'annuler', 'retablir', 'zoomplus', 'zoommoins', 'accueil', 'cadrer', 'grille', 'gauche', 'droite', 'haut', 'bas',
   'suivant', 'precedent', 'effacer',
 ] as const;
@@ -594,7 +595,7 @@ export const HELP_TEXT = [
   'Verrou et visibilité : Ctrl+L verrouiller / déverrouiller · Ctrl+H masquer · Ctrl+Maj+H afficher les formes masquées',
   'Outils : C couleurs (P prédéfinies / personnalisé, T transparent, U multicolore ; onglet Personnalisé : 7 8 9 augmentent, 4 5 6 diminuent, Maj de 10, K RGB / HSB, I code HEX, J copier) · L aligner (puis 1 à 9, ou X Y Z pour répartir à espaces égaux trois formes ou plus) · M miroir (puis X, Y, Z) · O propriétés de la forme (côtés, biseau, rayon… ; 7 8 9 / 4 5 6, Maj grand pas) · Échap ferme le panneau',
   'Forme : H perçage · S solide · flèches déplacer du pas choisi · Ctrl+↑ / Ctrl+↓ monter / descendre',
-  'Extrusion et pivot (profil tourné autour de l’axe vert, à sa droite) : K modifier l’esquisse (plein écran) · P plume (chaque clic ajoute un point, clic sur le point 1 pour fermer) · A modifier (clic sur un point puis clic où le mettre, ou flèches) · 1 anguleux · 2 lissé · I insérer · Suppr supprimer le point · Retour arrière retirer le dernier · N / Maj+N point suivant / précédent · G pas de grille · F cadrer · + / − zoom · Ctrl+Z / Ctrl+Y · Échap ou Entrée terminer · Maj+Échap abandonner',
+  'Extrusion et pivot (profil tourné autour de l’axe vert, à sa droite) : K modifier l’esquisse (plein écran) · P plume (chaque clic ajoute un point, clic sur le point 1 pour fermer) · A modifier (clic sur un point puis clic où le mettre, ou flèches) · 1 anguleux · 2 lissé · 3 poignées déconnectées (sur un point lissé, ses deux poignées carrées règlent la courbe : clic sur une poignée puis clic où la mettre, ou flèches) · I insérer · Suppr supprimer le point · Retour arrière retirer le dernier · N / Maj+N point suivant / précédent · G pas de grille · F cadrer · + / − zoom · Ctrl+Z / Ctrl+Y · Échap ou Entrée terminer · Maj+Échap abandonner',
   'Tourner de l’angle choisi : R / Maj+R autour de la verticale · T / Maj+T autour de x · G / Maj+G autour de y · Alt+R remettre droit',
   'Vue : F cadrer · Origine accueil · + / − zoom · 1 dessus · 2 face · 3 côté · 5 vue 2D ou perspective · V directions (chiffres du pavé, Maj en plongée, Alt par en dessous)',
   'Bibliothèque : B afficher ou masquer · glisser une forme dans la scène pour la poser à l\'endroit voulu (sur le plan ou sur une forme), clic : à une place libre · F1 cette aide',
@@ -709,12 +710,22 @@ function parseTools(tokens: string[]): Action | string | null {
   }
   // « profil 0 0 20 0 10 15 lisse » : paires x y en mm ; « lisse » après un point l'arrondit.
   if (tokens[0] === 'profil' && tokens.length > 1 && tokens[1] !== 'retirer') {
-    const points: { x: number; y: number; lisse?: boolean }[] = [];
+    const points: Point2[] = [];
     const usage = 'Profil : des paires x y en mm, par exemple « profil 0 0 20 0 10 15 lisse »';
     for (let i = 1; i < tokens.length; ) {
-      if (tokens[i] === 'lisse' || tokens[i] === 'l') {
-        if (points.length === 0) return usage;
-        points[points.length - 1].lisse = true;
+      // Après un point : « lisse », « libre » (poignées déconnectées), « poignees ex ey sx sy ».
+      if (['lisse', 'l', 'libre', 'poignees'].includes(tokens[i])) {
+        const last = points[points.length - 1];
+        if (!last) return usage;
+        last.lisse = true;
+        if (tokens[i] === 'libre') last.libre = true;
+        if (tokens[i] === 'poignees') {
+          const v = tokens.slice(i + 1, i + 5).map(Number);
+          if (v.length < 4 || !v.every(Number.isFinite)) return usage;
+          last.entree = { x: v[0], y: v[1] };
+          last.sortie = { x: v[2], y: v[3] };
+          i += 4;
+        }
         i++;
         continue;
       }

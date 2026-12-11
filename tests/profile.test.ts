@@ -76,3 +76,25 @@ describe('pivot', () => {
     expect(opened).toEqual(['ouvrir pivot']);
   });
 });
+
+describe('poignées des points lissés', () => {
+  it('poignées réglées : la courbe part dans leur direction, gardées par la phrase', async () => {
+    const { sampleProfile, pointHandles } = await import('../src/core/profile');
+    const pts = [{ x: 0, y: 0 }, { x: 10, y: 0, lisse: true, entree: { x: 0, y: -3 }, sortie: { x: 0, y: 3 } }, { x: 0, y: 10 }];
+    expect(pointHandles(pts, 1)!.sortie).toEqual({ x: 0, y: 3 });
+    const s = sampleProfile(pts, 10);
+    // juste après le point 2, la courbe monte (sortie verticale)
+    const after = s[s.findIndex((p) => p.x === 10 && p.y === 0) + 1];
+    expect(after.x).toBeGreaterThan(9.5);
+    expect(after.y).toBeGreaterThan(0);
+    const editor = new Editor();
+    editor.runText('extrusion');
+    expect(editor.runText('profil 0 0 10 0 libre poignees -3 0 0 3 0 10').ok).toBe(true);
+    expect(editor.doc.get(1)!.profil![1]).toEqual({ x: 10, y: 0, lisse: true, libre: true, entree: { x: -3, y: 0 }, sortie: { x: 0, y: 3 } });
+  });
+
+  it('sans réglage : poignées parallèles aux voisins (comme avant)', async () => {
+    const { pointHandles } = await import('../src/core/profile');
+    expect(pointHandles([{ x: 0, y: 0 }, { x: 10, y: 0, lisse: true }, { x: 10, y: 12 }], 1)).toEqual({ entree: { x: -10 / 6, y: -2 }, sortie: { x: 10 / 6, y: 2 } });
+  });
+});

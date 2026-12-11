@@ -1184,6 +1184,36 @@ button {
   outline: none;
 }
 
+/* Rotation : flèche par axe (lettre de l'axe), puis angles en cercle. */
+.tool-handle[data-kind^='rotate'] {
+  border-color: #8a4fd8;
+  color: #4b2386;
+}
+
+.tool-handle[data-kind^='rotate'] .handle-text {
+  font-size: 18px;
+  line-height: 1;
+}
+
+.tool-handle[data-kind='rotate-angle'] {
+  width: auto;
+  min-width: var(--target);
+  padding: 2px 6px;
+}
+
+.tool-handle[data-kind='rotate-angle'] .handle-key {
+  display: none;
+}
+
+.tool-handle[data-kind='rotate-angle'] .handle-text {
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.tool-handle[data-kind^='rotate'][aria-pressed='true'] {
+  background: #efe5fc;
+}
+
 /* Avec les poignées dans la vue, les panneaux Aligner et Miroir se font petits. */
 .tool-panel[data-tool='aligner'],
 .tool-panel[data-tool='miroir'] {
@@ -1476,6 +1506,22 @@ body.sketching .command-output {
 }
 
 .sketch-canvas .point.selected {
+  fill: #ffd84d;
+  stroke: var(--text);
+}
+
+.sketch-canvas .handle-line {
+  stroke: #8a4fd8;
+  stroke-width: 1.5;
+}
+
+.sketch-canvas .handle {
+  fill: #fff;
+  stroke: #8a4fd8;
+  stroke-width: 2.5;
+}
+
+.sketch-canvas .handle.selected {
   fill: #ffd84d;
   stroke: var(--text);
 }

@@ -1,4 +1,4 @@
-import { isProfileKind, normalizeSketch, sketchProblem } from './profile';
+import { isProfileKind, normalizeSketch, sketchProblem, type Point2 } from './profile';
 import { encodeStl, fileName } from './stl';
 import { AddShape, DuplicateShapes, GroupShapes, KIND_NAMES, MoveShapes, RemoveShapes, ReplaceScene, UngroupShapes, UpdateShapes, defaultShape } from './commands';
 import { newDesignId, type DesignStore, type PageOp } from './designs';
@@ -370,7 +370,7 @@ export class Editor {
    * croisement ; à droite de l'axe pour un pivot), ramenée à sa place (voir normalizeSketch) ;
    * l'encombrement de la forme suit l'esquisse.
    */
-  setProfile(points: { x: number; y: number; lisse?: boolean }[]): Feedback {
+  setProfile(points: Point2[]): Feedback {
     const shapes = this.selectedShapes().filter((s) => isProfileKind(s.kind));
     if (shapes.length !== 1) return { ok: false, message: 'Sélectionnez une extrusion ou un pivot (un seul)' };
     const shape = shapes[0];

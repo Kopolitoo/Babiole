@@ -7,6 +7,31 @@ export interface Point2 {
   y: number;
   /** Point lissé : la courbe y passe en douceur (sinon, angle vif). */
   lisse?: boolean;
+  /**
+   * Poignées d'un point lissé réglées à la main (décalages en mm depuis le point) : `entree`
+   * vers le point précédent, `sortie` vers le suivant. Absentes : réglées d'après les voisins.
+   */
+  entree?: Vec2;
+  sortie?: Vec2;
+  /** Poignées déconnectées : chacune garde sa direction (sinon elles restent alignées). */
+  libre?: boolean;
+}
+
+export interface Vec2 {
+  x: number;
+  y: number;
+}
+
+/** Poignées d'un point lissé (réglées, sinon parallèles à ses deux voisins), ou null. */
+export function pointHandles(points: readonly Point2[], i: number): { entree: Vec2; sortie: Vec2 } | null {
+  const p = points[i];
+  if (!p?.lisse) return null;
+  if (p.entree && p.sortie) return { entree: p.entree, sortie: p.sortie };
+  const n = points.length;
+  const a = points[(i - 1 + n) % n];
+  const c = points[(i + 1) % n];
+  const t = { x: (c.x - a.x) / 6, y: (c.y - a.y) / 6 };
+  return { entree: { x: -t.x, y: -t.y }, sortie: t };
 }
 
 /** Profil de départ : une petite maison (20 × 20 mm). */
@@ -67,9 +92,23 @@ export function normalizeSketch(
   const { min, max } = profileBounds(sampleProfile(points, quality));
   const round = (n: number) => Math.round(n * 1000) / 1000 + 0;
   const dx = kind === 'pivot' ? 0 : min.x;
-  const profil = points.map((p) => ({ x: round(p.x - dx), y: round(p.y - min.y), ...(p.lisse ? { lisse: true } : {}) }));
+  const profil = points.map((p) => cleanPoint({ ...p, x: round(p.x - dx), y: round(p.y - min.y) }));
   if (kind === 'pivot') return { profil, size: { x: round(2 * max.x), y: round(2 * max.x), z: round(max.y - min.y) } };
   return { profil, size: { x: round(max.x - min.x), y: round(max.y - min.y) } };
+}
+
+/** Point sans champs inutiles (poignées seulement sur un point lissé), décalages arrondis. */
+export function cleanPoint(p: Point2): Point2 {
+  const round = (n: number) => Math.round(n * 1000) / 1000 + 0;
+  const out: Point2 = { x: p.x, y: p.y };
+  if (!p.lisse) return out;
+  out.lisse = true;
+  if (p.entree && p.sortie) {
+    out.entree = { x: round(p.entree.x), y: round(p.entree.y) };
+    out.sortie = { x: round(p.sortie.x), y: round(p.sortie.y) };
+  }
+  if (p.libre) out.libre = true;
+  return out;
 }
 
 export function profileBounds(points: readonly Point2[]): { min: Point2; max: Point2 } {
@@ -136,19 +175,12 @@ export function profileProblem(given: readonly Point2[], quality = 12): string |
 
 /**
  * Contour réellement extrudé : les côtés qui touchent un point lissé deviennent des courbes
- * (Bézier cubiques, tangente au point lissé parallèle à ses deux voisins), découpées en
+ * (Bézier cubiques ; au point lissé, ses poignées : voir pointHandles), découpées en
  * `quality` segments ; les côtés entre deux angles vifs restent droits.
  */
 export function sampleProfile(points: readonly Point2[], quality: number): Point2[] {
   const n = points.length;
   if (!points.some((p) => p.lisse)) return points.map(({ x, y }) => ({ x, y }));
-  const tangent = (i: number): Point2 => {
-    const p = points[i];
-    if (!p.lisse) return { x: 0, y: 0 };
-    const a = points[(i - 1 + n) % n];
-    const c = points[(i + 1) % n];
-    return { x: (c.x - a.x) / 2, y: (c.y - a.y) / 2 };
-  };
   const out: Point2[] = [];
   const steps = Math.max(1, Math.round(quality));
   for (let i = 0; i < n; i++) {
@@ -156,10 +188,10 @@ export function sampleProfile(points: readonly Point2[], quality: number): Point
     const p3 = points[(i + 1) % n];
     out.push({ x: p0.x, y: p0.y });
     if (!p0.lisse && !p3.lisse) continue;
-    const t0 = tangent(i);
-    const t1 = tangent((i + 1) % n);
-    const p1 = { x: p0.x + t0.x / 3, y: p0.y + t0.y / 3 };
-    const p2 = { x: p3.x - t1.x / 3, y: p3.y - t1.y / 3 };
+    const out0 = pointHandles(points, i)?.sortie ?? { x: 0, y: 0 };
+    const in3 = pointHandles(points, (i + 1) % n)?.entree ?? { x: 0, y: 0 };
+    const p1 = { x: p0.x + out0.x, y: p0.y + out0.y };
+    const p2 = { x: p3.x + in3.x, y: p3.y + in3.y };
     for (let k = 1; k < steps; k++) {
       const t = k / steps;
       const u = 1 - t;

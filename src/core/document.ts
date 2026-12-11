@@ -3,6 +3,7 @@
  * Unités en millimètres. Axe Z vers le haut, comme dans Tinkercad.
  */
 
+import type { Point2 } from './profile';
 import { withStandardSize } from './shapeParams';
 
 export type ShapeKind =
@@ -86,7 +87,7 @@ export interface Shape {
    * biseau et segments d'un cylindre… Absentes = forme habituelle.
    */
   /** Extrusion : contour en mm (vu de dessus) ; pivot : profil vu de côté (axe en x = 0). Absent = profil de départ. */
-  profil?: { x: number; y: number; lisse?: boolean }[];
+  profil?: Point2[];
   parametres?: Partial<Record<'rayon' | 'etapes' | 'cotes' | 'biseau' | 'segments' | 'sommet' | 'epaisseur' | 'plat' | 'bords' | 'dents' | 'alesage' | 'module' | 'taille' | 'jeu' | 'qualite' | 'echellehaut' | 'echellebas' | 'torsion' | 'debut' | 'balayage', number>>;
 }
 
