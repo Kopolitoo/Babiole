@@ -193,6 +193,72 @@ describe('editableShape', () => {
   });
 });
 
+describe('editableShape : propriétés Tinkercad', () => {
+  const upright = (s: number) => [s, 0, 0, 0, 0, 0, s, 0, 0, -s, 0, 0, 0, 0, 0, 1];
+
+  it('reprend côtés, biseau, arrondi et rayons (mis à l’échelle)', () => {
+    const cyl = { $id: 'c', dataType: 'preset', params: { id: 'cylinder', radiusBottom: 10, height: 20, radialSegments: '64', bevel: 1, bevelSegments: 10 } };
+    expect(editableShape(cyl, upright(2))).toMatchObject({ kind: 'cylindre', parametres: { cotes: 64, biseau: 2, segments: 10 } });
+    const box = { $id: 'b', dataType: 'preset', params: { id: 'box', radius: 3, step: 4 } };
+    expect(editableShape(box, upright(1))).toMatchObject({ kind: 'boite', parametres: { rayon: 3, etapes: 4 } });
+    // Cône évasé vers le haut : la largeur suit le sommet, la base devient une propriété.
+    const cone = { $id: 'k', dataType: 'preset', params: { id: 'cone', radiusBottom: 1.7, radiusTop: 3, height: 2.5, radialSegments: 64 } };
+    expect(editableShape(cone, upright(1))).toMatchObject({ kind: 'cone', size: { x: 6, y: 6, z: 2.5 }, parametres: { sommet: 3, bas: 1.7, cotes: 64 } });
+    const octo = { $id: 'o', dataType: 'preset', params: { id: 'polygon', radius: 10, radialSegments: 8 } };
+    expect(editableShape(octo, upright(1))).toMatchObject({ kind: 'prisme', parametres: { cotes: 8 } });
+    const torus = { $id: 't', dataType: 'preset', params: { id: 'torus', radius: 10, tube: 1.5 } };
+    expect(editableShape(torus, upright(1))).toMatchObject({ kind: 'tore', size: { x: 23, y: 23, z: 3 } });
+    const tube = { $id: 'u', dataType: 'preset', params: { id: 'tube2', radius: 4, thickness: 1.2, height: 10 } };
+    expect(editableShape(tube, upright(1))).toMatchObject({ kind: 'tube', parametres: { epaisseur: 1.2 } });
+  });
+
+  it('esquisse Tinkercad → extrusion (y retourné, mm = pixels / 10), courbes comprises', () => {
+    const seg = (x: number, y: number, hin = [0, 0], hout = [0, 0]) => ({ point: [x, y], handleIn: hin, handleOut: hout });
+    const node = {
+      $id: 's',
+      dataType: 'preset',
+      params: { id: 'sketch', height: 10, pixelDensity: 10, sketchData: [{ pathType: 'path', closed: true, segments: [seg(0, 0), seg(200, 0, [0, 0], [0, -50]), seg(200, -100, [0, 50], [0, 0]), seg(0, -100)] }] },
+    };
+    const shape = editableShape(node, upright(1))!;
+    expect(shape.kind).toBe('extrusion');
+    expect(shape.profil![1]).toEqual({ x: 20, y: 0, lisse: true, entree: { x: 0, y: 0 }, sortie: { x: 0, y: 5 }, libre: true });
+    expect(shape.size).toMatchObject({ x: 20, z: 10 });
+  });
+
+  it('esquisse de révolution → pivot (profil à gauche de l’axe, angle décalé de 90°)', () => {
+    const seg = (x: number, y: number) => ({ point: [x, y] });
+    const node = {
+      $id: 'r',
+      dataType: 'preset',
+      params: { id: 'sketchRevolve', start: 45, sweep: 45, segments: 64, pixelDensity: 10, sketchData: [{ pathType: 'path', closed: true, segments: [seg(0, 0), seg(-100, 0), seg(-100, -200), seg(0, -200)] }] },
+    };
+    expect(editableShape(node, upright(1))).toMatchObject({ kind: 'pivot', size: { x: 20, y: 20, z: 20 }, parametres: { debut: 135, balayage: 45, cotes: 64 } });
+  });
+
+  it('sphère déformée de travers : ellipsoïde tourné, mêmes points', async () => {
+    const sphere = { $id: 'e', dataType: 'preset', params: { id: 'sphere', radius: 10 } };
+    // Étirée de 2 selon x du monde après une rotation de 30° autour de y local : cisaillement.
+    const c = Math.cos(Math.PI / 6), sn = Math.sin(Math.PI / 6);
+    // Colonnes : x local → (c, s, 0), y local → z, z local → (s, −c, 0), puis x du monde × 2.
+    const m = [2 * c, sn, 0, 0, 0, 0, 1, 0, 2 * sn, -c, 0, 0, 1, 2, 3, 1];
+    const shape = editableShape(sphere, m)!;
+    expect(shape.kind).toBe('sphere');
+    const sizes = [shape.size.x, shape.size.y, shape.size.z].sort((a, b) => a - b);
+    expect(sizes[0]).toBeCloseTo(20, 2);
+    expect(sizes[2]).toBeCloseTo(40, 2);
+    // Un point de la sphère, transformé par la matrice, est sur l'ellipsoïde Babiole.
+    const { rotationMatrix } = await import('../src/core/rotation');
+    const r = rotationMatrix(shape.rotation ?? { x: 0, y: 0, z: 0 });
+    const center = [shape.position.x, shape.position.y, shape.position.z + shape.size.z / 2];
+    for (const [lx, ly, lz] of [[10, 10, 0], [0, 20, 0], [0, 10, 10], [7.071, 17.071, 0]]) {
+      const w = [0, 1, 2].map((row) => m[row] * lx + m[4 + row] * ly + m[8 + row] * lz + m[12 + row] - center[row]);
+      const half = [shape.size.x / 2, shape.size.y / 2, shape.size.z / 2];
+      const q = [0, 1, 2].map((axis) => (w[0] * r[axis * 3] + w[1] * r[axis * 3 + 1] + w[2] * r[axis * 3 + 2]) / half[axis]);
+      expect(Math.hypot(...q)).toBeCloseTo(1, 3);
+    }
+  });
+});
+
 describe('convertNode', () => {
   const upright = [1, 0, 0, 0, 0, 0, 1, 0, 0, -1, 0, 0, 0, 0, 0, 1];
   const moved = (x: number) => [...upright.slice(0, 12), x, 0, 0, 1];

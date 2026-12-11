@@ -1,18 +1,21 @@
 /**
  * Conversion d'une forme Tinkercad en forme Babiole modifiable, quand c'est possible :
- * forme de base connue, agrandie, déplacée et tournée (sans miroir ni déformation).
+ * forme de base connue (avec ses propriétés : côtés, biseau, arrondi, rayons…), agrandie,
+ * déplacée et tournée (sans déformation de travers).
  * Le reste (groupes avec perçages, générateurs, textes…) devient un objet importé
  * (maillage), calculé par la vue.
  */
 import type { Shape, ShapeInit, ShapeKind, Vec3 } from './document';
 import { eulerFromMatrix, isRotated } from './rotation';
+import { normalizeSketch, profileBounds, sampleProfile, sketchProblem, type Point2 } from './profile';
 import { shapeSpec } from './shapes';
+import type { ParamKey } from './shapeParams';
 import { decodePositions, encodePositions } from './meshData';
 import { IDENTITY, multiply, type Mat4, type TcDesignFile, type TcNode } from './tinkercad';
 import { boundsOf } from './transform';
 
 const num = (params: Record<string, unknown>, key: string, fallback: number): number => {
-  const v = params[key];
+  const v = typeof params[key] === 'string' ? Number(params[key]) : params[key];
   return typeof v === 'number' && Number.isFinite(v) ? v : fallback;
 };
 
@@ -24,36 +27,139 @@ const centered = (x: number, y: number, z: number): Box3 => ({ min: [-x / 2, 0, 
 const close = (a: number, b: number) => Math.abs(a - b) <= 1e-6 * Math.max(1, Math.abs(a), Math.abs(b));
 
 /**
- * Forme Babiole équivalente et encombrement local exact de la forme Tinkercad (le même
- * que celui de la géométrie que Babiole met à l'échelle), ou null si Babiole n'a pas
- * cette forme : une simple mise à l'échelle par axe doit suffire à passer de l'une à l'autre.
+ * Forme Babiole équivalente à une forme de base Tinkercad :
+ * - `box` : encombrement local exact (celui de la géométrie que Babiole met à l'échelle) ;
+ * - `counts` : propriétés sans unité (côtés, étapes, segments), reprises telles quelles ;
+ * - `lengths` : propriétés en mm du repère local (biseau, rayons…), mises à l'échelle de la forme.
  */
-function localShape(node: TcNode): { kind: ShapeKind; box: Box3 } | null {
+interface LocalShape {
+  kind: ShapeKind;
+  box: Box3;
+  counts?: Partial<Record<ParamKey, number>>;
+  lengths?: Partial<Record<ParamKey, number>>;
+  /** Esquisse d'une extrusion ou d'un pivot (mm, déjà à la place voulue par Babiole). */
+  profil?: Point2[];
+}
+
+interface TcSketchSegment {
+  point?: number[];
+  handleIn?: number[];
+  handleOut?: number[];
+}
+
+/**
+ * Points d'une esquisse Tinkercad (un seul contour fermé, sans trou) en mm, repère de
+ * l'esquisse : y vers le bas comme à l'écran, poignées relatives au point. `flip` change le
+ * signe de x et de y ; null si l'esquisse n'est pas un simple contour.
+ */
+function sketchPoints(params: Record<string, unknown>, flipX: boolean): Point2[] | null {
+  const paths = params.sketchData;
+  if (!Array.isArray(paths) || paths.length !== 1) return null;
+  const path = paths[0] as { pathType?: string; segments?: TcSketchSegment[]; closed?: boolean; matrix?: number[]; modifiers?: Record<string, { enabled?: boolean }> };
+  if (path.pathType !== 'path' || path.closed === false || !Array.isArray(path.segments)) return null;
+  if (Object.values(path.modifiers ?? {}).some((m) => m?.enabled !== false)) return null;
+  const [a, b, c, d, e, f] = Array.isArray(path.matrix) && path.matrix.length === 6 ? path.matrix : [1, 0, 0, 1, 0, 0];
+  const density = num(params, 'pixelDensity', 10) || 10;
+  const sx = flipX ? -1 : 1;
+  const round = (v: number) => Math.round(v * 10000) / 10000 + 0;
+  // Esquisse → Babiole : x (signe selon le cas) et y retourné (y vers le haut), en mm.
+  const toMm = (x: number, y: number, move: boolean): Point2 => {
+    const tx = a * x + c * y + (move ? e : 0);
+    const ty = b * x + d * y + (move ? f : 0);
+    return { x: round((sx * tx) / density), y: round(-ty / density) };
+  };
+  const points: Point2[] = [];
+  for (const segment of path.segments) {
+    const [x, y] = segment.point ?? [];
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
+    const at = toMm(x, y, true);
+    const hin = toMm(segment.handleIn?.[0] ?? 0, segment.handleIn?.[1] ?? 0, false);
+    const hout = toMm(segment.handleOut?.[0] ?? 0, segment.handleOut?.[1] ?? 0, false);
+    const last = points[points.length - 1];
+    // Point répété (Tinkercad en garde parfois deux au même endroit) : on fusionne leurs poignées.
+    if (last && last.x === at.x && last.y === at.y) {
+      last.sortie = hout;
+      continue;
+    }
+    points.push({ ...at, entree: hin, sortie: hout });
+  }
+  if (points.length > 1) {
+    const first = points[0];
+    const last = points[points.length - 1];
+    if (first.x === last.x && first.y === last.y) {
+      first.entree = last.entree;
+      points.pop();
+    }
+  }
+  const zero = (v: Point2 | undefined) => !v || (v.x === 0 && v.y === 0);
+  return points.map(({ x, y, entree, sortie }) => {
+    if (zero(entree) && zero(sortie)) return { x, y };
+    // Poignées alignées (sens opposés) : liées comme dans Tinkercad ; sinon indépendantes.
+    const aligned = !zero(entree) && !zero(sortie) && Math.abs(entree!.x * sortie!.y - entree!.y * sortie!.x) < 1e-6 && entree!.x * sortie!.x + entree!.y * sortie!.y < 0;
+    return { x, y, lisse: true, entree: { x: entree!.x, y: entree!.y }, sortie: { x: sortie!.x, y: sortie!.y }, ...(aligned ? {} : { libre: true }) };
+  });
+}
+
+/** Côtés d'un cylindre, d'un cône… : Tinkercad en met parfois plus que Babiole (128 au plus). */
+const sides = (n: number) => Math.min(128, Math.max(3, Math.round(n)));
+
+/** Encombrement d'un prisme à n côtés de rayon r (sommets en x = r·sin, z = r·cos), base en y = 0. */
+function prismBox(r: number, n: number, h: number): Box3 {
+  const xs: number[] = [];
+  const zs: number[] = [];
+  for (let k = 0; k < n; k++) {
+    const a = (2 * Math.PI * k) / n;
+    xs.push(r * Math.sin(a));
+    zs.push(r * Math.cos(a));
+  }
+  return { min: [Math.min(...xs), 0, Math.min(...zs)], max: [Math.max(...xs), h, Math.max(...zs)] };
+}
+
+/**
+ * Forme Babiole équivalente et ses propriétés, ou null si Babiole n'a pas cette forme : une
+ * simple mise à l'échelle par axe doit suffire à passer de l'une à l'autre.
+ */
+function localShape(node: TcNode): LocalShape | null {
   if (node.dataType !== 'preset') return null;
   const params = node.params ?? {};
-  const segments = num(params, 'radialSegments', 32);
+  const bevel = num(params, 'bevel', 0);
+  const bevelParams = (bevelSegments: number): Pick<LocalShape, 'counts' | 'lengths'> =>
+    bevel > 0 ? { lengths: { biseau: bevel }, counts: { segments: Math.min(10, Math.max(1, Math.round(bevelSegments))) } } : {};
   switch (String(params.id ?? '')) {
-    case 'box':
-      return { kind: 'boite', box: centered(num(params, 'width', 20), num(params, 'height', 20), num(params, 'depth', 20)) };
+    case 'box': {
+      const w = num(params, 'width', 20), h = num(params, 'height', 20), d = num(params, 'depth', 20);
+      const radius = num(params, 'radius', 0);
+      return {
+        kind: 'boite',
+        box: centered(w, h, d),
+        ...(radius > 0 ? { lengths: { rayon: radius }, counts: { etapes: Math.min(20, Math.max(1, Math.round(num(params, 'step', 10)))) } } : {}),
+      };
+    }
     case 'cylinder': {
       const rb = num(params, 'radiusBottom', 10);
-      if (!close(num(params, 'radiusTop', rb), rb) || segments < 16) return null;
-      return { kind: 'cylindre', box: centered(2 * rb, num(params, 'height', 20), 2 * rb) };
+      if (!close(num(params, 'radiusTop', rb), rb)) return null;
+      const b = bevelParams(num(params, 'bevelSegments', 1));
+      return { kind: 'cylindre', box: centered(2 * rb, num(params, 'height', 20), 2 * rb), counts: { cotes: sides(num(params, 'radialSegments', 32)), ...b.counts }, lengths: b.lengths };
     }
     case 'cone': {
       const rb = num(params, 'radiusBottom', 10);
-      if (num(params, 'radiusTop', 0) !== 0 || segments < 16) return null;
-      return { kind: 'cone', box: centered(2 * rb, num(params, 'height', 20), 2 * rb) };
+      const rt = num(params, 'radiusTop', 0);
+      const r = Math.max(rb, rt);
+      if (r <= 0) return null;
+      // Le plus grand des deux rayons fait la largeur ; l'autre devient une propriété.
+      const lengths: Partial<Record<ParamKey, number>> = {};
+      if (rt > 0) lengths.sommet = rt;
+      if (rb < r) lengths.bas = rb;
+      return { kind: 'cone', box: centered(2 * r, num(params, 'height', 20), 2 * r), counts: { cotes: sides(num(params, 'radialSegments', 32)) }, lengths };
     }
     case 'polygon': {
-      // Prisme hexagonal seulement (sommets en x = r·sin, z = r·cos).
-      if (num(params, 'radialSegments', 6) !== 6) return null;
-      const r = num(params, 'radius', 10);
-      return { kind: 'prisme', box: centered(2 * r * Math.sin(Math.PI / 3), num(params, 'height', 20), 2 * r) };
+      const n = sides(num(params, 'radialSegments', 6));
+      const b = bevelParams(num(params, 'bevelSegments', 1));
+      return { kind: 'prisme', box: prismBox(num(params, 'radius', 10), n, num(params, 'height', 20)), counts: { cotes: n, ...b.counts }, lengths: b.lengths };
     }
     case 'sphere': {
       const r = num(params, 'radius', 10);
-      return { kind: 'sphere', box: centered(2 * r, 2 * r, 2 * r) };
+      return { kind: 'sphere', box: centered(2 * r, 2 * r, 2 * r), counts: { etapes: Math.min(64, Math.max(4, Math.round(num(params, 'verticalSegments', 18)))) } };
     }
     case 'halfSphere': {
       const r = num(params, 'radius', 10);
@@ -68,16 +174,55 @@ function localShape(node: TcNode): { kind: ShapeKind; box: Box3 } | null {
       return { kind: 'paraboloide', box: centered(2 * r, num(params, 'height', 20), 2 * r) };
     }
     case 'torus': {
-      // Le tore de Babiole a les proportions par défaut (rayon 7,5, épaisseur 2,5).
+      // Le tore de Babiole se construit d'après son encombrement : diamètre extérieur, épaisseur du tube.
       const R = num(params, 'radius', 7.5), t = num(params, 'tube', 2.5);
-      if (!close(R / t, 3)) return null;
-      return { kind: 'tore', box: centered(2 * (R + t), 2 * t, 2 * (R + t)) };
+      if (t <= 0 || R <= 0) return null;
+      return {
+        kind: 'tore',
+        box: centered(2 * (R + t), 2 * t, 2 * (R + t)),
+        counts: { cotes: sides(num(params, 'radialSegments', 24) * 2), etapes: Math.min(64, Math.max(3, Math.round(num(params, 'tubularSegments', 24)))) },
+      };
     }
     case 'tube2': {
-      // Épaisseur relative du tube de Babiole : 2 mm pour un rayon de 10.
       const r = num(params, 'radius', 10), th = num(params, 'thickness', 2);
-      if (!close(th / r, 0.2)) return null;
-      return { kind: 'tube', box: centered(2 * r, num(params, 'height', 20), 2 * r) };
+      if (num(params, 'bevelSize', 0) > 0) return null;
+      return { kind: 'tube', box: centered(2 * r, num(params, 'height', 20), 2 * r), counts: { cotes: sides(num(params, 'segments', 64)) }, lengths: { epaisseur: Math.min(th, r) } };
+    }
+    case 'sketch': {
+      // Extrusion : esquisse dans le plan x z Tinkercad (z = y de l'esquisse), hauteur selon y.
+      if (num(params, 'topScale', 100) !== 100 || num(params, 'bottomScale', 100) !== 100 || num(params, 'twistAngle', 0) !== 0) return null;
+      const points = sketchPoints(params, false);
+      const quality = Math.min(48, Math.max(1, Math.round(num(params, 'curveSegments', 12))));
+      if (!points || sketchProblem('extrusion', points, quality)) return null;
+      const { min, max } = profileBounds(sampleProfile(points, quality));
+      return {
+        kind: 'extrusion',
+        // Babiole : y = −z Tinkercad.
+        box: { min: [min.x, 0, -max.y], max: [max.x, num(params, 'height', 10), -min.y] },
+        counts: quality !== 12 ? { qualite: quality } : {},
+        profil: normalizeSketch('extrusion', points, quality).profil,
+      };
+    }
+    case 'sketchRevolve': {
+      // Pivot : profil du côté x < 0 de l'esquisse, tourné autour de son axe x = 0 (y Tinkercad).
+      const points = sketchPoints(params, true);
+      const quality = Math.min(48, Math.max(1, Math.round(num(params, 'curveSegments', 12))));
+      if (!points || sketchProblem('pivot', points, quality)) return null;
+      const { min, max } = profileBounds(sampleProfile(points, quality));
+      const counts: Partial<Record<ParamKey, number>> = {
+        // L'angle 0 de Tinkercad est à 90° de celui de Babiole.
+        debut: (((Math.round(num(params, 'start', 0)) + 90) % 360) + 360) % 360,
+        balayage: Math.min(360, Math.max(1, Math.round(num(params, 'sweep', 360)))),
+        cotes: sides(num(params, 'segments', 32)),
+      };
+      if (quality !== 12) counts.qualite = quality;
+      return {
+        kind: 'pivot',
+        // Babiole ramène le pivot d'après le tour complet : boîte centrée sur l'axe.
+        box: { min: [-max.x, min.y, -max.x], max: [max.x, max.y, max.x] },
+        counts,
+        profil: normalizeSketch('pivot', points, quality).profil,
+      };
     }
     case 'pyramid':
       return num(params, 'side', 4) === 4 ? { kind: 'pyramide', box: centered(20, 20, 20) } : null;
@@ -108,7 +253,14 @@ export function editableShape(node: TcNode, world: Mat4): ShapeInit | null {
   const unit = cols.map((c, i) => c.map((v) => v / lengths[i]));
   let bx = unit[0];
   const by = unit[2].map((v) => -v), bz = unit[1];
-  if (Math.abs(dot(bx, by)) > 1e-4 || Math.abs(dot(bx, bz)) > 1e-4 || Math.abs(dot(by, bz)) > 1e-4) return null; // cisaillement
+  if (Math.abs(dot(bx, by)) > 1e-4 || Math.abs(dot(bx, bz)) > 1e-4 || Math.abs(dot(by, bz)) > 1e-4) {
+    // Cisaillement : impossible pour une forme Babiole, sauf la sphère (une sphère déformée de
+    // travers reste un ellipsoïde, que l'on retrouve par ses axes principaux).
+    return local.kind === 'sphere' ? shearedSphere(node, local, world) : null;
+  }
+  // Tore : Babiole le construit d'après son encombrement (tube rond) ; un tore Tinkercad étiré
+  // inégalement a un tube ovale, que Babiole ne sait pas faire.
+  if (local.kind === 'tore' && Math.max(...lengths) > 1.01 * Math.min(...lengths)) return null;
   const det = bx[0] * (by[1] * bz[2] - by[2] * bz[1]) - bx[1] * (by[0] * bz[2] - by[2] * bz[0]) + bx[2] * (by[0] * bz[1] - by[1] * bz[0]);
   // Forme retournée en miroir : on retourne son x, et la forme Babiole est marquée « miroir ».
   const mirrored = det < 0;
@@ -125,6 +277,15 @@ export function editableShape(node: TcNode, world: Mat4): ShapeInit | null {
   const c = [0, 1, 2].map((i) => (min[i] + max[i]) / 2);
   const center = [0, 1, 2].map((row) => world[12 + row] + world[row] * c[0] + world[4 + row] * c[1] + world[8 + row] * c[2]);
   const rotation = eulerFromMatrix([...bx, ...by, ...bz]);
+  // Propriétés : les longueurs suivent l'échelle de la forme (rayons du cône, épaisseur du tube :
+  // celle de x, Babiole les construisant sur la largeur puis étirant y ; biseau et arrondi : la
+  // plus petite des trois).
+  const parametres: Partial<Record<ParamKey, number>> = { ...local.counts };
+  const flat = lengths[0];
+  const least = Math.min(...lengths);
+  for (const [key, value] of Object.entries(local.lengths ?? {}) as [ParamKey, number][]) {
+    parametres[key] = round(value * (key === 'sommet' || key === 'bas' || key === 'epaisseur' ? flat : least));
+  }
   const color = node.tags?.renderingMaterial?.color;
   return {
     kind: local.kind,
@@ -133,7 +294,71 @@ export function editableShape(node: TcNode, world: Mat4): ShapeInit | null {
     color: typeof color === 'number' ? `#${color.toString(16).padStart(6, '0')}` : shapeSpec(local.kind).color,
     hole: node.tags?.volumePolarity === -1,
     ...(isRotated(rotation) ? { rotation } : {}),
+    ...(Object.keys(parametres).length > 0 ? { parametres } : {}),
+    ...(local.profil ? { profil: local.profil } : {}),
     ...(mirrored ? { miroir: true } : {}),
+    ...(isSeeThrough(node) ? { transparent: true } : {}),
+    ...(node.tags?.label ? { nom: node.tags.label } : {}),
+  };
+}
+
+/**
+ * Sphère déformée de travers : axes principaux de la matrice (décomposition en valeurs
+ * singulières, par la méthode de Jacobi sur MᵀM), puis ellipsoïde tourné.
+ */
+function shearedSphere(node: TcNode, local: LocalShape, world: Mat4): ShapeInit | null {
+  const m = [0, 1, 2].map((c) => world.slice(c * 4, c * 4 + 3)); // colonnes
+  const a = [0, 1, 2].map((i) => [0, 1, 2].map((j) => dot(m[i], m[j])));
+  const v = [[1, 0, 0], [0, 1, 0], [0, 0, 1]]; // v[ligne][colonne]
+  for (let sweep = 0; sweep < 50; sweep++) {
+    let off = 0;
+    for (let p = 0; p < 3; p++) for (let q = p + 1; q < 3; q++) off += a[p][q] * a[p][q];
+    if (off < 1e-20) break;
+    for (let p = 0; p < 3; p++) {
+      for (let q = p + 1; q < 3; q++) {
+        if (Math.abs(a[p][q]) < 1e-30) continue;
+        const theta = (a[q][q] - a[p][p]) / (2 * a[p][q]);
+        const t = Math.sign(theta || 1) / (Math.abs(theta) + Math.sqrt(theta * theta + 1));
+        const c = 1 / Math.sqrt(t * t + 1);
+        const sn = t * c;
+        for (let k = 0; k < 3; k++) {
+          const akp = a[k][p], akq = a[k][q];
+          a[k][p] = c * akp - sn * akq;
+          a[k][q] = sn * akp + c * akq;
+        }
+        for (let k = 0; k < 3; k++) {
+          const apk = a[p][k], aqk = a[q][k];
+          a[p][k] = c * apk - sn * aqk;
+          a[q][k] = sn * apk + c * aqk;
+        }
+        for (let k = 0; k < 3; k++) {
+          const vkp = v[k][p], vkq = v[k][q];
+          v[k][p] = c * vkp - sn * vkq;
+          v[k][q] = sn * vkp + c * vkq;
+        }
+      }
+    }
+  }
+  const sigma = [0, 1, 2].map((i) => Math.sqrt(Math.max(0, a[i][i])));
+  if (sigma.some((x) => x < 1e-9)) return null;
+  // Axe principal i dans le monde : M·vᵢ / σᵢ.
+  const axis = [0, 1, 2].map((i) => [0, 1, 2].map((row) => (m[0][row] * v[0][i] + m[1][row] * v[1][i] + m[2][row] * v[2][i]) / sigma[i]));
+  const bx = axis[0], bz = axis[1];
+  const by = [bz[1] * bx[2] - bz[2] * bx[1], bz[2] * bx[0] - bz[0] * bx[2], bz[0] * bx[1] - bz[1] * bx[0]];
+  const d = local.box.max[0] - local.box.min[0]; // diamètre local
+  const round = (x: number) => Math.round(x * 1000) / 1000;
+  const size: Vec3 = { x: round(d * sigma[0]), y: round(d * sigma[2]), z: round(d * sigma[1]) };
+  const c = [0, 1, 2].map((i) => (local.box.min[i] + local.box.max[i]) / 2);
+  const center = [0, 1, 2].map((row) => world[12 + row] + world[row] * c[0] + world[4 + row] * c[1] + world[8 + row] * c[2]);
+  const rotation = eulerFromMatrix([...bx, ...by, ...bz]);
+  return {
+    kind: 'sphere',
+    size,
+    position: { x: round(center[0]), y: round(center[1]), z: round(center[2] - size.z / 2) },
+    color: colorText(node, shapeSpec('sphere').color),
+    hole: node.tags?.volumePolarity === -1,
+    ...(isRotated(rotation) ? { rotation } : {}),
+    ...(local.counts && Object.keys(local.counts).length > 0 ? { parametres: { ...local.counts } } : {}),
     ...(isSeeThrough(node) ? { transparent: true } : {}),
     ...(node.tags?.label ? { nom: node.tags.label } : {}),
   };

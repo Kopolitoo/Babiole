@@ -16,7 +16,7 @@ const CACHE_LIMIT = 300;
 
 export function paramGeometry(shape: Shape): THREE.BufferGeometry | null {
   // La boîte arrondie n'a pas de géométrie de bibliothèque : toujours construite.
-  const params = customParams(shape) ?? (['boitearrondie', 'engrenage', 'filetage', 'extrusion', 'pivot'].includes(shape.kind) ? {} : undefined);
+  const params = customParams(shape) ?? (['boitearrondie', 'engrenage', 'filetage', 'extrusion', 'pivot', 'tore'].includes(shape.kind) ? {} : undefined);
   if (!params) return null;
   const key = `${shape.kind}|${shape.size.x}|${shape.size.y}|${shape.size.z}|${JSON.stringify(params)}|${shape.profil ? JSON.stringify(shape.profil) : ''}`;
   let geometry = cache.get(key);
@@ -91,7 +91,7 @@ function build(shape: Shape): THREE.BufferGeometry | null {
     case 'prisme':
       return stretchY(bevelledPrism(r, z, p('cotes'), p('biseau'), p('segments')));
     case 'cone':
-      return stretchY(toZUp(presetGeometry('cone', { radiusBottom: r, radiusTop: Math.min(p('sommet'), r), height: z, radialSegments: p('cotes') })));
+      return stretchY(toZUp(presetGeometry('cone', { radiusBottom: Math.min(p('bas'), r), radiusTop: Math.min(p('sommet'), r), height: z, radialSegments: p('cotes') })));
     case 'sphere':
       return toZUp(presetGeometry('sphere', { radius: 10, verticalSegments: p('etapes') }));
     case 'tore': {

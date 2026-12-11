@@ -33,7 +33,7 @@ const meshes = new Map<string, THREE.BufferGeometry>();
 
 /** Géométrie unitaire d'une forme : celle de son type, ou son propre maillage (objet importé). */
 /** Formes sans géométrie de bibliothèque : toujours construites d'après leurs propriétés. */
-const ALWAYS_BUILT = new Set<ShapeKind>(['boitearrondie', 'engrenage', 'filetage', 'extrusion', 'pivot']);
+const ALWAYS_BUILT = new Set<ShapeKind>(['boitearrondie', 'engrenage', 'filetage', 'extrusion', 'pivot', 'tore']);
 
 export function geometryOf(shape: Shape): THREE.BufferGeometry {
   if (shape.kind === 'groupe') return groupGeometry(shape, geometryOf);

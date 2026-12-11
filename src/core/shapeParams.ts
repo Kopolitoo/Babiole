@@ -6,7 +6,7 @@
 import type { Shape, ShapeKind } from './document';
 import { DEFAULT_MODULE, DEFAULT_THREAD, GEAR_MODULES, THREADS, standardDiameter } from './standards';
 
-export type ParamKey = 'rayon' | 'etapes' | 'cotes' | 'biseau' | 'segments' | 'sommet' | 'epaisseur' | 'plat' | 'bords' | 'dents' | 'alesage' | 'module' | 'taille' | 'jeu' | 'qualite' | 'echellehaut' | 'echellebas' | 'torsion' | 'debut' | 'balayage';
+export type ParamKey = 'rayon' | 'etapes' | 'cotes' | 'biseau' | 'segments' | 'sommet' | 'epaisseur' | 'plat' | 'bords' | 'dents' | 'alesage' | 'module' | 'taille' | 'jeu' | 'qualite' | 'echellehaut' | 'echellebas' | 'torsion' | 'debut' | 'balayage' | 'bas';
 
 export interface ParamSpec {
   key: ParamKey;
@@ -39,7 +39,8 @@ const choice = (key: ParamKey, label: string, choices: readonly string[], value:
   choices,
 });
 
-const SIDES = (value: number) => count('cotes', 'Côtés', value, 3, 64);
+// Jusqu'à 128 côtés, comme les formes Tinkercad les plus fines.
+const SIDES = (value: number) => count('cotes', 'Côtés', value, 3, 128);
 const BEVEL = length('biseau', 'Biseau', (s) => Math.min(half(s), s.size.z / 2));
 const BEVEL_SEGMENTS = count('segments', 'Segments', 1, 1, 10);
 
@@ -76,16 +77,23 @@ export const SHAPE_PARAMS: Partial<Record<ShapeKind, ParamSpec[]>> = {
   pivot: [
     { ...count('debut', 'Début (°)', 0, 0, 360), step: 5, bigStep: 45 },
     { ...count('balayage', 'Balayage (°)', 360, 1, 360), step: 5, bigStep: 45 },
-    count('cotes', 'Côtés', 32, 3, 120),
+    count('cotes', 'Côtés', 32, 3, 128),
     count('qualite', 'Qualité (courbes)', 12, 1, 48),
   ],
   cylindre: [SIDES(48), BEVEL, BEVEL_SEGMENTS],
-  cone: [length('sommet', 'Rayon supérieur', (s) => half(s)), SIDES(48)],
+  // Cône : rayon de base (par défaut, la moitié de la largeur) et rayon supérieur, comme Tinkercad
+  // (un cône peut s'évaser vers le haut : base plus petite que le sommet).
+  cone: [
+    // Rayons comptés sur la largeur (x), le cône étant ensuite étiré en y.
+    { ...length('bas', 'Rayon de base', (s) => s.size.x / 2), value: 1e6 },
+    length('sommet', 'Rayon supérieur', (s) => s.size.x / 2),
+    SIDES(48),
+  ],
   prisme: [SIDES(6), BEVEL, BEVEL_SEGMENTS],
-  sphere: [count('etapes', 'Étapes', 24, 4, 48)],
+  sphere: [count('etapes', 'Étapes', 24, 4, 64)],
   // Tore : côtés autour de l'anneau, étapes autour de la section du tube ; « à plat » (1) tourne
   // la section pour qu'une face soit posée sur le plan (écrou à section carrée…).
-  tore: [SIDES(48), count('etapes', 'Étapes', 24, 3, 48), count('plat', 'À plat (0 non, 1 oui)', 0, 0, 1)],
+  tore: [SIDES(48), count('etapes', 'Étapes', 24, 3, 64), count('plat', 'À plat (0 non, 1 oui)', 0, 0, 1)],
   tube: [{ ...length('epaisseur', 'Épaisseur', (s) => half(s)), value: 2 }, SIDES(48)],
 };
 
@@ -116,6 +124,8 @@ export const PARAM_WORDS: Record<string, ParamKey> = {
   chanfrein: 'biseau',
   segments: 'segments',
   sommet: 'sommet',
+  bas: 'bas',
+  inferieur: 'bas',
   superieur: 'sommet',
   epaisseur: 'epaisseur',
   paroi: 'epaisseur',
@@ -150,7 +160,8 @@ export function customParams(shape: Pick<Shape, 'kind' | 'size' | 'parametres'>)
   const out: Partial<Record<ParamKey, number>> = {};
   for (const spec of paramsOf(shape.kind)) {
     const value = paramValue(shape, spec.key);
-    if (value !== spec.value) out[spec.key] = value;
+    // Valeur par défaut, ramenée dans ses bornes (le rayon de base vaut la demi-largeur).
+    if (value !== clampParam(spec, shape, spec.value)) out[spec.key] = value;
   }
   return Object.keys(out).length > 0 ? out : undefined;
 }
