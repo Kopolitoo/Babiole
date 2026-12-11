@@ -1,10 +1,10 @@
-import { profileBounds, profileProblem } from './profile';
+import { profileBounds, profileProblem, sampleProfile } from './profile';
 import { encodeStl, fileName } from './stl';
 import { AddShape, DuplicateShapes, GroupShapes, KIND_NAMES, MoveShapes, RemoveShapes, ReplaceScene, UngroupShapes, UpdateShapes, defaultShape } from './commands';
 import { newDesignId, type DesignStore, type PageOp } from './designs';
 import { SceneDocument, type Shape, type ShapeInit, type ShapeKind, type Vec3 } from './document';
 import { History, type Command } from './history';
-import { HELP_TEXT, parse, type Action, type AlignTo, type Axis, type LibraryTab, type Projection, type TinkercadOp, type ToolName, type ViewName, type ColorOp, type ColorChannel } from './parser';
+import { HELP_TEXT, parse, type Action, type AlignTo, type Axis, type LibraryTab, type Projection, type TinkercadOp, type ToolName, type ViewName, type ColorOp, type ColorChannel, type SketchOp } from './parser';
 import { alignShapes, boundsOf, distributeShapes, centerOf, mirrorShape } from './transform';
 import { colorName, hexToRgb, hsbToRgb, rgbToHex, rgbToHsb } from './colors';
 import { decodeHistory, encodeHistory, HISTORY_LIMIT, shapeKey, SnapshotStep, type SavedHistory } from './designHistory';
@@ -57,6 +57,8 @@ export interface PanelControl {
   showTool?(tool: ToolName | null, toggle?: boolean, tab?: ColorOp): Feedback;
   /** Met le curseur dans un champ de dimension de l'inspecteur. */
   focusField?(field: 'longueur' | 'largeur' | 'hauteur'): Feedback;
+  /** Éditeur d'esquisse de l'extrusion sélectionnée. */
+  sketch?(op: SketchOp, shape: Shape | null): Feedback;
 }
 
 /** Ce que l'éditeur demande à la page des designs (plein écran). */
@@ -83,7 +85,7 @@ const SHAPE_PHRASE = Object.fromEntries(SHAPES.map((s) => [s.kind, s.phrase])) a
 const READ_ONLY_BLOCKED = new Set<Action['type']>([
   'create', 'move', 'rotate', 'resetRotation', 'group', 'ungroup', 'delete', 'duplicate', 'hole', 'resize', 'rename', 'undo', 'redo',
   'color', 'colorAdjust', 'shapeParam', 'focusField', 'transparent', 'multicolor', 'mirror', 'align', 'distribute', 'tool', 'lock', 'hide', 'showAll',
-  'exportStl', 'profile',
+  'exportStl', 'profile', 'sketch',
 ]);
 
 /** Actions refusées sur une forme verrouillée (comme dans Tinkercad). */
@@ -216,6 +218,12 @@ export class Editor {
         return this.exportStl();
       case 'profile':
         return this.setProfile(action.points);
+      case 'sketch': {
+        if (!this.panels?.sketch) return { ok: false, message: 'Esquisse indisponible' };
+        const shape = this.selectedShapes().filter((s) => s.kind === 'extrusion');
+        if (action.op === 'ouvrir' && shape.length !== 1) return { ok: false, message: 'Sélectionnez une extrusion (une seule) pour modifier son esquisse' };
+        return this.panels.sketch(action.op, shape[0] ?? null);
+      }
       case 'create':
         this.camera?.startPlacement?.(null, '');
         return this.create(action.kind, action.dims, action.at, action.rotation);
@@ -361,16 +369,17 @@ export class Editor {
    * Nouveau contour de l'extrusion sélectionnée (annulable) : vérifié (pas de croisement),
    * ramené pour que son coin bas gauche soit à 0 0 ; longueur et largeur suivent le contour.
    */
-  setProfile(points: { x: number; y: number }[]): Feedback {
+  setProfile(points: { x: number; y: number; lisse?: boolean }[]): Feedback {
     const shapes = this.selectedShapes().filter((s) => s.kind === 'extrusion');
     if (shapes.length !== 1) return { ok: false, message: 'Sélectionnez une extrusion (une seule)' };
     const shape = shapes[0];
     if (shape.verrouille) return { ok: false, message: 'Forme verrouillée : Ctrl+L pour la déverrouiller' };
-    const problem = profileProblem(points);
+    const problem = profileProblem(points, paramValue(shape, 'qualite'));
     if (problem) return { ok: false, message: problem };
-    const { min, max } = profileBounds(points);
+    // Encombrement d'après le contour réel (les courbes peuvent dépasser les points).
+    const { min, max } = profileBounds(sampleProfile(points, paramValue(shape, 'qualite')));
     const round = (n: number) => Math.round(n * 1000) / 1000;
-    const profil = points.map((p) => ({ x: round(p.x - min.x), y: round(p.y - min.y) }));
+    const profil = points.map((p) => ({ x: round(p.x - min.x), y: round(p.y - min.y), ...(p.lisse ? { lisse: true } : {}) }));
     const size = { ...shape.size, x: round(max.x - min.x), y: round(max.y - min.y) };
     this.history.run(new UpdateShapes('Profil de l’extrusion', [{ id: shape.id, patch: { profil, size } }]));
     return { ok: true, message: `Profil de ${points.length} points : ${String(size.x).replace('.', ',')} × ${String(size.y).replace('.', ',')} mm` };

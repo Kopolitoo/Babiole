@@ -5,6 +5,8 @@
 export interface Point2 {
   x: number;
   y: number;
+  /** Point lissé : la courbe y passe en douceur (sinon, angle vif). */
+  lisse?: boolean;
 }
 
 /** Profil de départ : une petite maison (20 × 20 mm). */
@@ -49,7 +51,15 @@ function segmentsCross(a: Point2, b: Point2, c: Point2, d: Point2): boolean {
 }
 
 /** Message d'erreur si le profil ne peut pas être extrudé, sinon null. */
-export function profileProblem(points: readonly Point2[]): string | null {
+export function profileProblem(given: readonly Point2[], quality = 12): string | null {
+  if (given.length < 3) return 'Il faut au moins 3 points pour fermer un contour';
+  for (let i = 0; i < given.length; i++) {
+    for (let j = i + 1; j < given.length; j++) {
+      if (given[i].x === given[j].x && given[i].y === given[j].y) return `Les points ${i + 1} et ${j + 1} sont au même endroit`;
+    }
+  }
+  // Contrôle sur le contour réellement extrudé (courbes comprises).
+  const points = sampleProfile(given, quality);
   if (points.length < 3) return 'Il faut au moins 3 points pour fermer un contour';
   for (let i = 0; i < points.length; i++) {
     for (let j = i + 1; j < points.length; j++) {
@@ -62,10 +72,48 @@ export function profileProblem(points: readonly Point2[]): string | null {
       // Côtés voisins : ils se touchent par leur point commun, c'est normal.
       if (j === i + 1 || (i === 0 && j === n - 1)) continue;
       if (segmentsCross(points[i], points[(i + 1) % n], points[j], points[(j + 1) % n])) {
-        return `Le contour se croise (côtés ${i + 1} et ${j + 1}) : déplacez ou retirez un point`;
+        return 'Le contour se croise : déplacez ou retirez un point';
       }
     }
   }
   if (Math.abs(signedArea(points)) < 0.01) return 'Le contour est plat : écartez les points';
   return null;
+}
+
+/**
+ * Contour réellement extrudé : les côtés qui touchent un point lissé deviennent des courbes
+ * (Bézier cubiques, tangente au point lissé parallèle à ses deux voisins), découpées en
+ * `quality` segments ; les côtés entre deux angles vifs restent droits.
+ */
+export function sampleProfile(points: readonly Point2[], quality: number): Point2[] {
+  const n = points.length;
+  if (!points.some((p) => p.lisse)) return points.map(({ x, y }) => ({ x, y }));
+  const tangent = (i: number): Point2 => {
+    const p = points[i];
+    if (!p.lisse) return { x: 0, y: 0 };
+    const a = points[(i - 1 + n) % n];
+    const c = points[(i + 1) % n];
+    return { x: (c.x - a.x) / 2, y: (c.y - a.y) / 2 };
+  };
+  const out: Point2[] = [];
+  const steps = Math.max(1, Math.round(quality));
+  for (let i = 0; i < n; i++) {
+    const p0 = points[i];
+    const p3 = points[(i + 1) % n];
+    out.push({ x: p0.x, y: p0.y });
+    if (!p0.lisse && !p3.lisse) continue;
+    const t0 = tangent(i);
+    const t1 = tangent((i + 1) % n);
+    const p1 = { x: p0.x + t0.x / 3, y: p0.y + t0.y / 3 };
+    const p2 = { x: p3.x - t1.x / 3, y: p3.y - t1.y / 3 };
+    for (let k = 1; k < steps; k++) {
+      const t = k / steps;
+      const u = 1 - t;
+      out.push({
+        x: u * u * u * p0.x + 3 * u * u * t * p1.x + 3 * u * t * t * p2.x + t * t * t * p3.x,
+        y: u * u * u * p0.y + 3 * u * u * t * p1.y + 3 * u * t * t * p2.y + t * t * t * p3.y,
+      });
+    }
+  }
+  return out;
 }

@@ -66,8 +66,10 @@ export type Action =
   | { type: 'showAll' }
   /** Export STL (formes sélectionnées, sinon toute la scène). */
   | { type: 'exportStl' }
+  /** Éditeur d'esquisse (extrusion) : ouvrir, outils, points, vue, terminer. */
+  | { type: 'sketch'; op: SketchOp }
   /** Extrusion sélectionnée : nouveau contour (x y en mm, point après point). */
-  | { type: 'profile'; points: { x: number; y: number }[] }
+  | { type: 'profile'; points: { x: number; y: number; lisse?: boolean }[] }
   | { type: 'align'; axis: Axis; to: AlignTo }
   /** Répartit la sélection (au moins trois formes) à espaces égaux le long d'un axe. */
   | { type: 'distribute'; axis: Axis }
@@ -100,6 +102,14 @@ export type AlignTo = 'min' | 'centre' | 'max';
 /** Onglets du panneau des couleurs, comme dans Tinkercad. */
 export type ColorTab = 'predefinies' | 'personnalise';
 /** Ce qu'on demande au panneau des couleurs : un onglet, le mode RGB/HSB, copier ou saisir le code. */
+/** Opérations de l'éditeur d'esquisse (« esquisse plume », « esquisse lisse »…). */
+export const SKETCH_OPS = [
+  'ouvrir', 'terminer', 'abandonner', 'plume', 'modifier', 'anguleux', 'lisse', 'inserer', 'supprimer', 'retirer',
+  'annuler', 'retablir', 'zoomplus', 'zoommoins', 'accueil', 'cadrer', 'grille', 'gauche', 'droite', 'haut', 'bas',
+  'suivant', 'precedent', 'effacer',
+] as const;
+export type SketchOp = (typeof SKETCH_OPS)[number];
+
 export type ColorOp = ColorTab | 'bascule' | 'rgb' | 'hsb' | 'mode' | 'copier' | 'saisir';
 /** Canaux réglables de l'onglet Personnalisé (RGB ou HSB). */
 export type ColorChannel = 'rouge' | 'vert' | 'bleu' | 'teinte' | 'saturation' | 'luminosite';
@@ -584,6 +594,7 @@ export const HELP_TEXT = [
   'Verrou et visibilité : Ctrl+L verrouiller / déverrouiller · Ctrl+H masquer · Ctrl+Maj+H afficher les formes masquées',
   'Outils : C couleurs (P prédéfinies / personnalisé, T transparent, U multicolore ; onglet Personnalisé : 7 8 9 augmentent, 4 5 6 diminuent, Maj de 10, K RGB / HSB, I code HEX, J copier) · L aligner (puis 1 à 9, ou X Y Z pour répartir à espaces égaux trois formes ou plus) · M miroir (puis X, Y, Z) · O propriétés de la forme (côtés, biseau, rayon… ; 7 8 9 / 4 5 6, Maj grand pas) · Échap ferme le panneau',
   'Forme : H perçage · S solide · flèches déplacer du pas choisi · Ctrl+↑ / Ctrl+↓ monter / descendre',
+  'Extrusion : K modifier l’esquisse (plein écran) · P plume (chaque clic ajoute un point, clic sur le point 1 pour fermer) · A modifier (clic sur un point puis clic où le mettre, ou flèches) · 1 anguleux · 2 lissé · I insérer · Suppr supprimer le point · Retour arrière retirer le dernier · N / Maj+N point suivant / précédent · G pas de grille · F cadrer · + / − zoom · Ctrl+Z / Ctrl+Y · Échap ou Entrée terminer · Maj+Échap abandonner',
   'Tourner de l’angle choisi : R / Maj+R autour de la verticale · T / Maj+T autour de x · G / Maj+G autour de y · Alt+R remettre droit',
   'Vue : F cadrer · Origine accueil · + / − zoom · 1 dessus · 2 face · 3 côté · 5 vue 2D ou perspective · V directions (chiffres du pavé, Maj en plongée, Alt par en dessous)',
   'Bibliothèque : B afficher ou masquer · glisser une forme dans la scène pour la poser à l\'endroit voulu (sur le plan ou sur une forme), clic : à une place libre · F1 cette aide',
@@ -677,7 +688,7 @@ function parseTools(tokens: string[]): Action | string | null {
   const param = /^(?:proprietes?|options?) (\w+) (?:(plus|moins) )?(\d+(?:[.,]\d+)?)$/.exec(text);
   if (param) {
     const key = PARAM_WORDS[param[1]];
-    if (!key) return `Propriété inconnue : « ${param[1]} » (rayon, étapes, côtés, biseau, segments, sommet, épaisseur, plat, bords, dents, alésage, module, taille, jeu)`;
+    if (!key) return `Propriété inconnue : « ${param[1]} » (rayon, étapes, côtés, biseau, segments, sommet, épaisseur, plat, bords, dents, alésage, module, taille, jeu, qualité, échelle, base, torsion)`;
     const amount = Number(param[3].replace(',', '.'));
     if (!param[2]) return { type: 'shapeParam', key, value: amount };
     return { type: 'shapeParam', key, delta: param[2] === 'moins' ? -amount : amount };
@@ -691,11 +702,28 @@ function parseTools(tokens: string[]): Action | string | null {
   if (spread) return spread[1] ? { type: 'distribute', axis: spread[1] as Axis } : 'Précisez l’axe : « répartir x », « répartir y » ou « répartir z »';
   if (['verrouiller', 'deverrouiller', 'verrou', 'cadenas'].includes(text)) return { type: 'lock' };
   if (['masquer', 'cacher', 'masquer la selection'].includes(text)) return { type: 'hide' };
-  if (tokens[0] === 'profil' && tokens.length > 1) {
-    const values = tokens.slice(1).map(Number);
-    if (values.some((v) => !Number.isFinite(v)) || values.length % 2 !== 0) return 'Profil : des paires x y en mm, par exemple « profil 0 0 20 0 10 15 »';
-    const points: { x: number; y: number }[] = [];
-    for (let i = 0; i < values.length; i += 2) points.push({ x: values[i], y: values[i + 1] });
+  if (text === 'modifier l esquisse' || text === 'esquisse') return { type: 'sketch', op: 'ouvrir' };
+  if (tokens[0] === 'esquisse' && tokens.length === 2) {
+    const op = SKETCH_OPS.find((o) => o === tokens[1]);
+    return op ? { type: 'sketch', op } : `Esquisse : « ${tokens[1]} » inconnu`;
+  }
+  // « profil 0 0 20 0 10 15 lisse » : paires x y en mm ; « lisse » après un point l'arrondit.
+  if (tokens[0] === 'profil' && tokens.length > 1 && tokens[1] !== 'retirer') {
+    const points: { x: number; y: number; lisse?: boolean }[] = [];
+    const usage = 'Profil : des paires x y en mm, par exemple « profil 0 0 20 0 10 15 lisse »';
+    for (let i = 1; i < tokens.length; ) {
+      if (tokens[i] === 'lisse' || tokens[i] === 'l') {
+        if (points.length === 0) return usage;
+        points[points.length - 1].lisse = true;
+        i++;
+        continue;
+      }
+      const x = Number(tokens[i]);
+      const y = Number(tokens[i + 1]);
+      if (!Number.isFinite(x) || !Number.isFinite(y)) return usage;
+      points.push({ x, y });
+      i += 2;
+    }
     return { type: 'profile', points };
   }
   if (['exporter', 'exporter stl', 'export stl', 'exporter en stl', 'telecharger stl'].includes(text)) return { type: 'exportStl' };

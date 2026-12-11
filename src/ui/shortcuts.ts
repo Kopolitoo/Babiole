@@ -36,6 +36,8 @@ export interface ShortcutContext {
   colorMode?: ColorMode;
   /** Propriétés montrées dans le panneau Propriétés (une ligne chacune). */
   paramRows?: ParamSpec[];
+  /** Éditeur d'esquisse ouvert (plein écran) : seules ses touches jouent. */
+  sketch?: boolean;
 }
 
 type Entry = Omit<Shortcut, 'phrase'> & {
@@ -89,6 +91,36 @@ const TOOL_ENTRIES: Entry[] = [
   { key: 'j', label: 'J', phrase: 'copier code couleur', when: inCustomColors },
   { key: 'i', label: 'I', phrase: 'saisir code couleur', when: inCustomColors },
   { key: 'u', label: 'U', phrase: 'basculer multicolore', when: inTool('couleurs') },
+];
+
+/** Touches de l'éditeur d'esquisse, seules actives quand il est ouvert. */
+const SKETCH_ENTRIES: Entry[] = [
+  { key: 'p', label: 'P', phrase: 'esquisse plume' },
+  { key: 'a', label: 'A', phrase: 'esquisse modifier' },
+  { key: '1', label: '1', phrase: 'esquisse anguleux' },
+  { key: '2', label: '2', phrase: 'esquisse lisse' },
+  { key: 'i', label: 'I', phrase: 'esquisse inserer' },
+  { key: 'delete', label: 'Suppr', phrase: 'esquisse supprimer' },
+  { key: 'backspace', label: 'Retour arrière', phrase: 'esquisse retirer' },
+  { key: 'delete', ctrl: true, shift: true, label: 'Ctrl+Maj+Suppr', phrase: 'esquisse effacer' },
+  { key: 'arrowleft', label: '←', phrase: 'esquisse gauche' },
+  { key: 'arrowright', label: '→', phrase: 'esquisse droite' },
+  { key: 'arrowup', label: '↑', phrase: 'esquisse haut' },
+  { key: 'arrowdown', label: '↓', phrase: 'esquisse bas' },
+  { key: 'n', shift: false, label: 'N', phrase: 'esquisse suivant' },
+  { key: 'n', shift: true, label: 'Maj+N', phrase: 'esquisse precedent' },
+  { key: '+', label: '+', phrase: 'esquisse zoomplus' },
+  { key: '-', label: '−', phrase: 'esquisse zoommoins' },
+  { key: 'home', label: 'Origine', phrase: 'esquisse accueil' },
+  { key: 'f', label: 'F', phrase: 'esquisse cadrer' },
+  { key: 'g', label: 'G', phrase: 'esquisse grille' },
+  { key: 'z', ctrl: true, label: 'Ctrl+Z', phrase: 'esquisse annuler' },
+  { key: 'y', ctrl: true, label: 'Ctrl+Y', phrase: 'esquisse retablir' },
+  { key: 'z', ctrl: true, shift: true, label: 'Ctrl+Maj+Z', phrase: 'esquisse retablir' },
+  { key: 'escape', shift: false, label: 'Échap', phrase: 'esquisse terminer' },
+  { key: 'enter', label: 'Entrée', phrase: 'esquisse terminer' },
+  { key: 'escape', shift: true, label: 'Maj+Échap', phrase: 'esquisse abandonner' },
+  { key: 'f1', label: 'F1', phrase: 'aide' },
 ];
 
 const ENTRIES: Entry[] = [
@@ -155,6 +187,7 @@ const ENTRIES: Entry[] = [
   { key: 'g', shift: false, label: 'G', phrase: (ctx) => `tourner y ${ctx.angle}` },
   { key: 'g', shift: true, label: 'Maj+G', phrase: (ctx) => `tourner y -${ctx.angle}` },
   { key: 'r', alt: true, label: 'Alt+R', phrase: 'redresser' },
+  { key: 'k', label: 'K', phrase: 'modifier l’esquisse' },
   // Aperçu Tinkercad et page des designs
   { key: 'e', label: 'E', phrase: 'modifier' },
   { key: 'l', label: 'L', phrase: 'liste' },
@@ -167,7 +200,7 @@ const ENTRIES: Entry[] = [
 
 /** Raccourci d'un bouton, d'après sa phrase (pour l'infobulle). */
 const BY_PHRASE = new Map<string, string>();
-for (const entry of ENTRIES) {
+for (const entry of [...ENTRIES, ...SKETCH_ENTRIES]) {
   if (typeof entry.phrase === 'string' && !BY_PHRASE.has(entry.phrase)) BY_PHRASE.set(entry.phrase, entry.label);
 }
 BY_PHRASE.set('fermer tinkercad', 'Échap');
@@ -195,7 +228,7 @@ export function findShortcut(event: KeyboardEvent, ctx: ShortcutContext): Shortc
   // Clavier AZERTY : la touche « 1 » donne « & » sans Maj ; on se fie alors à sa position.
   const digit = /^(?:Digit|Numpad)(\d)$/.exec(event.code)?.[1];
   const ctrl = event.ctrlKey || event.metaKey;
-  for (const entry of ENTRIES) {
+  for (const entry of ctx.sketch ? SKETCH_ENTRIES : ENTRIES) {
     const sameKey = entry.key === key || (digit !== undefined && entry.key === digit);
     if (!sameKey || !!entry.ctrl !== ctrl || !!entry.alt !== event.altKey) continue;
     // Maj ne compte qu'avec Ctrl (Ctrl+Maj+Z) ou quand l'entrée le précise (R / Maj+R) :

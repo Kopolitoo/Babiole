@@ -12,6 +12,7 @@ import { buildTopbar } from './ui/topbar';
 import { findShortcut } from './ui/shortcuts';
 import { buildSavePrompt } from './ui/savePrompt';
 import { buildViewNav } from './ui/viewNav';
+import { SketchEditor } from './ui/sketchEditor';
 import { Viewport } from './view/viewport';
 
 /*
@@ -40,7 +41,9 @@ buildSavePrompt(viewportRoot, editor, actions);
 
 const library = new Library(document.querySelector<HTMLElement>('#library')!, actions);
 const tools = new ToolPanel(viewportRoot, editor, actions);
+const sketch = new SketchEditor(editor, actions);
 editor.panels = {
+  sketch: (op, shape) => sketch.run(op, shape),
   showLibrary: (visible, tab) => library.showLibrary(visible, tab),
   showTool: (tool, toggle, tab) => tools.show(tool, toggle, tab),
   focusField: (field) => inspector?.focusField(field) ?? { ok: false, message: 'Inspecteur indisponible' },
@@ -131,7 +134,7 @@ window.addEventListener(
   'keydown',
   (event) => {
     const words = ARROWS[event.key];
-    if (!words || event.altKey || event.shiftKey || page?.isOpen) return;
+    if (!words || event.altKey || event.shiftKey || page?.isOpen || sketch.open) return;
     if (typingInField(event.target) || editor.selectedIds().length === 0) return;
     const ctrl = event.ctrlKey || event.metaKey;
     const word = ctrl ? words[1] : words[0];
@@ -163,6 +166,7 @@ window.addEventListener('keydown', (event) => {
     colorTab: tools.colorTab,
     colorMode: tools.colorMode,
     paramRows: tools.paramRows,
+    sketch: sketch.open,
   });
   if (!shortcut?.phrase) return;
   if (typingInField(event.target)) {

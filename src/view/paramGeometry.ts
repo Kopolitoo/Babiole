@@ -3,7 +3,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import type { Shape } from '../core/document';
 import { customParams, paramValue } from '../core/shapeParams';
 import { GEAR_MODULES, THREADS, threadDepth } from '../core/standards';
-import { DEFAULT_PROFILE } from '../core/profile';
+import { DEFAULT_PROFILE, sampleProfile, signedArea, type Point2 } from '../core/profile';
 import { presetGeometry } from './tinkercadPrimitives';
 
 /**
@@ -62,13 +62,8 @@ function build(shape: Shape): THREE.BufferGeometry | null {
       const safe = Math.min(radius, Math.min(x, y, z) / 2 - 0.001);
       return new RoundedBoxGeometry(x, y, z, p('etapes'), safe);
     }
-    case 'extrusion': {
-      const points = shape.profil ?? DEFAULT_PROFILE;
-      const outline = new THREE.Shape(points.map((p) => new THREE.Vector2(p.x, p.y)));
-      const geometry = new THREE.ExtrudeGeometry(outline, { depth: z, bevelEnabled: false });
-      geometry.computeVertexNormals();
-      return geometry;
-    }
+    case 'extrusion':
+      return extrude(sampleProfile(shape.profil ?? DEFAULT_PROFILE, p('qualite')), z, p('echellebas') / 100, p('echellehaut') / 100, p('torsion'));
     case 'engrenage':
       return gear(GEAR_MODULES[p('module')].module, p('dents'), z, p('alesage'));
     case 'filetage': {
@@ -99,6 +94,56 @@ function build(shape: Shape): THREE.BufferGeometry | null {
     default:
       return null;
   }
+}
+
+/**
+ * Extrusion d'un contour sur la hauteur `h`, comme « Extruder » de Tinkercad : le contour est
+ * mis à l'échelle `base` en bas et `top` en haut (autour du centre de son encombrement) et
+ * tourne de `twist` degrés en montant (une tranche tous les 5° de torsion).
+ */
+function extrude(given: Point2[], h: number, base: number, top: number, twist: number): THREE.BufferGeometry {
+  // Sens direct (inverse des aiguilles d'une montre) pour des faces tournées vers l'extérieur.
+  const points = signedArea(given) < 0 ? [...given].reverse() : given;
+  const n = points.length;
+  const xs = points.map((p) => p.x);
+  const ys = points.map((p) => p.y);
+  const cx = (Math.min(...xs) + Math.max(...xs)) / 2;
+  const cy = (Math.min(...ys) + Math.max(...ys)) / 2;
+  const layers = Math.max(1, Math.ceil(Math.abs(twist) / 5));
+  const positions: number[] = [];
+  for (let k = 0; k <= layers; k++) {
+    const t = k / layers;
+    const scale = Math.max(0.001, base + (top - base) * t);
+    const angle = (twist * t * Math.PI) / 180;
+    const cos = Math.cos(angle);
+    const sin = Math.sin(angle);
+    for (const p of points) {
+      const x = (p.x - cx) * scale;
+      const y = (p.y - cy) * scale;
+      positions.push(x * cos - y * sin, x * sin + y * cos, h * t);
+    }
+  }
+  const index: number[] = [];
+  for (let k = 0; k < layers; k++) {
+    for (let i = 0; i < n; i++) {
+      const a = k * n + i;
+      const b = k * n + ((i + 1) % n);
+      const c = (k + 1) * n + i;
+      const d = (k + 1) * n + ((i + 1) % n);
+      index.push(a, b, d, a, d, c);
+    }
+  }
+  const caps = THREE.ShapeUtils.triangulateShape(points.map((p) => new THREE.Vector2(p.x, p.y)), []);
+  for (const [a, b, c] of caps) {
+    index.push(a, c, b);
+    index.push(layers * n + a, layers * n + b, layers * n + c);
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setIndex(index);
+  const flat = geometry.toNonIndexed();
+  flat.computeVertexNormals();
+  return flat;
 }
 
 /**

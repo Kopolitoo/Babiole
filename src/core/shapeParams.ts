@@ -6,7 +6,7 @@
 import type { Shape, ShapeKind } from './document';
 import { DEFAULT_MODULE, DEFAULT_THREAD, GEAR_MODULES, THREADS, standardDiameter } from './standards';
 
-export type ParamKey = 'rayon' | 'etapes' | 'cotes' | 'biseau' | 'segments' | 'sommet' | 'epaisseur' | 'plat' | 'bords' | 'dents' | 'alesage' | 'module' | 'taille' | 'jeu';
+export type ParamKey = 'rayon' | 'etapes' | 'cotes' | 'biseau' | 'segments' | 'sommet' | 'epaisseur' | 'plat' | 'bords' | 'dents' | 'alesage' | 'module' | 'taille' | 'jeu' | 'qualite' | 'echellehaut' | 'echellebas' | 'torsion';
 
 export interface ParamSpec {
   key: ParamKey;
@@ -65,6 +65,13 @@ export const SHAPE_PARAMS: Partial<Record<ShapeKind, ParamSpec[]>> = {
     // Jusqu'à 240 côtés pour un filet bien lisse.
     count('cotes', 'Côtés', 48, 3, 240),
   ],
+  // Extrusion (comme « Extruder » de Tinkercad) : la hauteur est celle de la forme.
+  extrusion: [
+    count('qualite', 'Qualité (courbes)', 12, 1, 48),
+    { ...count('echellehaut', 'Échelle supérieure (%)', 100, 0, 400), step: 5, bigStep: 25 },
+    { ...count('echellebas', 'Échelle de base (%)', 100, 0, 400), step: 5, bigStep: 25 },
+    { ...count('torsion', 'Torsion (°)', 0, -720, 720), step: 5, bigStep: 45 },
+  ],
   cylindre: [SIDES(48), BEVEL, BEVEL_SEGMENTS],
   cone: [length('sommet', 'Rayon supérieur', (s) => half(s)), SIDES(48)],
   prisme: [SIDES(6), BEVEL, BEVEL_SEGMENTS],
@@ -87,6 +94,11 @@ export const PARAM_WORDS: Record<string, ParamKey> = {
   norme: 'taille',
   filet: 'taille',
   jeu: 'jeu',
+  qualite: 'qualite',
+  echelle: 'echellehaut',
+  haut: 'echellehaut',
+  base: 'echellebas',
+  torsion: 'torsion',
   cotes: 'cotes',
   faces: 'cotes',
   biseau: 'biseau',

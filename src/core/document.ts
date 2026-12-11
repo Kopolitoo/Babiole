@@ -85,8 +85,8 @@ export interface Shape {
    * biseau et segments d'un cylindre… Absentes = forme habituelle.
    */
   /** Extrusion : contour en mm (vu de dessus) ; absent = profil de départ. */
-  profil?: { x: number; y: number }[];
-  parametres?: Partial<Record<'rayon' | 'etapes' | 'cotes' | 'biseau' | 'segments' | 'sommet' | 'epaisseur' | 'plat' | 'bords' | 'dents' | 'alesage' | 'module' | 'taille' | 'jeu', number>>;
+  profil?: { x: number; y: number; lisse?: boolean }[];
+  parametres?: Partial<Record<'rayon' | 'etapes' | 'cotes' | 'biseau' | 'segments' | 'sommet' | 'epaisseur' | 'plat' | 'bords' | 'dents' | 'alesage' | 'module' | 'taille' | 'jeu' | 'qualite' | 'echellehaut' | 'echellebas' | 'torsion', number>>;
 }
 
 export type ShapeInit = Omit<Shape, 'id'>;

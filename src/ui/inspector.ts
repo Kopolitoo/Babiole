@@ -49,6 +49,8 @@ export class Inspector {
   private currentAngle = 45;
   /** Propriétés de la forme (côtés, biseau…), sous les dimensions. */
   private readonly paramsHead = document.createElement('div');
+  /** « Modifier l'esquisse » (K), montré pour une extrusion seule. */
+  private readonly sketchButton: HTMLButtonElement;
   private readonly params = document.createElement('div');
   /** Forme et propriétés montrées, pour ne reconstruire les lignes qu'à un changement de forme. */
   private paramsKey = '';
@@ -118,6 +120,7 @@ export class Inspector {
     // En-tête façon Tinkercad : nom de la forme, verrou (Ctrl+L) et masquer (Ctrl+H).
     this.lockButton = phraseButton(actions, { text: 'Verrouiller', icon: 'unlock', phrase: 'verrouiller', className: 'tool head-tool' });
     const hideButton = phraseButton(actions, { text: 'Masquer', icon: 'hide', phrase: 'masquer', className: 'tool head-tool' });
+    this.sketchButton = phraseButton(actions, { text: 'Modifier l’esquisse', icon: 'edit', phrase: 'modifier l’esquisse', className: 'tool sketch-open' });
     this.paramsHead.className = 'params-head';
     this.paramsHead.append(heading('Propriétés'), this.paramsButton);
     this.params.className = 'dims params';
@@ -126,6 +129,7 @@ export class Inspector {
       group('kind-row', this.solid, this.hole),
       heading('Dimensions'),
       this.dims,
+      this.sketchButton,
       this.paramsHead,
       this.params,
       heading('Déplacer'),
@@ -158,6 +162,7 @@ export class Inspector {
     if (single) this.solid.style.setProperty('--shape-color', single.color);
     else this.solid.style.removeProperty('--shape-color');
     this.refreshParams(shapes);
+    this.sketchButton.hidden = !(single && single.kind === 'extrusion');
     const turned = single?.rotation;
     this.angles.textContent = single
       ? `Rotation : X ${format(turned?.x ?? 0)}°, Y ${format(turned?.y ?? 0)}°, Z ${format(turned?.z ?? 0)}°`

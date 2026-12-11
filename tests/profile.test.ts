@@ -31,3 +31,21 @@ describe('extrusion', () => {
     expect(editor.runText('profil 0 0 10 0 5 8').ok).toBe(false);
   });
 });
+
+describe('points lissés', () => {
+  it('courbe passant par les points, côtés droits entre angles vifs', async () => {
+    const { sampleProfile } = await import('../src/core/profile');
+    const square = [{ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 10, y: 10 }, { x: 0, y: 10 }];
+    expect(sampleProfile(square, 8)).toHaveLength(4);
+    const rounded = sampleProfile([{ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 10, y: 10, lisse: true }, { x: 0, y: 10 }], 8);
+    expect(rounded.length).toBe(4 + 2 * 7);
+    expect(rounded).toContainEqual({ x: 10, y: 10 });
+  });
+
+  it('la phrase « lisse » marque le point qui précède et se garde', () => {
+    const editor = new Editor();
+    editor.runText('extrusion');
+    expect(editor.runText('profil 0 0 20 0 10 15 lisse').ok).toBe(true);
+    expect(editor.doc.get(1)!.profil![2]).toEqual({ x: 10, y: 15, lisse: true });
+  });
+});
