@@ -3,6 +3,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import type { Shape } from '../core/document';
 import { customParams, paramValue } from '../core/shapeParams';
 import { GEAR_MODULES, THREADS, threadDepth } from '../core/standards';
+import { DEFAULT_PROFILE } from '../core/profile';
 import { presetGeometry } from './tinkercadPrimitives';
 
 /**
@@ -15,9 +16,9 @@ const CACHE_LIMIT = 300;
 
 export function paramGeometry(shape: Shape): THREE.BufferGeometry | null {
   // La boîte arrondie n'a pas de géométrie de bibliothèque : toujours construite.
-  const params = customParams(shape) ?? (['boitearrondie', 'engrenage', 'filetage'].includes(shape.kind) ? {} : undefined);
+  const params = customParams(shape) ?? (['boitearrondie', 'engrenage', 'filetage', 'extrusion'].includes(shape.kind) ? {} : undefined);
   if (!params) return null;
-  const key = `${shape.kind}|${shape.size.x}|${shape.size.y}|${shape.size.z}|${JSON.stringify(params)}`;
+  const key = `${shape.kind}|${shape.size.x}|${shape.size.y}|${shape.size.z}|${JSON.stringify(params)}|${shape.profil ? JSON.stringify(shape.profil) : ''}`;
   let geometry = cache.get(key);
   if (!geometry) {
     const built = build(shape);
@@ -60,6 +61,13 @@ function build(shape: Shape): THREE.BufferGeometry | null {
       // Le rayon ne peut pas atteindre la demi-épaisseur exacte (géométrie dégénérée).
       const safe = Math.min(radius, Math.min(x, y, z) / 2 - 0.001);
       return new RoundedBoxGeometry(x, y, z, p('etapes'), safe);
+    }
+    case 'extrusion': {
+      const points = shape.profil ?? DEFAULT_PROFILE;
+      const outline = new THREE.Shape(points.map((p) => new THREE.Vector2(p.x, p.y)));
+      const geometry = new THREE.ExtrudeGeometry(outline, { depth: z, bevelEnabled: false });
+      geometry.computeVertexNormals();
+      return geometry;
     }
     case 'engrenage':
       return gear(GEAR_MODULES[p('module')].module, p('dents'), z, p('alesage'));

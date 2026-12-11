@@ -1,0 +1,33 @@
+import { describe, expect, it } from 'vitest';
+import { Editor } from '../src/core/editor';
+import { profileProblem } from '../src/core/profile';
+
+describe('extrusion', () => {
+  it('refuse les contours impossibles', () => {
+    expect(profileProblem([{ x: 0, y: 0 }, { x: 10, y: 0 }])).toMatch(/3 points/);
+    // Nœud papillon : les côtés se croisent.
+    expect(profileProblem([{ x: 0, y: 0 }, { x: 10, y: 10 }, { x: 10, y: 0 }, { x: 0, y: 10 }])).toMatch(/croise/);
+    expect(profileProblem([{ x: 0, y: 0 }, { x: 5, y: 0 }, { x: 10, y: 0 }])).toMatch(/plat|croise/);
+    expect(profileProblem([{ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 5, y: 8 }])).toBeNull();
+  });
+
+  it('change le profil de l’extrusion sélectionnée, annulable', () => {
+    const editor = new Editor();
+    editor.runText('extrusion');
+    expect(editor.doc.get(1)!.kind).toBe('extrusion');
+    const feedback = editor.runText('profil 10 10 40 10 40 45 25 30');
+    expect(feedback.ok).toBe(true);
+    const shape = editor.doc.get(1)!;
+    expect(shape.profil).toEqual([{ x: 0, y: 0 }, { x: 30, y: 0 }, { x: 30, y: 35 }, { x: 15, y: 20 }]);
+    expect(shape.size).toMatchObject({ x: 30, y: 35, z: 10 });
+    editor.runText('annuler');
+    expect(editor.doc.get(1)!.profil).toBeUndefined();
+    expect(editor.runText('profil 0 0 10 10 10 0 0 10').ok).toBe(false);
+  });
+
+  it('refuse sans extrusion sélectionnée', () => {
+    const editor = new Editor();
+    editor.runText('cube');
+    expect(editor.runText('profil 0 0 10 0 5 8').ok).toBe(false);
+  });
+});

@@ -1,3 +1,4 @@
+import { profileBounds, profileProblem } from './profile';
 import { encodeStl, fileName } from './stl';
 import { AddShape, DuplicateShapes, GroupShapes, KIND_NAMES, MoveShapes, RemoveShapes, ReplaceScene, UngroupShapes, UpdateShapes, defaultShape } from './commands';
 import { newDesignId, type DesignStore, type PageOp } from './designs';
@@ -82,7 +83,7 @@ const SHAPE_PHRASE = Object.fromEntries(SHAPES.map((s) => [s.kind, s.phrase])) a
 const READ_ONLY_BLOCKED = new Set<Action['type']>([
   'create', 'move', 'rotate', 'resetRotation', 'group', 'ungroup', 'delete', 'duplicate', 'hole', 'resize', 'rename', 'undo', 'redo',
   'color', 'colorAdjust', 'shapeParam', 'focusField', 'transparent', 'multicolor', 'mirror', 'align', 'distribute', 'tool', 'lock', 'hide', 'showAll',
-  'exportStl',
+  'exportStl', 'profile',
 ]);
 
 /** Actions refusées sur une forme verrouillée (comme dans Tinkercad). */
@@ -213,6 +214,8 @@ export class Editor {
         return this.showHidden();
       case 'exportStl':
         return this.exportStl();
+      case 'profile':
+        return this.setProfile(action.points);
       case 'create':
         this.camera?.startPlacement?.(null, '');
         return this.create(action.kind, action.dims, action.at, action.rotation);
@@ -352,6 +355,25 @@ export class Editor {
     if (!this.camera?.startPlacement) return this.create(kind, dims);
     this.camera.startPlacement(defaultShape(kind, size), phrase);
     return { ok: true, message: `${KIND_NAMES[kind][0].toUpperCase()}${KIND_NAMES[kind].slice(1)} : glissez ou visez l'endroit puis cliquez (sur le plan ou sur une forme) · Entrée : à une place libre · Échap : annuler` };
+  }
+
+  /**
+   * Nouveau contour de l'extrusion sélectionnée (annulable) : vérifié (pas de croisement),
+   * ramené pour que son coin bas gauche soit à 0 0 ; longueur et largeur suivent le contour.
+   */
+  setProfile(points: { x: number; y: number }[]): Feedback {
+    const shapes = this.selectedShapes().filter((s) => s.kind === 'extrusion');
+    if (shapes.length !== 1) return { ok: false, message: 'Sélectionnez une extrusion (une seule)' };
+    const shape = shapes[0];
+    if (shape.verrouille) return { ok: false, message: 'Forme verrouillée : Ctrl+L pour la déverrouiller' };
+    const problem = profileProblem(points);
+    if (problem) return { ok: false, message: problem };
+    const { min, max } = profileBounds(points);
+    const round = (n: number) => Math.round(n * 1000) / 1000;
+    const profil = points.map((p) => ({ x: round(p.x - min.x), y: round(p.y - min.y) }));
+    const size = { ...shape.size, x: round(max.x - min.x), y: round(max.y - min.y) };
+    this.history.run(new UpdateShapes('Profil de l’extrusion', [{ id: shape.id, patch: { profil, size } }]));
+    return { ok: true, message: `Profil de ${points.length} points : ${String(size.x).replace('.', ',')} × ${String(size.y).replace('.', ',')} mm` };
   }
 
   /**

@@ -33,7 +33,7 @@ const meshes = new Map<string, THREE.BufferGeometry>();
 
 /** Géométrie unitaire d'une forme : celle de son type, ou son propre maillage (objet importé). */
 /** Formes sans géométrie de bibliothèque : toujours construites d'après leurs propriétés. */
-const ALWAYS_BUILT = new Set<ShapeKind>(['boitearrondie', 'engrenage', 'filetage']);
+const ALWAYS_BUILT = new Set<ShapeKind>(['boitearrondie', 'engrenage', 'filetage', 'extrusion']);
 
 export function geometryOf(shape: Shape): THREE.BufferGeometry {
   if (shape.kind === 'groupe') return groupGeometry(shape, geometryOf);
@@ -54,6 +54,10 @@ export function edgesOf(shape: Shape): THREE.BufferGeometry {
   // Tige filetée : ses milliers de facettes donneraient des arêtes partout (et un calcul lent) ;
   // on garde le cadre comme pour les formes rondes.
   if (shape.kind === 'filetage') return unitEdges('cylindre');
+  if (shape.kind === 'extrusion') {
+    const built = paramGeometry(shape);
+    return built ? paramEdges(built) : unitEdges('boite');
+  }
   const custom = shape.parametres && shape.kind !== 'sphere' ? paramGeometry(shape) : null;
   return custom ? paramEdges(custom) : unitEdges(shape.kind);
 }

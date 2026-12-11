@@ -66,6 +66,8 @@ export type Action =
   | { type: 'showAll' }
   /** Export STL (formes sélectionnées, sinon toute la scène). */
   | { type: 'exportStl' }
+  /** Extrusion sélectionnée : nouveau contour (x y en mm, point après point). */
+  | { type: 'profile'; points: { x: number; y: number }[] }
   | { type: 'align'; axis: Axis; to: AlignTo }
   /** Répartit la sélection (au moins trois formes) à espaces égaux le long d'un axe. */
   | { type: 'distribute'; axis: Axis }
@@ -689,6 +691,13 @@ function parseTools(tokens: string[]): Action | string | null {
   if (spread) return spread[1] ? { type: 'distribute', axis: spread[1] as Axis } : 'Précisez l’axe : « répartir x », « répartir y » ou « répartir z »';
   if (['verrouiller', 'deverrouiller', 'verrou', 'cadenas'].includes(text)) return { type: 'lock' };
   if (['masquer', 'cacher', 'masquer la selection'].includes(text)) return { type: 'hide' };
+  if (tokens[0] === 'profil' && tokens.length > 1) {
+    const values = tokens.slice(1).map(Number);
+    if (values.some((v) => !Number.isFinite(v)) || values.length % 2 !== 0) return 'Profil : des paires x y en mm, par exemple « profil 0 0 20 0 10 15 »';
+    const points: { x: number; y: number }[] = [];
+    for (let i = 0; i < values.length; i += 2) points.push({ x: values[i], y: values[i + 1] });
+    return { type: 'profile', points };
+  }
   if (['exporter', 'exporter stl', 'export stl', 'exporter en stl', 'telecharger stl'].includes(text)) return { type: 'exportStl' };
   if (['afficher les formes masquees', 'afficher masquees', 'tout montrer', 'reafficher'].includes(text)) return { type: 'showAll' };
   if (text === 'fermer outil' || text === 'fermer le panneau' || text === 'fermer panneau') return { type: 'tool', tool: null };

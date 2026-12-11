@@ -18,6 +18,8 @@ export type ShapeKind =
   /** Générateurs propres à Babiole : roue dentée et tige filetée. */
   | 'engrenage'
   | 'filetage'
+  /** Profil dessiné point par point (vu de dessus), extrudé sur la hauteur. */
+  | 'extrusion'
   | 'demicylindre'
   | 'tore'
   | 'tube'
@@ -82,6 +84,8 @@ export interface Shape {
    * Propriétés de la forme (voir shapeParams.ts) : rayon et étapes d'une boîte, côtés,
    * biseau et segments d'un cylindre… Absentes = forme habituelle.
    */
+  /** Extrusion : contour en mm (vu de dessus) ; absent = profil de départ. */
+  profil?: { x: number; y: number }[];
   parametres?: Partial<Record<'rayon' | 'etapes' | 'cotes' | 'biseau' | 'segments' | 'sommet' | 'epaisseur' | 'plat' | 'bords' | 'dents' | 'alesage' | 'module' | 'taille' | 'jeu', number>>;
 }
 
@@ -148,6 +152,7 @@ export class SceneDocument {
 export function cloneShape(shape: Shape): Shape {
   const copy: Shape = { ...shape, size: { ...shape.size }, position: { ...shape.position } };
   if (shape.rotation) copy.rotation = { ...shape.rotation };
+  if (shape.profil) copy.profil = shape.profil.map((p) => ({ ...p }));
   if (shape.enfants) copy.enfants = shape.enfants.map(cloneShape);
   if (shape.cadre) copy.cadre = { position: { ...shape.cadre.position }, size: { ...shape.cadre.size } };
   return copy;
