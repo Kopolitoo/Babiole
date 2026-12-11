@@ -71,6 +71,27 @@ describe('regrouper et dissocier', () => {
     expect(editor.runText(`sélectionner ${id} puis dissocier`).ok).toBe(true);
   });
 
+  it('couleurs : dissocier rend à chaque forme sa couleur, sauf si le groupe a été coloré', () => {
+    const editor = new Editor();
+    editor.runText('cube puis couleur rouge puis cylindre puis droite 30 puis couleur vert puis tout sélectionner puis regrouper');
+    const id = editor.selectedIds()[0];
+    // Un groupe importé de Tinkercad, d'une seule couleur, garde les couleurs de ses formes.
+    editor.doc.update(id, { multicolore: false, color: '#009fd7' });
+    editor.runText('dissocier');
+    const before = editor.doc.all().map((s) => s.color);
+    expect(new Set(before).size).toBe(2);
+    expect(before).not.toContain('#009fd7');
+    editor.runText('annuler');
+    editor.runText(`sélectionner ${id} puis couleur bleu puis dissocier`);
+    const after = editor.doc.all().map((s) => s.color);
+    expect(new Set(after).size).toBe(1);
+    expect(after[0]).not.toBe(before[0]);
+    // Annuler deux fois : retour au groupe d'origine, couleurs comprises.
+    editor.runText('annuler puis annuler');
+    expect(editor.doc.get(id)!.color).toBe('#009fd7');
+    expect(new Set(editor.doc.get(id)!.enfants!.map((s) => s.color))).toEqual(new Set(before));
+  });
+
   it('refuse de regrouper une seule forme', () => {
     const editor = new Editor();
     editor.runText('cube');

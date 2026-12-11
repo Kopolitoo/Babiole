@@ -249,9 +249,9 @@ export class UngroupShapes implements Command {
       const matrix = shapeMatrix(group);
       for (const child of group.enfants ?? []) {
         const baked = bakeInto(matrix, child);
-        // Un groupe perçage rend ses formes perçages ; une seule couleur s'il n'est pas multicolore.
+        // Un groupe perçage rend ses formes perçages. Comme dans Tinkercad, chaque forme garde sa
+        // propre couleur (colorer un groupe colore aussi ses formes : voir Editor.setColor).
         if (group.hole) baked.hole = true;
-        if (!group.multicolore) baked.color = group.color;
         // Mêmes numéros à « rétablir » qu'à la première fois.
         const id = firstRun ? this.allocate() : this.added[n];
         if (firstRun) this.added.push(id);

@@ -727,13 +727,18 @@ export class Editor {
     return { ok: true, message: `Tourné de ${degrees}° autour de ${axis.toUpperCase()}` };
   }
 
-  /** Couleur unie : une forme perçage redevient solide, un groupe prend une seule couleur. */
+  /**
+   * Couleur unie : une forme perçage redevient solide ; un groupe prend une seule couleur, et ses
+   * formes solides aussi (dissocié ensuite, il les rend de cette couleur, comme dans Tinkercad).
+   */
   setColor(color: string): Feedback {
     const shapes = this.selectedShapes();
     if (shapes.length === 0) return { ok: false, message: 'Rien à colorer : sélectionnez une forme' };
+    const paint = (list: readonly Shape[]): Shape[] =>
+      list.map((child) => ({ ...child, ...(child.hole ? {} : { color }), ...(child.enfants ? { enfants: paint(child.enfants), multicolore: false } : {}) }));
     const patches = shapes.map((s) => ({
       id: s.id,
-      patch: s.kind === 'groupe' ? { color, hole: false, multicolore: false } : { color, hole: false },
+      patch: s.kind === 'groupe' ? { color, hole: false, multicolore: false, enfants: paint(s.enfants ?? []) } : { color, hole: false },
     }));
     const name = colorName(color);
     this.history.run(new UpdateShapes(`Couleur ${name}`, patches));
