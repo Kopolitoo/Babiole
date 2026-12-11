@@ -40,6 +40,6 @@ describe('propriétés des formes', () => {
 describe('tore et répartition', () => {
   it('le tore a des côtés et des étapes réglables', async () => {
     const { paramsOf } = await import('../src/core/shapeParams');
-    expect(paramsOf('tore').map((p) => p.key)).toEqual(['cotes', 'etapes']);
+    expect(paramsOf('tore').map((p) => p.key)).toEqual(['cotes', 'etapes', 'plat']);
   });
 });

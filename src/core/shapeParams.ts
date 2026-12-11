@@ -5,7 +5,7 @@
  */
 import type { Shape, ShapeKind } from './document';
 
-export type ParamKey = 'rayon' | 'etapes' | 'cotes' | 'biseau' | 'segments' | 'sommet' | 'epaisseur';
+export type ParamKey = 'rayon' | 'etapes' | 'cotes' | 'biseau' | 'segments' | 'sommet' | 'epaisseur' | 'plat';
 
 export interface ParamSpec {
   key: ParamKey;
@@ -40,8 +40,9 @@ export const SHAPE_PARAMS: Partial<Record<ShapeKind, ParamSpec[]>> = {
   cone: [length('sommet', 'Rayon supérieur', (s) => half(s)), SIDES(48)],
   prisme: [SIDES(6), BEVEL, BEVEL_SEGMENTS],
   sphere: [count('etapes', 'Étapes', 24, 4, 48)],
-  // Tore : côtés autour de l'anneau, étapes autour de la section du tube.
-  tore: [SIDES(48), count('etapes', 'Étapes', 24, 3, 48)],
+  // Tore : côtés autour de l'anneau, étapes autour de la section du tube ; « à plat » (1) tourne
+  // la section pour qu'une face soit posée sur le plan (écrou à section carrée…).
+  tore: [SIDES(48), count('etapes', 'Étapes', 24, 3, 48), count('plat', 'À plat (0 non, 1 oui)', 0, 0, 1)],
   tube: [{ ...length('epaisseur', 'Épaisseur', (s) => half(s)), value: 2 }, SIDES(48)],
 };
 
@@ -60,6 +61,8 @@ export const PARAM_WORDS: Record<string, ParamKey> = {
   superieur: 'sommet',
   epaisseur: 'epaisseur',
   paroi: 'epaisseur',
+  plat: 'plat',
+  section: 'plat',
 };
 
 export function paramsOf(kind: ShapeKind): ParamSpec[] {

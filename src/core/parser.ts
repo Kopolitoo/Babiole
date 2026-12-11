@@ -668,7 +668,7 @@ function parseTools(tokens: string[]): Action | string | null {
   const param = /^(?:proprietes?|options?) (\w+) (?:(plus|moins) )?(\d+(?:[.,]\d+)?)$/.exec(text);
   if (param) {
     const key = PARAM_WORDS[param[1]];
-    if (!key) return `Propriété inconnue : « ${param[1]} » (rayon, étapes, côtés, biseau, segments, sommet, épaisseur)`;
+    if (!key) return `Propriété inconnue : « ${param[1]} » (rayon, étapes, côtés, biseau, segments, sommet, épaisseur, plat)`;
     const amount = Number(param[3].replace(',', '.'));
     if (!param[2]) return { type: 'shapeParam', key, value: amount };
     return { type: 'shapeParam', key, delta: param[2] === 'moins' ? -amount : amount };

@@ -65,13 +65,32 @@ function build(shape: Shape): THREE.BufferGeometry | null {
       // Encombrement : diamètre extérieur x, épaisseur du tube z.
       const tube = z / 2;
       const ring = Math.max(0.01, r - tube);
-      return stretchY(new THREE.TorusGeometry(ring, tube, p('etapes'), p('cotes')));
+      return stretchY(torus(ring, tube, p('cotes'), p('etapes'), p('plat') === 1));
     }
     case 'tube':
       return stretchY(toZUp(presetGeometry('tube2', { radius: r, thickness: Math.min(p('epaisseur'), r), height: z, segments: p('cotes') })));
     default:
       return null;
   }
+}
+
+/**
+ * Tore à `sides` côtés autour de l'anneau et `steps` côtés de section. Section commencée sur
+ * l'équateur extérieur (comme Tinkercad), ou tournée d'un demi-pas pour qu'une face soit en
+ * bas et une en haut (`flat`) : le tore se pose alors à plat.
+ */
+function torus(ring: number, tube: number, sides: number, steps: number, flat: boolean): THREE.BufferGeometry {
+  const start = flat ? Math.PI / 2 - Math.PI / steps : 0;
+  const points: THREE.Vector2[] = [];
+  for (let k = 0; k <= steps; k++) {
+    const a = start + (k * 2 * Math.PI) / steps;
+    points.push(new THREE.Vector2(ring + tube * Math.cos(a), tube * Math.sin(a)));
+  }
+  // Lathe tourne le profil autour de Y ; Y → Z.
+  let geometry: THREE.BufferGeometry = new THREE.LatheGeometry(points, sides).rotateX(Math.PI / 2);
+  if (steps < 12 || sides < 16) geometry = geometry.toNonIndexed();
+  geometry.computeVertexNormals();
+  return geometry;
 }
 
 function toZUp(geometry: THREE.BufferGeometry | null): THREE.BufferGeometry {
