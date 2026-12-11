@@ -11,6 +11,8 @@ export type ShapeKind =
   | 'pyramide'
   | 'toit'
   | 'demisphere'
+  /** Propre à Babiole : arêtes verticales et bords haut / bas arrondis séparément. */
+  | 'boitearrondie'
   | 'demicylindre'
   | 'tore'
   | 'tube'
@@ -75,7 +77,7 @@ export interface Shape {
    * Propriétés de la forme (voir shapeParams.ts) : rayon et étapes d'une boîte, côtés,
    * biseau et segments d'un cylindre… Absentes = forme habituelle.
    */
-  parametres?: Partial<Record<'rayon' | 'etapes' | 'cotes' | 'biseau' | 'segments' | 'sommet' | 'epaisseur' | 'plat', number>>;
+  parametres?: Partial<Record<'rayon' | 'etapes' | 'cotes' | 'biseau' | 'segments' | 'sommet' | 'epaisseur' | 'plat' | 'bords', number>>;
 }
 
 export type ShapeInit = Omit<Shape, 'id'>;

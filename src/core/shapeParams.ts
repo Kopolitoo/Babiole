@@ -5,7 +5,7 @@
  */
 import type { Shape, ShapeKind } from './document';
 
-export type ParamKey = 'rayon' | 'etapes' | 'cotes' | 'biseau' | 'segments' | 'sommet' | 'epaisseur' | 'plat';
+export type ParamKey = 'rayon' | 'etapes' | 'cotes' | 'biseau' | 'segments' | 'sommet' | 'epaisseur' | 'plat' | 'bords';
 
 export interface ParamSpec {
   key: ParamKey;
@@ -36,6 +36,13 @@ const BEVEL_SEGMENTS = count('segments', 'Segments', 1, 1, 10);
 
 export const SHAPE_PARAMS: Partial<Record<ShapeKind, ParamSpec[]>> = {
   boite: [length('rayon', 'Rayon', (s) => Math.min(s.size.x, s.size.y, s.size.z) / 2), count('etapes', 'Étapes', 10, 1, 20)],
+  // Boîte arrondie (propre à Babiole, la boîte classique restant celle de Tinkercad) : « Rayon »
+  // arrondit les arêtes verticales (coins vus de dessus), « Bords » celles du haut et du bas.
+  boitearrondie: [
+    { ...length('rayon', 'Rayon (arêtes verticales)', (s) => half(s)), value: 4 },
+    { ...length('bords', 'Bords (haut et bas)', (s) => Math.min(s.size.x, s.size.y, s.size.z) / 2), value: 2 },
+    count('etapes', 'Étapes', 8, 1, 20),
+  ],
   cylindre: [SIDES(48), BEVEL, BEVEL_SEGMENTS],
   cone: [length('sommet', 'Rayon supérieur', (s) => half(s)), SIDES(48)],
   prisme: [SIDES(6), BEVEL, BEVEL_SEGMENTS],
@@ -62,6 +69,8 @@ export const PARAM_WORDS: Record<string, ParamKey> = {
   epaisseur: 'epaisseur',
   paroi: 'epaisseur',
   plat: 'plat',
+  bords: 'bords',
+  bord: 'bords',
   section: 'plat',
 };
 

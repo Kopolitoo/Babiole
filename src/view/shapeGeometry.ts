@@ -34,7 +34,7 @@ const meshes = new Map<string, THREE.BufferGeometry>();
 /** Géométrie unitaire d'une forme : celle de son type, ou son propre maillage (objet importé). */
 export function geometryOf(shape: Shape): THREE.BufferGeometry {
   if (shape.kind === 'groupe') return groupGeometry(shape, geometryOf);
-  if (shape.kind !== 'maillage') return (shape.parametres && paramGeometry(shape)) || unitGeometry(shape.kind);
+  if (shape.kind !== 'maillage') return ((shape.parametres || shape.kind === 'boitearrondie') && paramGeometry(shape)) || unitGeometry(shape.kind);
   const data = shape.maillage ?? '';
   let geometry = meshes.get(data);
   if (!geometry) {

@@ -141,7 +141,7 @@ Déjà fait :
    - [x] Couleurs (36 prédéfinies, personnalisées RGB / HSB / HEX, transparent, multicolore), miroir, aligner.
    - [x] Verrouiller (Ctrl+L), masquer (Ctrl+H), afficher les formes masquées (Ctrl+Maj+H).
    - [x] Poignées Aligner et Miroir dans la vue 3D, avec aperçu fantôme au survol.
-   - [x] Propriétés des formes, affichées dans l'inspecteur sous les dimensions (O : les chiffres les règlent) : rayon et étapes de la boîte, côtés, biseau et segments du cylindre et du prisme, rayon supérieur du cône, étapes de la sphère, côtés, étapes et « à plat » du tore, épaisseur du tube.
+   - [x] Propriétés des formes, affichées dans l'inspecteur sous les dimensions (O : les chiffres les règlent) : rayon et étapes de la boîte, rayon des arêtes verticales et des bords de la boîte arrondie (forme propre à Babiole, la boîte restant celle de Tinkercad), côtés, biseau et segments du cylindre et du prisme, rayon supérieur du cône, étapes de la sphère, côtés, étapes et « à plat » du tore, épaisseur du tube.
    - [x] Répartir à espaces égaux (panneau Aligner, touches X, Y, Z).
    - [x] Dimensions et propriétés saisies dans des champs toujours éditables (N, puis Tab).
    - [x] Lancement sur « Mes designs » ; sauvegarde automatique ; les 100 dernières modifications sont gardées avec le design (annuler après réouverture).

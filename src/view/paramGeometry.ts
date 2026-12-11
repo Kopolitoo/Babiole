@@ -13,7 +13,8 @@ const cache = new Map<string, THREE.BufferGeometry>();
 const CACHE_LIMIT = 300;
 
 export function paramGeometry(shape: Shape): THREE.BufferGeometry | null {
-  const params = customParams(shape);
+  // La boîte arrondie n'a pas de géométrie de bibliothèque : toujours construite.
+  const params = customParams(shape) ?? (shape.kind === 'boitearrondie' ? {} : undefined);
   if (!params) return null;
   const key = `${shape.kind}|${shape.size.x}|${shape.size.y}|${shape.size.z}|${JSON.stringify(params)}`;
   let geometry = cache.get(key);
@@ -54,6 +55,12 @@ function build(shape: Shape): THREE.BufferGeometry | null {
       const safe = Math.min(radius, Math.min(x, y, z) / 2 - 0.001);
       return new RoundedBoxGeometry(x, y, z, p('etapes'), safe);
     }
+    case 'boitearrondie': {
+      const radius = p('rayon');
+      const edges = p('bords');
+      if (radius <= 0 && edges <= 0) return new THREE.BoxGeometry(x, y, z);
+      return roundedBox(x, y, z, radius, edges, p('etapes'));
+    }
     case 'cylindre':
     case 'prisme':
       return stretchY(bevelledPrism(r, z, p('cotes'), p('biseau'), p('segments')));
@@ -72,6 +79,42 @@ function build(shape: Shape): THREE.BufferGeometry | null {
     default:
       return null;
   }
+}
+
+/**
+ * Boîte aux arêtes verticales arrondies de `vertical` et à celles du haut et du bas arrondies
+ * de `edges` : contour arrondi extrudé, le biseau rond de l'extrusion faisant les bords.
+ * Coins vus de dessus : rayon `vertical`, au moins `edges` dès que les deux sont arrondis.
+ */
+function roundedBox(x: number, y: number, z: number, vertical: number, edges: number, steps: number): THREE.BufferGeometry {
+  const e = Math.max(0, Math.min(edges, Math.min(x, y, z) / 2 - 0.001));
+  const w = x - 2 * e;
+  const d = y - 2 * e;
+  const r = Math.max(0, Math.min(vertical - e, w / 2 - 0.001, d / 2 - 0.001));
+  const outline = new THREE.Shape();
+  if (r > 0) {
+    outline.moveTo(-w / 2 + r, -d / 2);
+    outline.lineTo(w / 2 - r, -d / 2);
+    outline.absarc(w / 2 - r, -d / 2 + r, r, -Math.PI / 2, 0, false);
+    outline.lineTo(w / 2, d / 2 - r);
+    outline.absarc(w / 2 - r, d / 2 - r, r, 0, Math.PI / 2, false);
+    outline.lineTo(-w / 2 + r, d / 2);
+    outline.absarc(-w / 2 + r, d / 2 - r, r, Math.PI / 2, Math.PI, false);
+    outline.lineTo(-w / 2, -d / 2 + r);
+    outline.absarc(-w / 2 + r, -d / 2 + r, r, Math.PI, Math.PI * 1.5, false);
+  } else {
+    outline.moveTo(-w / 2, -d / 2).lineTo(w / 2, -d / 2).lineTo(w / 2, d / 2).lineTo(-w / 2, d / 2).lineTo(-w / 2, -d / 2);
+  }
+  const geometry = new THREE.ExtrudeGeometry(outline, {
+    depth: Math.max(0.001, z - 2 * e),
+    curveSegments: Math.max(2, steps),
+    bevelEnabled: e > 0,
+    bevelThickness: e,
+    bevelSize: e,
+    bevelSegments: Math.max(1, steps),
+  });
+  geometry.computeVertexNormals();
+  return geometry;
 }
 
 /**

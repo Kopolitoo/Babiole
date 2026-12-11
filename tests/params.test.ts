@@ -43,3 +43,21 @@ describe('tore et répartition', () => {
     expect(paramsOf('tore').map((p) => p.key)).toEqual(['cotes', 'etapes', 'plat']);
   });
 });
+
+describe('boîte arrondie', () => {
+  it('forme à part : la boîte classique garde ses propriétés Tinkercad', async () => {
+    const { paramsOf } = await import('../src/core/shapeParams');
+    expect(paramsOf('boite').map((p) => p.key)).toEqual(['rayon', 'etapes']);
+    expect(paramsOf('boitearrondie').map((p) => p.key)).toEqual(['rayon', 'bords', 'etapes']);
+  });
+
+  it('se crée à la voix et règle ses bords séparément', async () => {
+    const { Editor } = await import('../src/core/editor');
+    const editor = new Editor();
+    editor.runText('boîte-arrondie');
+    expect(editor.doc.get(1)!.kind).toBe('boitearrondie');
+    editor.runText('propriété bords 0');
+    editor.runText('propriété rayon 6');
+    expect(editor.doc.get(1)!.parametres).toEqual({ rayon: 6, bords: 0 });
+  });
+});

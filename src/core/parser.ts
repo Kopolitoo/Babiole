@@ -399,11 +399,18 @@ const SIDE_WORDS: Record<string, (keyof Vec3)[]> = {
   diametre: ['x', 'y'],
 };
 
-/** « demi sphère » (ou « demi-sphère », dont le trait d'union a été retiré) devient un seul mot. */
+/**
+ * « demi sphère » (ou « demi-sphère », dont le trait d'union a été retiré) devient un seul mot,
+ * de même « boîte arrondie » et « pavé arrondi ».
+ */
 function joinDemi(tokens: string[]): string[] {
   const out: string[] = [];
   for (let i = 0; i < tokens.length; i++) {
     if (tokens[i] === 'demi' && tokens[i + 1]) out.push(`demi${tokens[++i]}`);
+    else if ((tokens[i] === 'boite' || tokens[i] === 'cube' || tokens[i] === 'pave') && (tokens[i + 1] === 'arrondie' || tokens[i + 1] === 'arrondi')) {
+      out.push('boitearrondie');
+      i++;
+    }
     else out.push(tokens[i]);
   }
   return out;
@@ -668,7 +675,7 @@ function parseTools(tokens: string[]): Action | string | null {
   const param = /^(?:proprietes?|options?) (\w+) (?:(plus|moins) )?(\d+(?:[.,]\d+)?)$/.exec(text);
   if (param) {
     const key = PARAM_WORDS[param[1]];
-    if (!key) return `Propriété inconnue : « ${param[1]} » (rayon, étapes, côtés, biseau, segments, sommet, épaisseur, plat)`;
+    if (!key) return `Propriété inconnue : « ${param[1]} » (rayon, étapes, côtés, biseau, segments, sommet, épaisseur, plat, bords)`;
     const amount = Number(param[3].replace(',', '.'));
     if (!param[2]) return { type: 'shapeParam', key, value: amount };
     return { type: 'shapeParam', key, delta: param[2] === 'moins' ? -amount : amount };
