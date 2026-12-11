@@ -199,6 +199,12 @@ défaut. Le serveur s'arrête tout seul environ trois minutes après la fermetur
 fenêtre de Babiole ; ses messages sont dans le dossier `journaux`. Bouton « Plein écran » en
 bas de la colonne de gauche, ou F11.
 
+Fichiers `.babiole` dans l'Explorateur : lancer une fois `Associer-fichiers-Babiole.bat`
+(sans droits administrateur). Les fichiers `.babiole` prennent l'icône de Babiole et s'ouvrent
+d'un double-clic (`outils/ouvrir-babiole.vbs`, sans fenêtre de terminal). Un design déjà dans
+« Mes designs » et pas plus ancien que le fichier est rouvert tel quel, sans doublon.
+Pour défaire : `Associer-fichiers-Babiole.bat retirer`.
+
 ## Visionneuse Tinkercad
 
 Babiole sait afficher, en lecture seule, des designs Tinkercad sauvegardés depuis son propre

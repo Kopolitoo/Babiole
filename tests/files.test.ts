@@ -74,10 +74,21 @@ describe('import et export dans l’éditeur', () => {
     expect(editor.runText('exporter babiole').ok).toBe(true);
     expect(files[1].name).toBe('Support.babiole');
     const before = editor.doc.all().map(({ id: _id, ...rest }) => rest);
+    editor.autoSave = true;
+    // Ouvert sur un autre Babiole (rien dans « Mes designs ») : il devient un design.
+    const other = new Editor();
+    other.store = new MemoryDesignStore();
+    expect(other.importFile('Support.babiole', files[1].data).ok).toBe(true);
+    expect(other.current?.nom).toBe('Support');
+    expect(other.doc.all().map(({ id: _id, ...rest }) => rest)).toEqual(before);
+    expect(other.store.list()).toHaveLength(1);
+    // Rouvert ici, où il est déjà enregistré : pas de doublon.
     editor.runText('nouveau design');
-    expect(editor.importFile('Support.babiole', files[1].data).ok).toBe(true);
+    expect(editor.store!.list()).toHaveLength(1);
+    expect(editor.importFile('Support.babiole', files[1].data).message).toContain('ouvert');
     expect(editor.current?.nom).toBe('Support');
     expect(editor.doc.all().map(({ id: _id, ...rest }) => rest)).toEqual(before);
+    expect(editor.store!.list()).toHaveLength(1);
     expect(editor.importFile('faux.babiole', new TextEncoder().encode('{"a":1}')).ok).toBe(false);
   });
 });

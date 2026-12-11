@@ -78,6 +78,18 @@ async function importFiles(files: Iterable<File>): Promise<void> {
   }
 }
 filePicker.addEventListener('change', () => void importFiles(filePicker.files ?? []));
+// Fichier ouvert d'un double-clic dans l'Explorateur : le lanceur le passe dans l'adresse (?ouvrir=chemin).
+const aOuvrir = new URLSearchParams(location.search).get('ouvrir');
+if (aOuvrir && import.meta.env.DEV) {
+  history.replaceState(null, '', location.pathname);
+  const nom = aOuvrir.split(/[\\/]/).pop() ?? aOuvrir;
+  void fetch(`/__babiole/fichier?chemin=${encodeURIComponent(aOuvrir)}`)
+    .then(async (response) => {
+      if (!response.ok) throw new Error(await response.text());
+      actions.notify(editor.importFile(nom, new Uint8Array(await response.arrayBuffer())));
+    })
+    .catch((error: unknown) => actions.notify({ ok: false, message: `Ouverture de « ${nom} » impossible : ${error instanceof Error ? error.message : String(error)}` }));
+}
 const carriesFiles = (e: DragEvent) => !!e.dataTransfer && [...e.dataTransfer.types].includes('Files');
 window.addEventListener('dragover', (e) => {
   if (!carriesFiles(e)) return;

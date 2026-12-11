@@ -1,10 +1,14 @@
 # Lance Babiole dans sa propre fenetre, sans terminal visible.
 # Appele par Lancer-Babiole.bat. Le serveur tourne cache et s'arrete tout seul
 # quelques minutes apres la fermeture de la derniere fenetre de Babiole.
+# -Fichier : un fichier .babiole, .stl ou .obj a ouvrir (double-clic dans l'Explorateur).
+param([string]$Fichier = '')
 $ErrorActionPreference = 'Stop'
 $racine = Split-Path -Parent $PSScriptRoot
 Set-Location $racine
 $adresse = 'http://localhost:5173/'
+$page = $adresse
+if ($Fichier) { $page = $adresse + '?ouvrir=' + [uri]::EscapeDataString($Fichier) }
 
 function Repond {
   try {
@@ -21,6 +25,10 @@ function Erreur($texte) {
 }
 
 if (-not (Repond)) {
+  if (-not (Test-Path (Join-Path $racine 'node_modules'))) {
+    Erreur "Babiole n'est pas encore installe : lancez d'abord Lancer-Babiole.bat."
+    exit 1
+  }
   $env:BABIOLE_ARRET_AUTO = '1'
   $journaux = Join-Path $racine 'journaux'
   New-Item -ItemType Directory -Force -Path $journaux | Out-Null
@@ -57,8 +65,8 @@ if ($nom) {
 
 if ($exe) {
   # Fenetre d'application : ni onglets ni barre d'adresse. F11 passe en plein ecran.
-  Start-Process -FilePath $exe -ArgumentList @("--app=$adresse", '--start-maximized')
+  Start-Process -FilePath $exe -ArgumentList @("--app=$page", '--start-maximized')
 } else {
   # Navigateur sans mode application (Firefox...) : simple onglet.
-  Start-Process $adresse
+  Start-Process $page
 }

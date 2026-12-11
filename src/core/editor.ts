@@ -451,6 +451,9 @@ export class Editor {
       }
       if (design.format !== 'babiole-design' || !Array.isArray(design.formes)) return { ok: false, message: `« ${name} » n’est pas un design Babiole` };
       const nom = design.nom || name.replace(/\.(babiole|json)$/i, '');
+      // Déjà dans « Mes designs », pas plus ancien que le fichier : on rouvre celui-là (pas de doublon).
+      const stored = design.id ? this.store?.load(design.id) : null;
+      if (stored && (!design.modifie || stored.modifie >= design.modifie)) return this.openSaved(stored.id);
       return this.importDesign(nom, design.formes.map(({ id: _id, ...rest }) => rest));
     }
     let positions: Float32Array;

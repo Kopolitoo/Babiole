@@ -1,6 +1,7 @@
 import { defineConfig } from 'vitest/config';
 import { VitePWA } from 'vite-plugin-pwa';
 import type { Plugin } from 'vite';
+import { readFile } from 'node:fs/promises';
 
 // Node exécute ce fichier ; on évite d'ajouter @types/node pour deux appels.
 declare const process: { env: Record<string, string | undefined>; exit(code: number): never };
@@ -18,6 +19,23 @@ function arretAutomatique(): Plugin {
       server.middlewares.use('/__babiole/vie', (_req, res) => {
         dernier = Date.now();
         res.end('ok');
+      });
+      // Fichier ouvert d'un double-clic dans l'Explorateur (voir outils/lancer-babiole.ps1) :
+      // seulement les formats que Babiole sait lire.
+      server.middlewares.use('/__babiole/fichier', (req, res) => {
+        const chemin = new URL((req as { url?: string }).url ?? '', 'http://localhost').searchParams.get('chemin') ?? '';
+        if (!/\.(babiole|stl|obj)$/i.test(chemin)) {
+          res.statusCode = 400;
+          res.end('format refusé');
+          return;
+        }
+        readFile(chemin).then(
+          (data) => res.end(data),
+          () => {
+            res.statusCode = 404;
+            res.end('fichier introuvable');
+          },
+        );
       });
       if (!process.env.BABIOLE_ARRET_AUTO) return;
       // Une fenêtre réduite n'envoie plus qu'un signe par minute : on attend 3 minutes.
