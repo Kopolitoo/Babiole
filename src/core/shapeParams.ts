@@ -62,7 +62,8 @@ export const SHAPE_PARAMS: Partial<Record<ShapeKind, ParamSpec[]>> = {
   filetage: [
     choice('taille', 'Filetage (norme)', THREADS.map((t) => t.label), DEFAULT_THREAD),
     { ...length('jeu', 'Jeu au rayon (impression)', () => 0.5), step: 0.05, bigStep: 0.1 },
-    SIDES(48),
+    // Jusqu'à 240 côtés pour un filet bien lisse.
+    count('cotes', 'Côtés', 48, 3, 240),
   ],
   cylindre: [SIDES(48), BEVEL, BEVEL_SEGMENTS],
   cone: [length('sommet', 'Rayon supérieur', (s) => half(s)), SIDES(48)],

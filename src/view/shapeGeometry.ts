@@ -51,6 +51,9 @@ export function geometryOf(shape: Shape): THREE.BufferGeometry {
 
 /** Arêtes d'une forme : celles de son type, ou de sa géométrie quand ses propriétés sont réglées. */
 export function edgesOf(shape: Shape): THREE.BufferGeometry {
+  // Tige filetée : ses milliers de facettes donneraient des arêtes partout (et un calcul lent) ;
+  // on garde le cadre comme pour les formes rondes.
+  if (shape.kind === 'filetage') return unitEdges('cylindre');
   const custom = shape.parametres && shape.kind !== 'sphere' ? paramGeometry(shape) : null;
   return custom ? paramEdges(custom) : unitEdges(shape.kind);
 }

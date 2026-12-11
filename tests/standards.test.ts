@@ -48,3 +48,14 @@ describe('diamètre imposé', () => {
     expect(feedback.ok).toBe(false);
   });
 });
+
+describe('côtés de la tige filetée', () => {
+  it('monte jusqu’à 240', () => {
+    const editor = new Editor();
+    editor.runText('filetage');
+    editor.runText('propriété côtés 240');
+    expect(editor.doc.get(1)!.parametres?.cotes).toBe(240);
+    editor.runText('propriété côtés 300');
+    expect(editor.doc.get(1)!.parametres?.cotes).toBe(240);
+  });
+});
