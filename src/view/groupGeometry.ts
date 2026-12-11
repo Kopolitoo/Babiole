@@ -109,7 +109,8 @@ function previewGeometry(shape: Shape, leafGeometry: LeafGeometry): THREE.Buffer
       // Miroir : on remet les triangles dans le bon sens (faces vers l'extérieur).
       for (let i = 0; i < points.length; i += 9) for (let k = 0; k < 3; k++) [points[i + 3 + k], points[i + 6 + k]] = [points[i + 6 + k], points[i + 3 + k]];
     }
-    positions.push(...points);
+    // Pas de push(...points) : un gros maillage dépasse la pile d'appels.
+    for (const value of points) positions.push(value);
     geometry.dispose();
   };
   const root = normalization(shape);
@@ -216,7 +217,7 @@ async function evaluateGroup(shape: Shape, leafGeometry: LeafGeometry): Promise<
     for (const extra of leafSolids) {
       const flat = extra.index ? extra.toNonIndexed() : extra;
       const p = flat.getAttribute('position').array as Float32Array;
-      positions.push(...p);
+      for (const value of p) positions.push(value);
       color.set(groupColor);
       for (let i = 0; i < p.length / 3; i++) vertexColors.push(color.r, color.g, color.b);
     }

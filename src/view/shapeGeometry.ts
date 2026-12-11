@@ -35,7 +35,20 @@ const meshes = new Map<string, THREE.BufferGeometry>();
 /** Formes sans géométrie de bibliothèque : toujours construites d'après leurs propriétés. */
 const ALWAYS_BUILT = new Set<ShapeKind>(['boitearrondie', 'engrenage', 'filetage', 'extrusion', 'pivot', 'tore']);
 
+/**
+ * Géométrie d'une forme. Une forme dont le calcul échoue s'affiche en boîte plutôt que
+ * d'interrompre l'affichage (et l'import ou l'annulation en cours) de toute la scène.
+ */
 export function geometryOf(shape: Shape): THREE.BufferGeometry {
+  try {
+    return buildGeometry(shape);
+  } catch (error) {
+    console.error(`Géométrie de la forme ${shape.id} impossible`, error);
+    return unitGeometry('boite');
+  }
+}
+
+function buildGeometry(shape: Shape): THREE.BufferGeometry {
   if (shape.kind === 'groupe') return groupGeometry(shape, geometryOf);
   if (shape.kind !== 'maillage') return ((shape.parametres || ALWAYS_BUILT.has(shape.kind)) && paramGeometry(shape)) || unitGeometry(shape.kind);
   const data = shape.maillage ?? '';
