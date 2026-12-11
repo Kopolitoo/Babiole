@@ -65,6 +65,10 @@ library.onDragEnd = () => {
 };
 // Poignées Aligner / Miroir dans la vue 3D : elles suivent le panneau ouvert.
 viewport.onHandle = (phrase) => actions.runPhrase(phrase);
+// Plus rien de sélectionné : les modes Miroir et Aligner n'ont plus d'objet, on revient au mode normal.
+editor.onSelectionChange(() => {
+  if (editor.selectedIds().length === 0 && (tools.open === 'miroir' || tools.open === 'aligner')) tools.show(null);
+});
 tools.onChange(() => {
   viewport.setTool(tools.open);
   inspector?.setParamKeysActive(tools.open === 'proprietes');
