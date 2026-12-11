@@ -154,8 +154,12 @@ Déjà fait :
    - [x] Un nouveau groupe prend la couleur de la première forme sélectionnée ; il n'est multicolore
      que si l'on active « Multicolore » dans le panneau des couleurs.
 3. **Fichiers**
-   - [x] Export STL (bouton Exporter, Ctrl+E) : formes sélectionnées, sinon toute la scène.
-   - [ ] Import STL / OBJ, export OBJ, designs Babiole en fichiers sur le disque.
+   - [x] Export STL (Ctrl+E) : formes sélectionnées, sinon toute la scène.
+   - [x] Panneau Exporter (bouton Exporter, Ctrl+Maj+E) : STL (S), OBJ (O), ou design Babiole
+     entier dans un fichier `.babiole` (B), qui garde toutes les formes modifiables.
+   - [x] Importer (bouton Importer, Ctrl+I, ou fichier glissé sur la fenêtre) : un STL (binaire
+     ou texte) ou un OBJ devient un objet importé posé à côté des formes ; un `.babiole` s'ouvre
+     comme un design et rejoint « Mes designs ».
 4. **Échange avec Tinkercad**
    - [x] Sauvegarder l'essentiel de ses créations en ligne, au cas où Tinkercad disparaîtrait.
    - [x] Copier des objets d'un design Tinkercad et les coller dans Babiole.

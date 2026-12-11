@@ -67,6 +67,13 @@ export const VIEW_LEVELS: { title: string; buttons: ViewButton[] }[] = [
   }),
 }));
 
+/** Boutons du panneau Exporter, avec leur touche (panneau ouvert). */
+export const EXPORT_BUTTONS = [
+  { key: 'S', text: 'STL (impression 3D)', phrase: 'exporter stl' },
+  { key: 'O', text: 'OBJ', phrase: 'exporter obj' },
+  { key: 'B', text: 'Design Babiole (.babiole)', phrase: 'exporter babiole' },
+] as const;
+
 /** Canaux de l'onglet Personnalisé des couleurs, selon le mode. */
 export const COLOR_CHANNELS = {
   rgb: [

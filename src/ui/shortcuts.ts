@@ -1,6 +1,6 @@
 import type { ColorTab, ToolName } from '../core/parser';
 import type { ParamSpec } from '../core/shapeParams';
-import { ALIGN_BUTTONS, DISTRIBUTE_BUTTONS, COLOR_CHANNELS, COLOR_STEPS, MIRROR_BUTTONS, VIEW_LEVELS, colorStepPhrase, paramStepPhrase, type ColorMode } from './toolKeys';
+import { ALIGN_BUTTONS, DISTRIBUTE_BUTTONS, EXPORT_BUTTONS, COLOR_CHANNELS, COLOR_STEPS, MIRROR_BUTTONS, VIEW_LEVELS, colorStepPhrase, paramStepPhrase, type ColorMode } from './toolKeys';
 /**
  * Raccourcis clavier, comme dans Tinkercad : chaque touche envoie la phrase de son bouton.
  * L'infobulle des boutons montre la touche (voir buttons.ts) et l'aide en donne la liste.
@@ -80,6 +80,7 @@ const TOOL_ENTRIES: Entry[] = [
   ...ALIGN_BUTTONS.map((b) => ({ key: b.key, label: b.key, phrase: b.phrase, when: inTool('aligner') })),
   ...DISTRIBUTE_BUTTONS.map((b) => ({ key: b.key.toLowerCase(), label: b.key, phrase: b.phrase, when: inTool('aligner') })),
   ...MIRROR_BUTTONS.map((b) => ({ key: b.key.toLowerCase(), label: b.key, phrase: b.phrase, when: inTool('miroir') })),
+  ...EXPORT_BUTTONS.map((b) => ({ key: b.key.toLowerCase(), label: b.key, phrase: b.phrase, when: inTool('exporter') })),
   ...VIEW_LEVELS.flatMap((level) =>
     level.buttons.map((b) => ({ key: b.key, shift: b.shift, alt: b.alt, label: b.label, phrase: b.phrase, when: inTool('vue') })),
   ),
@@ -131,7 +132,9 @@ const ENTRIES: Entry[] = [
   { key: 'o', ctrl: true, label: 'Ctrl+O', phrase: 'designs' },
   { key: 'n', alt: true, label: 'Alt+N', phrase: 'nouveau design' },
   { key: 's', ctrl: true, label: 'Ctrl+S', phrase: 'enregistrer' },
-  { key: 'e', ctrl: true, label: 'Ctrl+E', phrase: 'exporter' },
+  { key: 'e', ctrl: true, shift: false, label: 'Ctrl+E', phrase: 'exporter' },
+  { key: 'e', ctrl: true, shift: true, label: 'Ctrl+Maj+E', phrase: 'panneau exporter' },
+  { key: 'i', ctrl: true, label: 'Ctrl+I', phrase: 'importer fichier' },
   { key: 'z', ctrl: true, label: 'Ctrl+Z', phrase: 'annuler' },
   { key: 'y', ctrl: true, label: 'Ctrl+Y', phrase: 'rétablir' },
   { key: 'z', ctrl: true, shift: true, label: 'Ctrl+Maj+Z', phrase: 'rétablir' },

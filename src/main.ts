@@ -64,6 +64,31 @@ editor.panels = {
     return { ok: true, message: 'Plein écran (F11 ou Échap pour quitter)' };
   },
 };
+// Fichiers à importer (STL, OBJ, .babiole) : bouton Importer (Ctrl+I) ou glissés sur la fenêtre.
+const filePicker = document.createElement('input');
+filePicker.type = 'file';
+filePicker.multiple = true;
+filePicker.accept = '.stl,.obj,.babiole';
+filePicker.hidden = true;
+document.body.append(filePicker);
+async function importFiles(files: Iterable<File>): Promise<void> {
+  for (const file of files) {
+    actions.notify({ ok: true, message: `Lecture de « ${file.name} »…` });
+    actions.notify(editor.importFile(file.name, new Uint8Array(await file.arrayBuffer())));
+  }
+}
+filePicker.addEventListener('change', () => void importFiles(filePicker.files ?? []));
+const carriesFiles = (e: DragEvent) => !!e.dataTransfer && [...e.dataTransfer.types].includes('Files');
+window.addEventListener('dragover', (e) => {
+  if (!carriesFiles(e)) return;
+  e.preventDefault();
+  e.dataTransfer!.dropEffect = 'copy';
+});
+window.addEventListener('drop', (e) => {
+  if (!carriesFiles(e)) return;
+  e.preventDefault();
+  void importFiles(e.dataTransfer!.files);
+});
 // Fichiers produits par l'éditeur (export STL) : téléchargement du navigateur.
 editor.files = {
   download(name, data, type) {
@@ -73,6 +98,10 @@ editor.files = {
     link.download = name;
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 10_000);
+  },
+  pick: () => {
+    filePicker.value = '';
+    filePicker.click();
   },
 };
 // Fin d'un glisser depuis la bibliothèque : si la forme n'a pas été lâchée dans la scène, on arrête.

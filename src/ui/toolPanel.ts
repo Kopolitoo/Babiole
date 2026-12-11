@@ -4,11 +4,12 @@ import type { Editor, Feedback } from '../core/editor';
 import type { ColorOp, ColorTab, ToolName } from '../core/parser';
 import type { Actions } from './actions';
 import { phraseButton, setIdle } from './buttons';
-import { ALIGN_BUTTONS, DISTRIBUTE_BUTTONS, COLOR_CHANNELS, COLOR_STEPS, MIRROR_BUTTONS, VIEW_LEVELS, colorStepPhrase, type ColorMode } from './toolKeys';
+import { ALIGN_BUTTONS, DISTRIBUTE_BUTTONS, EXPORT_BUTTONS, COLOR_CHANNELS, COLOR_STEPS, MIRROR_BUTTONS, VIEW_LEVELS, colorStepPhrase, type ColorMode } from './toolKeys';
 
-const TITLES: Record<ToolName, string> = { couleurs: 'Couleurs', aligner: 'Aligner', miroir: 'Mettre en miroir', vue: 'Direction de la vue', proprietes: 'Propriétés de la forme' };
+const TITLES: Record<ToolName, string> = { couleurs: 'Couleurs', aligner: 'Aligner', miroir: 'Mettre en miroir', vue: 'Direction de la vue', proprietes: 'Propriétés de la forme', exporter: 'Exporter' };
 const HINTS: Record<ToolName, string> = {
   couleurs: 'Couleur unie de la sélection. P change d’onglet, Échap ferme.',
+  exporter: 'Formes sélectionnées, sinon toute la scène. Le fichier .babiole garde tout le design modifiable. Échap ferme.',
   aligner: 'Au moins deux formes. Poignées dans la vue ou touches 1 à 9 ; le survol montre le résultat. X, Y, Z : répartir à espaces égaux. Échap ferme.',
   miroir: 'Poignées dans la vue ou touches X, Y, Z ; le survol montre le résultat. Échap ferme.',
   proprietes: 'Boutons − / + ; touches 7 8 9 augmentent, 4 5 6 diminuent (une ligne chacune), Maj pour le grand pas. Échap ferme.',
@@ -171,6 +172,10 @@ export class ToolPanel {
         }
         box.append(heading, grid);
         this.body.append(box);
+      }
+    } else if (tool === 'exporter') {
+      for (const item of EXPORT_BUTTONS) {
+        this.body.append(phraseButton(this.actions, { text: item.text, phrase: item.phrase, className: 'tool tool-wide', shortcut: item.key }));
       }
     } else {
       const list = tool === 'aligner' ? ALIGN_BUTTONS : MIRROR_BUTTONS;

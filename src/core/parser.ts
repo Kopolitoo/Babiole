@@ -69,6 +69,12 @@ export type Action =
   | { type: 'showAll' }
   /** Export STL (formes sélectionnées, sinon toute la scène). */
   | { type: 'exportStl' }
+  /** Export de la sélection (sinon de tout) en OBJ. */
+  | { type: 'exportObj' }
+  /** Le design entier dans un fichier .babiole sur le disque. */
+  | { type: 'exportDesign' }
+  /** Choisir un fichier STL, OBJ ou .babiole à importer. */
+  | { type: 'importFile' }
   /** Éditeur d'esquisse (extrusion) : ouvrir, outils, points, vue, terminer. */
   | { type: 'sketch'; op: SketchOp }
   /** Extrusion sélectionnée : nouveau contour (x y en mm, point après point). */
@@ -100,7 +106,7 @@ export type TinkercadOp =
   | { kind: 'close' };
 
 /** Panneaux d'outils de la barre du haut, comme dans Tinkercad. */
-export type ToolName = 'couleurs' | 'aligner' | 'miroir' | 'vue' | 'proprietes';
+export type ToolName = 'couleurs' | 'aligner' | 'miroir' | 'vue' | 'proprietes' | 'exporter';
 export type AlignTo = 'min' | 'centre' | 'max';
 /** Onglets du panneau des couleurs, comme dans Tinkercad. */
 export type ColorTab = 'predefinies' | 'personnalise';
@@ -590,7 +596,7 @@ export function parse(text: string): ParseResult {
 /** Aide (F1) : chaque bouton a sa touche, rappelée aussi dans son infobulle. */
 export const HELP_TEXT = [
   'Raccourcis clavier (l’infobulle de chaque bouton rappelle sa touche)',
-  'Design : enregistré automatiquement · Ctrl+S enregistrer · Ctrl+O page des designs · Alt+N nouveau design · Ctrl+E exporter en STL (sélection, sinon tout) · « supprimer design 3 » puis Entrée deux fois',
+  'Design : enregistré automatiquement · Ctrl+S enregistrer · Ctrl+O page des designs · Alt+N nouveau design · Ctrl+E exporter en STL (sélection, sinon tout) · Ctrl+Maj+E panneau Exporter (STL, OBJ, fichier .babiole) · Ctrl+I importer un fichier STL, OBJ ou .babiole (ou le glisser sur la vue) · « supprimer design 3 » puis Entrée deux fois',
   'Dimensions : N met le curseur dans la longueur, Tab passe à la suivante, Entrée valide, Échap sort',
   'Modifier : Ctrl+Z annuler · Ctrl+Y rétablir · Ctrl+C copier · Ctrl+V coller · Ctrl+D dupliquer · Suppr supprimer',
   'Sélection : Ctrl+A tout sélectionner · Échap désélectionner (ou fermer la page, l’aperçu, la question)',
@@ -741,6 +747,10 @@ function parseTools(tokens: string[]): Action | string | null {
     return { type: 'profile', points };
   }
   if (['exporter', 'exporter stl', 'export stl', 'exporter en stl', 'telecharger stl'].includes(text)) return { type: 'exportStl' };
+  if (['exporter obj', 'export obj', 'exporter en obj'].includes(text)) return { type: 'exportObj' };
+  if (['exporter babiole', 'exporter design', 'fichier babiole'].includes(text)) return { type: 'exportDesign' };
+  if (['importer fichier', 'importer un fichier', 'importer stl', 'importer obj', 'importer'].includes(text)) return { type: 'importFile' };
+  if (['panneau exporter', 'choisir export', 'options export'].includes(text)) return { type: 'tool', tool: 'exporter', toggle: true };
   if (['afficher les formes masquees', 'afficher masquees', 'tout montrer', 'reafficher'].includes(text)) return { type: 'showAll' };
   if (text === 'fermer outil' || text === 'fermer le panneau' || text === 'fermer panneau') return { type: 'tool', tool: null };
   const tool = TOOL_WORDS[tokens[0]];

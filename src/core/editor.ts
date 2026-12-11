@@ -1,8 +1,9 @@
 import { isProfileKind, normalizeSketch, sketchProblem, type Point2 } from './profile';
 import { encodeStl, fileName } from './stl';
+import { encodeObj, meshShape, parseMeshFile } from './meshFiles';
 import { AddShape, DuplicateShapes, GroupShapes, KIND_NAMES, MoveShapes, RemoveShapes, ReplaceScene, UngroupShapes, UpdateShapes, defaultShape } from './commands';
-import { newDesignId, type DesignStore, type PageOp } from './designs';
-import { SceneDocument, type Shape, type ShapeInit, type ShapeKind, type Vec3 } from './document';
+import { newDesignId, type DesignStore, type PageOp, type SavedDesign } from './designs';
+import { SceneDocument, cloneShape, type Shape, type ShapeInit, type ShapeKind, type Vec3 } from './document';
 import { History, type Command } from './history';
 import { HELP_TEXT, parse, type Action, type AlignTo, type Axis, type LibraryTab, type Projection, type TinkercadOp, type ToolName, type ViewName, type ColorOp, type ColorChannel, type SketchOp } from './parser';
 import { alignShapes, boundsOf, distributeShapes, centerOf, mirrorShape } from './transform';
@@ -35,6 +36,8 @@ export interface CameraControl {
 /** Enregistre un fichier produit par l'éditeur (téléchargement du navigateur). */
 export interface FileSaver {
   download(name: string, data: Uint8Array, type: string): void;
+  /** Ouvre le sélecteur de fichiers à importer (STL, OBJ, .babiole). */
+  pick?(): void;
 }
 
 /** Ce que l'éditeur demande à la visionneuse Tinkercad (lecture seule, hors historique). */
@@ -87,7 +90,7 @@ const SHAPE_PHRASE = Object.fromEntries(SHAPES.map((s) => [s.kind, s.phrase])) a
 const READ_ONLY_BLOCKED = new Set<Action['type']>([
   'create', 'move', 'rotate', 'resetRotation', 'group', 'ungroup', 'delete', 'duplicate', 'hole', 'resize', 'rename', 'undo', 'redo',
   'color', 'colorAdjust', 'shapeParam', 'focusField', 'transparent', 'multicolor', 'mirror', 'align', 'distribute', 'tool', 'lock', 'hide', 'showAll',
-  'exportStl', 'profile', 'sketch',
+  'exportStl', 'exportObj', 'exportDesign', 'profile', 'sketch',
 ]);
 
 /** Actions refusées sur une forme verrouillée (comme dans Tinkercad). */
@@ -218,6 +221,14 @@ export class Editor {
         return this.showHidden();
       case 'exportStl':
         return this.exportStl();
+      case 'exportObj':
+        return this.exportStl('obj');
+      case 'exportDesign':
+        return this.exportDesign();
+      case 'importFile':
+        if (!this.files?.pick) return { ok: false, message: 'Import indisponible' };
+        this.files.pick();
+        return { ok: true, message: 'Choisissez un fichier STL, OBJ ou .babiole' };
       case 'profile':
         return this.setProfile(action.points);
       case 'sketch': {
@@ -396,7 +407,7 @@ export class Editor {
    * Export STL, comme « Exporter » de Tinkercad : formes sélectionnées, sinon toute la scène.
    * Les perçages hors groupe et les formes masquées n'y sont pas (rien à imprimer).
    */
-  exportStl(): Feedback {
+  exportStl(format: 'stl' | 'obj' = 'stl'): Feedback {
     if (!this.camera?.triangles || !this.files) return { ok: false, message: 'Export indisponible' };
     const selected = this.selectedShapes();
     const pool = selected.length > 0 ? selected : this.doc.all();
@@ -404,10 +415,70 @@ export class Editor {
     if (shapes.length === 0) return { ok: false, message: 'Rien à exporter : aucune forme solide visible' };
     const triangles = this.camera.triangles(shapes.map((s) => s.id));
     const title = this.current?.nom ?? 'Design sans nom';
-    const name = fileName(title, 'stl');
-    this.files.download(name, encodeStl(triangles, title), 'model/stl');
+    const name = fileName(title, format);
+    if (format === 'obj') this.files.download(name, new TextEncoder().encode(encodeObj(triangles, title)), 'model/obj');
+    else this.files.download(name, encodeStl(triangles, title), 'model/stl');
     const what = selected.length > 0 ? `${shapes.length} forme${shapes.length > 1 ? 's' : ''} sélectionnée${shapes.length > 1 ? 's' : ''}` : 'toute la scène';
-    return { ok: true, message: `Export STL (${what}, ${triangles.length / 9} triangles) : ${name}` };
+    return { ok: true, message: `Export ${format.toUpperCase()} (${what}, ${triangles.length / 9} triangles) : ${name}` };
+  }
+
+  /** Le design entier (formes et propriétés, modifiables) dans un fichier .babiole. */
+  exportDesign(): Feedback {
+    if (!this.files) return { ok: false, message: 'Export indisponible' };
+    const shapes = this.doc.all();
+    if (shapes.length === 0) return { ok: false, message: 'Rien à enregistrer : la scène est vide' };
+    const nom = this.current?.nom ?? 'Design sans nom';
+    const design: SavedDesign = {
+      format: 'babiole-design', version: 1, id: this.current?.id ?? newDesignId(), nom, modifie: new Date().toISOString(),
+      formes: shapes.map(cloneShape),
+    };
+    const name = fileName(nom, 'babiole');
+    this.files.download(name, new TextEncoder().encode(JSON.stringify(design)), 'application/json');
+    return { ok: true, message: `Design enregistré sur le disque : ${name} (Ctrl+I pour le rouvrir)` };
+  }
+
+  /**
+   * Importe un fichier : un STL ou un OBJ devient un objet importé à côté des formes
+   * (« annuler » le retire) ; un fichier .babiole s'ouvre comme un design.
+   */
+  importFile(name: string, bytes: Uint8Array): Feedback {
+    if (/\.(babiole|json)$/i.test(name)) {
+      let design: Partial<SavedDesign>;
+      try {
+        design = JSON.parse(new TextDecoder().decode(bytes)) as Partial<SavedDesign>;
+      } catch {
+        return { ok: false, message: `« ${name} » n’est pas un fichier Babiole lisible` };
+      }
+      if (design.format !== 'babiole-design' || !Array.isArray(design.formes)) return { ok: false, message: `« ${name} » n’est pas un design Babiole` };
+      const nom = design.nom || name.replace(/\.(babiole|json)$/i, '');
+      return this.importDesign(nom, design.formes.map(({ id: _id, ...rest }) => rest));
+    }
+    let positions: Float32Array;
+    try {
+      positions = parseMeshFile(name, bytes);
+    } catch (error) {
+      return { ok: false, message: `Import de « ${name} » impossible : ${error instanceof Error ? error.message : String(error)}` };
+    }
+    if (this.tinkercad?.active) this.tinkercad.run({ kind: 'close' });
+    if (this.pages?.isOpen) this.pages.run({ kind: 'close' });
+    const shape = meshShape(positions, name);
+    const command = new DuplicateShapes([shape], this.besideScene([shape]), `Import de ${name}`);
+    this.history.run(command);
+    this.setSelection(command.copyIds);
+    const { x, y, z } = shape.size;
+    return { ok: true, message: `« ${shape.nom} » importé : forme ${command.copyIds[0]}, ${positions.length / 9} triangles, ${x} × ${y} × ${z} mm` };
+  }
+
+  /** Décalage qui pose ces formes à droite de la scène (ou au centre d'une scène vide). */
+  private besideScene(shapes: readonly Shape[]): Vec3 {
+    const minX = Math.min(...shapes.map((s) => s.position.x - s.size.x / 2));
+    const maxX = Math.max(...shapes.map((s) => s.position.x + s.size.x / 2));
+    const minY = Math.min(...shapes.map((s) => s.position.y - s.size.y / 2));
+    const maxY = Math.max(...shapes.map((s) => s.position.y + s.size.y / 2));
+    const existing = this.doc.all();
+    return existing.length === 0
+      ? { x: Math.round(-(minX + maxX) / 2), y: Math.round(-(minY + maxY) / 2), z: 0 }
+      : { x: Math.round(Math.max(...existing.map((s) => s.position.x + s.size.x / 2)) + 10 - minX), y: Math.round(-(minY + maxY) / 2), z: 0 };
   }
 
   create(kind: ShapeKind, dims: number[], at?: Vec3, rotation?: Vec3): Feedback {
@@ -454,15 +525,7 @@ export class Editor {
     if (this.pages?.isOpen) this.pages.run({ kind: 'close' });
     if (this.tinkercad?.active) this.tinkercad.run({ kind: 'close' });
     const shapes = this.clipboard;
-    const minX = Math.min(...shapes.map((s) => s.position.x - s.size.x / 2));
-    const maxX = Math.max(...shapes.map((s) => s.position.x + s.size.x / 2));
-    const minY = Math.min(...shapes.map((s) => s.position.y - s.size.y / 2));
-    const maxY = Math.max(...shapes.map((s) => s.position.y + s.size.y / 2));
-    const existing = this.doc.all();
-    const offset: Vec3 =
-      existing.length === 0
-        ? { x: Math.round(-(minX + maxX) / 2), y: Math.round(-(minY + maxY) / 2), z: 0 }
-        : { x: Math.round(Math.max(...existing.map((s) => s.position.x + s.size.x / 2)) + 10 - minX), y: Math.round(-(minY + maxY) / 2), z: 0 };
+    const offset = this.besideScene(shapes);
     const label = shapes.length === 1 ? 'Collage d’une forme' : `Collage de ${shapes.length} formes`;
     const command = new DuplicateShapes(shapes, offset, label);
     this.history.run(command);
