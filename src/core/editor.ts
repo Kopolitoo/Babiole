@@ -702,7 +702,8 @@ export class Editor {
     const ids = this.selectedIds();
     if (ids.length < 2) return { ok: false, message: 'Sélectionnez au moins deux formes à regrouper (clic, Maj+clic pour en ajouter, ou Ctrl+A)' };
     const id = this.doc.allocateId();
-    this.history.run(new GroupShapes(ids, id));
+    const order = [...this.selection].filter((n) => ids.includes(n));
+    this.history.run(new GroupShapes(ids, id, order));
     this.setSelection([id]);
     const holes = this.doc.get(id)?.enfants?.filter((s) => s.hole).length ?? 0;
     return { ok: true, message: `Groupe ${id} : ${ids.length} formes${holes ? `, dont ${holes} perçage${holes > 1 ? 's' : ''} creusant les autres` : ''}` };

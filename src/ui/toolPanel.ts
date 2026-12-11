@@ -209,7 +209,11 @@ export class ToolPanel {
         button.style.setProperty('--swatch', color.hex);
         button.title = color.name[0].toUpperCase() + color.name.slice(1);
         button.setAttribute('aria-label', button.title);
-        button.addEventListener('click', () => this.actions.runPhrase(`couleur ${color.hex}`));
+        button.addEventListener('click', () => {
+          // Un clic sur une couleur l'applique et ferme le panneau.
+          this.actions.runPhrase(`couleur ${color.hex}`);
+          this.show(null);
+        });
         this.swatches.set(color.hex, button);
         grid.append(button);
       }

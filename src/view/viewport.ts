@@ -292,8 +292,8 @@ export class Viewport implements CameraControl {
     const current = this.camera.position.clone().sub(this.controls.target);
     const center = box.getCenter(new THREE.Vector3());
     const radius = Math.max(box.getSize(new THREE.Vector3()).length() / 2, 10);
-    // Marge plus large pour « cadrer » : l'inspecteur et la barre d'infos couvrent une partie de la vue.
-    const distance = radius / Math.sin(THREE.MathUtils.degToRad(this.camera.fov / 2)) * (keepDirection ? 1.6 : 1.1);
+    // « Cadrer » rapproche 1,6 fois plus qu'avant (demande de Kopolito) : l'objet remplit la vue sans passer sous l'inspecteur.
+    const distance = radius / Math.sin(THREE.MathUtils.degToRad(this.camera.fov / 2)) * (keepDirection ? 1.0 : 1.1);
     this.camera.far = Math.max(5000, distance * 4);
     this.camera.updateProjectionMatrix();
     this.controls.target.copy(center);

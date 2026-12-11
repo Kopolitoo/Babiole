@@ -193,6 +193,8 @@ export class GroupShapes implements Command {
   constructor(
     private readonly ids: readonly number[],
     private readonly groupId: number,
+    /** Ordre de sélection : le groupe prend la couleur du premier solide sélectionné. */
+    private readonly order: readonly number[] = ids,
   ) {
     this.label = `Regroupement de ${ids.length} formes`;
   }
@@ -207,12 +209,13 @@ export class GroupShapes implements Command {
       kind: 'groupe',
       size: { ...cadre.size },
       position: { ...cadre.position },
-      color: (solids[0] ?? this.originals[0]).color,
+      color: (this.order.map((id) => solids.find((s) => s.id === id)).find((s) => s) ?? solids[0] ?? this.originals[0]).color,
       // Un groupe fait seulement de perçages reste un perçage.
       hole: solids.length === 0,
       enfants: this.originals.map(cloneShape),
       cadre,
-      multicolore: true,
+      // Comme Tinkercad : couleur de la première forme ; multicolore seulement si on l'active.
+      multicolore: false,
     });
   }
 

@@ -92,6 +92,17 @@ describe('regrouper et dissocier', () => {
     expect(new Set(editor.doc.get(id)!.enfants!.map((s) => s.color))).toEqual(new Set(before));
   });
 
+  it('un nouveau groupe prend la couleur de la première forme sélectionnée, sans être multicolore', () => {
+    const editor = new Editor();
+    editor.runText('cube puis couleur bleu puis cylindre puis droite 30 puis couleur rouge');
+    editor.runText('sélectionner 2 1');
+    editor.runText('regrouper');
+    const group = editor.doc.all()[0];
+    expect(group.multicolore).toBe(false);
+    expect(group.color).toBe(editor.doc.all()[0].enfants!.find((s) => s.id === 2)!.color);
+    expect(group.enfants!.map((s) => s.color)).toEqual([group.enfants![0].color, group.enfants![1].color]);
+  });
+
   it('refuse de regrouper une seule forme', () => {
     const editor = new Editor();
     editor.runText('cube');

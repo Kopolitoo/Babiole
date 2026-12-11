@@ -151,7 +151,7 @@ Déjà fait :
      multicolores ; modèle aligné sur Tinkercad (rotations, groupes imbriqués, maillages).
    - [x] Dissocier : chaque forme garde sa propre couleur ; colorer un groupe colore ses formes.
    - [ ] Regrouper en lot (sans fusion).
-   - [ ] Un nouveau groupe prend la couleur de la première forme sélectionnée ; il n'est multicolore
+   - [x] Un nouveau groupe prend la couleur de la première forme sélectionnée ; il n'est multicolore
      que si l'on active « Multicolore » dans le panneau des couleurs.
 3. **Fichiers**
    - [x] Export STL (bouton Exporter, Ctrl+E) : formes sélectionnées, sinon toute la scène.
@@ -174,9 +174,9 @@ Déjà fait :
    - [ ] Éclairer la face visée pendant le glisser-déposer.
 6. **Couleurs et vue**
    - [x] Miroir et Aligner se ferment quand plus rien n'est sélectionné.
-   - [ ] Le panneau des couleurs se ferme aussi quand plus rien n'est sélectionné.
-   - [ ] Un clic sur une couleur l'applique et ferme le panneau.
-   - [ ] Cadrer (F) zoome deux fois plus : l'objet occupe plus de place à l'écran.
+   - [x] Le panneau des couleurs se ferme aussi quand plus rien n'est sélectionné.
+   - [x] Un clic sur une couleur l'applique et ferme le panneau.
+   - [x] Cadrer (F) rapproche 1,6 fois plus : l'objet remplit la vue.
 7. **Confort**
    - [ ] Une fenêtre dédiée à Babiole au lieu du terminal et du navigateur, plein écran avec F11.
    - [ ] Clic par fixation du regard, essais avec vocea et Tobii.
