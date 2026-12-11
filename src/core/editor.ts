@@ -38,6 +38,8 @@ export interface FileSaver {
   download(name: string, data: Uint8Array, type: string): void;
   /** Ouvre le sélecteur de fichiers à importer (STL, OBJ, .babiole). */
   pick?(): void;
+  /** Image PNG (data URL) de ces formes, pour la vignette du fichier .babiole. */
+  preview?(shapes: readonly Shape[]): string | null;
 }
 
 /** Ce que l'éditeur demande à la visionneuse Tinkercad (lecture seule, hors historique). */
@@ -428,8 +430,10 @@ export class Editor {
     const shapes = this.doc.all();
     if (shapes.length === 0) return { ok: false, message: 'Rien à enregistrer : la scène est vide' };
     const nom = this.current?.nom ?? 'Design sans nom';
+    // L'aperçu vient en tête du fichier : la vignette de l'Explorateur le trouve sans tout lire.
+    const apercu = this.files.preview?.(shapes.filter((s) => !s.masque)) ?? undefined;
     const design: SavedDesign = {
-      format: 'babiole-design', version: 1, id: this.current?.id ?? newDesignId(), nom, modifie: new Date().toISOString(),
+      format: 'babiole-design', version: 1, ...(apercu ? { apercu } : {}), id: this.current?.id ?? newDesignId(), nom, modifie: new Date().toISOString(),
       formes: shapes.map(cloneShape),
     };
     const name = fileName(nom, 'babiole');

@@ -1,3 +1,4 @@
+import { disposeMaterials, shapesObject, thumbnailRenderer } from './view/thumbnails';
 import './styles.css';
 import { registerSW } from 'virtual:pwa-register';
 import { Editor } from './core/editor';
@@ -110,6 +111,12 @@ editor.files = {
     link.download = name;
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 10_000);
+  },
+  preview: (shapes) => {
+    const object = shapesObject(shapes);
+    const image = thumbnailRenderer().render(object, 256);
+    disposeMaterials(object);
+    return image;
   },
   pick: () => {
     filePicker.value = '';

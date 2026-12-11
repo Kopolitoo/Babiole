@@ -65,7 +65,7 @@ describe('import et export dans l’éditeur', () => {
       setView() {}, zoom() {}, projection: 'perspective', setProjection() {},
       triangles: () => TETRA,
     };
-    editor.files = { download: (name, data) => files.push({ name, data }) };
+    editor.files = { download: (name, data) => files.push({ name, data }), preview: () => 'data:image/png;base64,AAAA' };
     editor.runText('cube puis cylindre puis droite 30 puis couleur bleu');
     editor.runText('renommer Support');
     expect(editor.runText('exporter obj').message).toContain('Export OBJ');
@@ -73,6 +73,8 @@ describe('import et export dans l’éditeur', () => {
     expect(new TextDecoder().decode(files[0].data)).toContain('f 1 2 3');
     expect(editor.runText('exporter babiole').ok).toBe(true);
     expect(files[1].name).toBe('Support.babiole');
+    // L'aperçu en tête du fichier, là où la vignette de l'Explorateur le cherche.
+    expect(new TextDecoder().decode(files[1].data)).toMatch(/^\{"format":"babiole-design","version":1,"apercu":"data:image\/png;base64,AAAA"/);
     const before = editor.doc.all().map(({ id: _id, ...rest }) => rest);
     editor.autoSave = true;
     // Ouvert sur un autre Babiole (rien dans « Mes designs ») : il devient un design.

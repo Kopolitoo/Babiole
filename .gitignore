@@ -9,3 +9,4 @@ Thumbs.db
 !.vscode/extensions.json
 .idea/
 journaux/
+outils/apercu/*.dll

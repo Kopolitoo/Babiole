@@ -8,6 +8,8 @@ import type { SavedHistory } from './designHistory';
 export interface SavedDesign {
   format: 'babiole-design';
   version: 1;
+  /** Image PNG (data URL) du design, pour la vignette de l'Explorateur Windows (fichier .babiole). */
+  apercu?: string;
   id: string;
   nom: string;
   /** Date ISO de la dernière modification. */

@@ -203,6 +203,10 @@ Fichiers `.babiole` dans l'Explorateur : lancer une fois `Associer-fichiers-Babi
 (sans droits administrateur). Les fichiers `.babiole` prennent l'icône de Babiole et s'ouvrent
 d'un double-clic (`outils/ouvrir-babiole.vbs`, sans fenêtre de terminal). Un design déjà dans
 « Mes designs » et pas plus ancien que le fichier est rouvert tel quel, sans doublon.
+Le même script installe la vignette d'aperçu : il compile `outils/apercu/ApercuBabiole.cs` avec
+le compilateur C# de .NET Framework 4 (fourni avec Windows) et l'enregistre comme fournisseur de
+miniatures. L'Explorateur montre alors l'image que Babiole range en tête de chaque fichier
+`.babiole` exporté (champ `apercu`).
 Pour défaire : `Associer-fichiers-Babiole.bat retirer`.
 
 ## Visionneuse Tinkercad
