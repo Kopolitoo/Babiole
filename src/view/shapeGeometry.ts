@@ -32,9 +32,12 @@ export function unitGeometry(kind: ShapeKind): THREE.BufferGeometry {
 const meshes = new Map<string, THREE.BufferGeometry>();
 
 /** Géométrie unitaire d'une forme : celle de son type, ou son propre maillage (objet importé). */
+/** Formes sans géométrie de bibliothèque : toujours construites d'après leurs propriétés. */
+const ALWAYS_BUILT = new Set<ShapeKind>(['boitearrondie', 'engrenage', 'filetage']);
+
 export function geometryOf(shape: Shape): THREE.BufferGeometry {
   if (shape.kind === 'groupe') return groupGeometry(shape, geometryOf);
-  if (shape.kind !== 'maillage') return ((shape.parametres || shape.kind === 'boitearrondie') && paramGeometry(shape)) || unitGeometry(shape.kind);
+  if (shape.kind !== 'maillage') return ((shape.parametres || ALWAYS_BUILT.has(shape.kind)) && paramGeometry(shape)) || unitGeometry(shape.kind);
   const data = shape.maillage ?? '';
   let geometry = meshes.get(data);
   if (!geometry) {

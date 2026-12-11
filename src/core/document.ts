@@ -3,6 +3,8 @@
  * Unités en millimètres. Axe Z vers le haut, comme dans Tinkercad.
  */
 
+import { withStandardSize } from './shapeParams';
+
 export type ShapeKind =
   | 'boite'
   | 'cylindre'
@@ -13,6 +15,9 @@ export type ShapeKind =
   | 'demisphere'
   /** Propre à Babiole : arêtes verticales et bords haut / bas arrondis séparément. */
   | 'boitearrondie'
+  /** Générateurs propres à Babiole : roue dentée et tige filetée. */
+  | 'engrenage'
+  | 'filetage'
   | 'demicylindre'
   | 'tore'
   | 'tube'
@@ -77,7 +82,7 @@ export interface Shape {
    * Propriétés de la forme (voir shapeParams.ts) : rayon et étapes d'une boîte, côtés,
    * biseau et segments d'un cylindre… Absentes = forme habituelle.
    */
-  parametres?: Partial<Record<'rayon' | 'etapes' | 'cotes' | 'biseau' | 'segments' | 'sommet' | 'epaisseur' | 'plat' | 'bords', number>>;
+  parametres?: Partial<Record<'rayon' | 'etapes' | 'cotes' | 'biseau' | 'segments' | 'sommet' | 'epaisseur' | 'plat' | 'bords' | 'dents' | 'alesage' | 'module' | 'taille' | 'jeu', number>>;
 }
 
 export type ShapeInit = Omit<Shape, 'id'>;
@@ -97,7 +102,7 @@ export class SceneDocument {
   /** Ajoute une forme dont le numéro a déjà été réservé (ou est restauré par « annuler »). */
   insert(shape: Shape): void {
     if (this.shapes.has(shape.id)) throw new Error(`La forme ${shape.id} existe déjà`);
-    this.shapes.set(shape.id, cloneShape(shape));
+    this.shapes.set(shape.id, cloneShape(withStandardSize(shape)));
     this.nextId = Math.max(this.nextId, shape.id + 1);
     this.emit();
   }
@@ -113,7 +118,7 @@ export class SceneDocument {
   update(id: number, patch: Partial<ShapeInit>): void {
     const shape = this.shapes.get(id);
     if (!shape) throw new Error(`Pas de forme numéro ${id}`);
-    this.shapes.set(id, cloneShape({ ...shape, ...patch, id }));
+    this.shapes.set(id, cloneShape(withStandardSize({ ...shape, ...patch, id })));
     this.emit();
   }
 

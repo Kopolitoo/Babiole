@@ -161,6 +161,8 @@ Déjà fait :
      seuls les générateurs et textes restent des objets figés (déplaçables d'un bloc).
    - [ ] Copier depuis Babiole vers Tinkercad, et inversement.
    - [ ] Générateurs de formes de Tinkercad dans la bibliothèque.
+   - [x] Générateurs Babiole aux normes métriques : engrenage (module ISO 54, développante 20°, dents, alésage) et tige filetée (M1,6 à M36, gros pas et pas fins, profil ISO 68, jeu pour l'impression).
+   - [ ] Extrusion d'un profil.
 5. **Glisser-déposer** (en plus des boutons et des touches, jamais à leur place)
    - [x] Faire glisser une forme de la bibliothèque vers le plan de travail : un fantôme suit le pointeur.
    - [x] La poser sur le dessus d'un volume déjà présent.

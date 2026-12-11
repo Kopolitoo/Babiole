@@ -7,7 +7,7 @@ import { HELP_TEXT, parse, type Action, type AlignTo, type Axis, type LibraryTab
 import { alignShapes, boundsOf, distributeShapes, centerOf, mirrorShape } from './transform';
 import { colorName, hexToRgb, hsbToRgb, rgbToHex, rgbToHsb } from './colors';
 import { decodeHistory, encodeHistory, HISTORY_LIMIT, shapeKey, SnapshotStep, type SavedHistory } from './designHistory';
-import { clampParam, customParams, paramsOf, paramValue, type ParamKey } from './shapeParams';
+import { clampParam, customParams, paramText, paramsOf, paramValue, type ParamKey } from './shapeParams';
 import { isRotated, rotateAbout } from './rotation';
 import { SHAPES, sizeFromDims } from './shapes';
 
@@ -445,6 +445,10 @@ export class Editor {
   resize(size: Partial<Vec3>): Feedback {
     const shapes = this.selectedShapes();
     if (shapes.length === 0) return { ok: false, message: 'Rien à redimensionner : sélectionnez une forme' };
+    // Engrenage, tige filetée : le diamètre suit la norme (module et dents, taille du filet).
+    if (size.z === undefined && shapes.every((s) => s.kind === 'engrenage' || s.kind === 'filetage')) {
+      return { ok: false, message: 'Diamètre fixé par la norme : changez le module et les dents (engrenage) ou la taille du filet ; la hauteur reste libre' };
+    }
     const patches = shapes.map((s) => ({ id: s.id, patch: { size: { ...s.size, ...size } } }));
     const target = shapes.length === 1 ? `forme ${shapes[0].id}` : `${shapes.length} formes`;
     this.history.run(new UpdateShapes(`Dimensions de la ${target}`, patches));
@@ -753,7 +757,7 @@ export class Editor {
         const parametres = customParams({ ...shape, parametres: { ...shape.parametres, [key]: next } });
         return { id: shape.id, patch: { parametres } };
       });
-    const shown = (n: number) => `${String(n).replace('.', ',')}${spec.unit ? ' mm' : ''}`;
+    const shown = (n: number) => `${paramText(spec, n)}${spec.unit ? ' mm' : ''}`;
     if (patches.length === 0) {
       return { ok: true, message: `${spec.label} déjà à ${shown(paramValue(concerned[0], key))} (bornes ${shown(spec.min)} à ${shown(Math.max(spec.min, spec.max(concerned[0])))})` };
     }

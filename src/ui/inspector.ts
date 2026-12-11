@@ -1,7 +1,7 @@
 import type { Shape, Vec3 } from '../core/document';
 import type { Editor } from '../core/editor';
 import { KIND_NAMES } from '../core/commands';
-import { paramsOf, paramValue } from '../core/shapeParams';
+import { paramText, paramsOf, paramValue } from '../core/shapeParams';
 import { paramStepPhrase } from './toolKeys';
 import { phraseButton } from './buttons';
 import type { Actions } from './actions';
@@ -190,7 +190,10 @@ export class Inspector {
       this.paramsKey = key;
       this.params.replaceChildren(
         ...paramsOf(shape.kind).map((spec, index) => {
-          const value = valueField((text) => this.actions.runPhrase(`propriété ${spec.key} ${text}`), () => this.refresh());
+          // Liste de normes (M6, Module 1…) : on tape le nom, converti en rang dans la liste.
+          const value = spec.choices
+            ? valueField((text) => this.actions.runPhrase(`propriété ${spec.key} ${text}`), () => this.refresh(), (text) => choiceIndex(spec.choices!, text))
+            : valueField((text) => this.actions.runPhrase(`propriété ${spec.key} ${text}`), () => this.refresh());
           value.dataset.param = spec.key;
           value.title = `${spec.label}${spec.unit ? ' en mm' : ''} · Entrée pour valider`;
           value.setAttribute('aria-label', spec.label);
@@ -222,7 +225,7 @@ export class Inspector {
     for (const input of this.params.querySelectorAll<HTMLInputElement>('input[data-param]')) {
       if (document.activeElement === input) continue;
       const spec = paramsOf(shape.kind).find((p) => p.key === input.dataset.param)!;
-      input.value = String(paramValue(shape, spec.key)).replace('.', ',');
+      input.value = paramText(spec, paramValue(shape, spec.key));
     }
   }
 
@@ -320,7 +323,22 @@ const SHORTCUT_OF_TURN: Record<string, string> = { z1: 'R', 'z-1': 'Maj+R', x1: 
  * Champ de valeur toujours éditable (clavier ou dictée) : Entrée ou la sortie du champ valide,
  * Échap rend la valeur actuelle. Le texte valide est envoyé tel quel (« 30,5 »).
  */
-function valueField(commit: (text: string) => void, restore: () => void): HTMLInputElement {
+/** Rang du choix tapé (« M8 », « m8 », « 8 », « module 2 », « 2 ») ou null s'il n'existe pas. */
+function choiceIndex(choices: readonly string[], text: string): string | null {
+  const plain = (s: string) => s.toLowerCase().replace(/\s+/g, '').replace('.', ',').replace('x', '×');
+  const wanted = plain(text);
+  const found = choices.findIndex((c) => {
+    const name = plain(c);
+    return name === wanted || name === `m${wanted}` || name === `module${wanted}`;
+  });
+  return found < 0 ? null : String(found);
+}
+
+/**
+ * Champ de valeur : Entrée valide, Échap rétablit. `accept` convertit le texte tapé (null :
+ * refusé) ; par défaut, un nombre (virgule acceptée).
+ */
+function valueField(commit: (text: string) => void, restore: () => void, accept?: (text: string) => string | null): HTMLInputElement {
   const input = document.createElement('input');
   input.type = 'text';
   input.inputMode = 'decimal';
@@ -332,12 +350,13 @@ function valueField(commit: (text: string) => void, restore: () => void): HTMLIn
   const send = () => {
     const text = input.value.trim().replace(/\s*mm$/i, '');
     if (text === '' || text === initial) return restore();
-    if (!/^\d+(?:[.,]\d+)?$/.test(text)) {
+    const value = accept ? accept(text) : /^\d+(?:[.,]\d+)?$/.test(text) ? text : null;
+    if (value === null) {
       input.value = initial;
       return;
     }
     initial = text;
-    commit(text);
+    commit(value);
   };
   input.addEventListener('keydown', (event) => {
     if (event.key === 'Enter') {

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import type { Shape } from '../core/document';
 import { customParams, paramValue } from '../core/shapeParams';
+import { GEAR_MODULES, THREADS, threadDepth } from '../core/standards';
 import { presetGeometry } from './tinkercadPrimitives';
 
 /**
@@ -14,14 +15,19 @@ const CACHE_LIMIT = 300;
 
 export function paramGeometry(shape: Shape): THREE.BufferGeometry | null {
   // La boîte arrondie n'a pas de géométrie de bibliothèque : toujours construite.
-  const params = customParams(shape) ?? (shape.kind === 'boitearrondie' ? {} : undefined);
+  const params = customParams(shape) ?? (['boitearrondie', 'engrenage', 'filetage'].includes(shape.kind) ? {} : undefined);
   if (!params) return null;
   const key = `${shape.kind}|${shape.size.x}|${shape.size.y}|${shape.size.z}|${JSON.stringify(params)}`;
   let geometry = cache.get(key);
   if (!geometry) {
     const built = build(shape);
     if (!built) return null;
-    unitize(built);
+    // Engrenage et filetage : ramenés d'après leur diamètre nominal (la boîte englobante des
+    // dents dépend de leur position), pour garder les cotes de la norme.
+    if (shape.kind === 'engrenage' || shape.kind === 'filetage') {
+      built.translate(0, 0, -shape.size.z / 2).scale(1 / shape.size.x, 1 / shape.size.y, 1 / shape.size.z);
+      built.computeVertexNormals();
+    } else unitize(built);
     if (cache.size >= CACHE_LIMIT) cache.delete(cache.keys().next().value!);
     cache.set(key, built);
     geometry = built;
@@ -55,6 +61,12 @@ function build(shape: Shape): THREE.BufferGeometry | null {
       const safe = Math.min(radius, Math.min(x, y, z) / 2 - 0.001);
       return new RoundedBoxGeometry(x, y, z, p('etapes'), safe);
     }
+    case 'engrenage':
+      return gear(GEAR_MODULES[p('module')].module, p('dents'), z, p('alesage'));
+    case 'filetage': {
+      const size = THREADS[p('taille')];
+      return thread(size.diameter / 2 - p('jeu'), size.pitch, z, p('cotes'));
+    }
     case 'boitearrondie': {
       const radius = p('rayon');
       const edges = p('bords');
@@ -79,6 +91,102 @@ function build(shape: Shape): THREE.BufferGeometry | null {
     default:
       return null;
   }
+}
+
+/**
+ * Engrenage droit à denture en développante de cercle, angle de pression 20° (ISO 53) :
+ * diamètre primitif m·z, tête à +m, pied à −1,25·m. Trou central de diamètre `bore` (0 : plein).
+ */
+function gear(module: number, teeth: number, h: number, bore: number): THREE.BufferGeometry {
+  const pressure = (20 * Math.PI) / 180;
+  const pitch = (module * teeth) / 2;
+  const base = pitch * Math.cos(pressure);
+  const tip = pitch + module;
+  const root = Math.max(0.1, pitch - 1.25 * module);
+  const step = (2 * Math.PI) / teeth;
+  const inv = (a: number) => Math.tan(a) - a;
+  // Demi-épaisseur angulaire de la dent au rayon r (développante à partir du cercle de base).
+  const half = (r: number) => Math.PI / (2 * teeth) + inv(pressure) - inv(Math.acos(Math.min(1, base / r)));
+  const flank: number[] = [];
+  const start = Math.max(root, base);
+  for (let i = 0; i <= 8; i++) flank.push(start + ((tip - start) * i) / 8);
+  const outline = new THREE.Shape();
+  const at = (r: number, a: number) => [r * Math.cos(a), r * Math.sin(a)] as const;
+  let first = true;
+  const point = (r: number, a: number) => {
+    const [x, y] = at(r, a);
+    if (first) outline.moveTo(x, y);
+    else outline.lineTo(x, y);
+    first = false;
+  };
+  for (let k = 0; k < teeth; k++) {
+    const c = k * step;
+    // Flanc gauche (montant), sommet, flanc droit (descendant), puis fond jusqu'à la dent suivante.
+    if (root < base) point(root, c - half(base));
+    for (const r of flank) point(r, c - half(r));
+    for (const r of [...flank].reverse()) point(r, c + half(r));
+    if (root < base) point(root, c + half(base));
+    const from = c + half(start);
+    const to = c + step - half(start);
+    for (let i = 1; i < 4; i++) point(root, from + ((to - from) * i) / 4);
+  }
+  if (bore > 0 && bore / 2 < root - 0.3) outline.holes.push(new THREE.Path().absarc(0, 0, bore / 2, 0, Math.PI * 2, true));
+  const geometry = new THREE.ExtrudeGeometry(outline, { depth: h, bevelEnabled: false, curveSegments: 48 });
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
+/**
+ * Tige filetée (filet à droite) au profil de base ISO 68 : filet à 60°, profondeur 5H/8,
+ * plat de P/8 au sommet et de P/4 au fond. `outer` : rayon extérieur (nominal moins le jeu).
+ * Fermée par deux disques : prête pour l'impression.
+ */
+function thread(outer: number, pitch: number, h: number, sides: number): THREE.BufferGeometry {
+  const core = Math.max(0.2, outer - threadDepth(pitch));
+  const rows = Math.min(1200, Math.max(8, Math.ceil((h / pitch) * 16)));
+  // Position u dans un pas (0 à 1) → hauteur relative du filet (1 au sommet, 0 au fond).
+  const profile = (u: number) => {
+    if (u < 1 / 16) return 1;
+    if (u < 1 / 16 + 5 / 16) return 1 - (u - 1 / 16) / (5 / 16);
+    if (u < 1 / 16 + 5 / 16 + 1 / 4) return 0;
+    if (u < 15 / 16) return (u - 10 / 16) / (5 / 16);
+    return 1;
+  };
+  const radius = (angle: number, z: number) => {
+    const u = (((z / pitch - angle / (2 * Math.PI)) % 1) + 1) % 1;
+    return core + (outer - core) * profile(u);
+  };
+  const positions: number[] = [];
+  const ring = (j: number) => j * sides;
+  for (let j = 0; j <= rows; j++) {
+    const z = (h * j) / rows;
+    for (let i = 0; i < sides; i++) {
+      const angle = (2 * Math.PI * i) / sides;
+      const r = radius(angle, z);
+      positions.push(r * Math.cos(angle), r * Math.sin(angle), z);
+    }
+  }
+  const bottom = positions.length / 3;
+  positions.push(0, 0, 0, 0, 0, h);
+  const top = bottom + 1;
+  const index: number[] = [];
+  for (let j = 0; j < rows; j++) {
+    for (let i = 0; i < sides; i++) {
+      const a = ring(j) + i, b = ring(j) + ((i + 1) % sides);
+      const c = ring(j + 1) + i, d = ring(j + 1) + ((i + 1) % sides);
+      index.push(a, b, d, a, d, c);
+    }
+  }
+  for (let i = 0; i < sides; i++) {
+    index.push(bottom, ring(0) + ((i + 1) % sides), ring(0) + i);
+    index.push(top, ring(rows) + i, ring(rows) + ((i + 1) % sides));
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setIndex(index);
+  const flat = geometry.toNonIndexed();
+  flat.computeVertexNormals();
+  return flat;
 }
 
 /**

@@ -1,0 +1,71 @@
+/**
+ * Normes des générateurs, métriques uniquement (choix de l'utilisateur) : filetages ISO
+ * (gros pas ISO 261 et quelques pas fins) et modules d'engrenage ISO 54.
+ * Profil des filets : 60°, profil de base ISO 68 (sommet tronqué de H/8, fond de H/4).
+ * Engrenages : développante de cercle, angle de pression 20°.
+ */
+import type { Shape } from './document';
+
+export interface ThreadSize {
+  label: string;
+  /** Diamètre nominal (extérieur), en mm. */
+  diameter: number;
+  /** Pas, en mm (distance entre deux filets). */
+  pitch: number;
+}
+
+const metric = (d: number, pitch: number, fine = false): ThreadSize => ({
+  label: `M${String(d).replace('.', ',')}${fine ? ` × ${String(pitch).replace('.', ',')}` : ''}`,
+  diameter: d,
+  pitch,
+});
+
+export const THREADS: readonly ThreadSize[] = [
+  metric(1.6, 0.35), metric(2, 0.4), metric(2.5, 0.45), metric(3, 0.5), metric(4, 0.7), metric(5, 0.8),
+  metric(6, 1), metric(8, 1.25), metric(10, 1.5), metric(12, 1.75), metric(14, 2), metric(16, 2),
+  metric(20, 2.5), metric(24, 3), metric(30, 3.5), metric(36, 4),
+  metric(8, 1, true), metric(10, 1.25, true), metric(12, 1.5, true), metric(16, 1.5, true), metric(20, 1.5, true),
+];
+
+export interface GearModule {
+  label: string;
+  /** Module en mm (diamètre primitif / nombre de dents). */
+  module: number;
+}
+
+const ISO_MODULES = [0.5, 0.6, 0.8, 1, 1.25, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10];
+
+export const GEAR_MODULES: readonly GearModule[] = ISO_MODULES.map((m) => ({ label: `Module ${String(m).replace('.', ',')}`, module: m }));
+
+export const DEFAULT_THREAD = THREADS.findIndex((t) => t.label === 'M6');
+export const DEFAULT_MODULE = GEAR_MODULES.findIndex((m) => m.label === 'Module 1');
+
+/** Profondeur radiale du profil de base ISO 68 : 5H/8 avec H = P·√3/2. */
+export function threadDepth(pitch: number): number {
+  return (5 / 8) * ((pitch * Math.sqrt(3)) / 2);
+}
+
+/** Diamètre de tête d'un engrenage : module × (dents + 2). */
+export function gearOuterDiameter(module: number, teeth: number): number {
+  return module * (teeth + 2);
+}
+
+type Params = Shape['parametres'];
+
+/** Diamètre imposé par la norme (engrenage, tige filetée), ou null pour les autres formes. */
+export function standardDiameter(kind: Shape['kind'], parametres: Params, values: (key: 'module' | 'dents' | 'taille' | 'jeu') => number): number | null {
+  if (kind === 'engrenage') {
+    const module = GEAR_MODULES[values('module')]?.module ?? 1;
+    return round(gearOuterDiameter(module, values('dents')));
+  }
+  if (kind === 'filetage') {
+    const thread = THREADS[values('taille')] ?? THREADS[DEFAULT_THREAD];
+    return round(Math.max(0.5, thread.diameter - 2 * values('jeu')));
+  }
+  void parametres;
+  return null;
+}
+
+function round(n: number): number {
+  return Math.round(n * 1000) / 1000;
+}

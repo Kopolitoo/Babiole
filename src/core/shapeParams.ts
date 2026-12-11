@@ -4,8 +4,9 @@
  * Valeurs en millimètres (rayons, biseau, épaisseur) ou en nombre (côtés, étapes, segments).
  */
 import type { Shape, ShapeKind } from './document';
+import { DEFAULT_MODULE, DEFAULT_THREAD, GEAR_MODULES, THREADS, standardDiameter } from './standards';
 
-export type ParamKey = 'rayon' | 'etapes' | 'cotes' | 'biseau' | 'segments' | 'sommet' | 'epaisseur' | 'plat' | 'bords';
+export type ParamKey = 'rayon' | 'etapes' | 'cotes' | 'biseau' | 'segments' | 'sommet' | 'epaisseur' | 'plat' | 'bords' | 'dents' | 'alesage' | 'module' | 'taille' | 'jeu';
 
 export interface ParamSpec {
   key: ParamKey;
@@ -20,6 +21,8 @@ export interface ParamSpec {
   step: number;
   bigStep: number;
   unit: 'mm' | '';
+  /** Liste de choix (normes) : la valeur est le rang dans la liste, affiché par son nom. */
+  choices?: readonly string[];
 }
 
 const half = (shape: Pick<Shape, 'size'>) => Math.min(shape.size.x, shape.size.y) / 2;
@@ -28,6 +31,12 @@ const count = (key: ParamKey, label: string, value: number, min: number, max: nu
 });
 const length = (key: ParamKey, label: string, max: ParamSpec['max']): ParamSpec => ({
   key, label, value: 0, min: 0, max, step: 0.5, bigStep: 2, unit: 'mm',
+});
+
+const choice = (key: ParamKey, label: string, choices: readonly string[], value: number): ParamSpec => ({
+  ...count(key, label, value, 0, choices.length - 1),
+  bigStep: 5,
+  choices,
 });
 
 const SIDES = (value: number) => count('cotes', 'Côtés', value, 3, 64);
@@ -42,6 +51,18 @@ export const SHAPE_PARAMS: Partial<Record<ShapeKind, ParamSpec[]>> = {
     { ...length('rayon', 'Rayon (arêtes verticales)', (s) => half(s)), value: 4 },
     { ...length('bords', 'Bords (haut et bas)', (s) => Math.min(s.size.x, s.size.y, s.size.z) / 2), value: 2 },
     count('etapes', 'Étapes', 8, 1, 20),
+  ],
+  // Générateurs propres à Babiole, aux normes : le diamètre découle des propriétés (standards.ts),
+  // seule la hauteur (épaisseur de la roue, longueur de la tige) est libre.
+  engrenage: [
+    choice('module', 'Module (norme)', GEAR_MODULES.map((m) => m.label), DEFAULT_MODULE),
+    count('dents', 'Dents', 20, 6, 150),
+    { ...length('alesage', 'Alésage (Ø trou)', (s) => half(s)), value: 5 },
+  ],
+  filetage: [
+    choice('taille', 'Filetage (norme)', THREADS.map((t) => t.label), DEFAULT_THREAD),
+    { ...length('jeu', 'Jeu au rayon (impression)', () => 0.5), step: 0.05, bigStep: 0.1 },
+    SIDES(48),
   ],
   cylindre: [SIDES(48), BEVEL, BEVEL_SEGMENTS],
   cone: [length('sommet', 'Rayon supérieur', (s) => half(s)), SIDES(48)],
@@ -58,7 +79,13 @@ export const PARAM_WORDS: Record<string, ParamKey> = {
   rayon: 'rayon',
   arrondi: 'rayon',
   etapes: 'etapes',
-  pas: 'etapes',
+  dents: 'dents',
+  alesage: 'alesage',
+  module: 'module',
+  taille: 'taille',
+  norme: 'taille',
+  filet: 'taille',
+  jeu: 'jeu',
   cotes: 'cotes',
   faces: 'cotes',
   biseau: 'biseau',
@@ -102,4 +129,19 @@ export function customParams(shape: Pick<Shape, 'kind' | 'size' | 'parametres'>)
     if (value !== spec.value) out[spec.key] = value;
   }
   return Object.keys(out).length > 0 ? out : undefined;
+}
+
+/**
+ * Forme ramenée à sa norme : diamètre (longueur et largeur) d'un engrenage ou d'une tige
+ * filetée, calculé d'après ses propriétés. Les autres formes sont rendues telles quelles.
+ */
+export function withStandardSize<T extends Pick<Shape, 'kind' | 'size' | 'parametres'>>(shape: T): T {
+  const diameter = standardDiameter(shape.kind, shape.parametres, (key) => paramValue(shape, key));
+  if (diameter === null || (shape.size.x === diameter && shape.size.y === diameter)) return shape;
+  return { ...shape, size: { ...shape.size, x: diameter, y: diameter } };
+}
+
+/** Texte d'une valeur de propriété : nom du choix, ou nombre avec virgule. */
+export function paramText(spec: ParamSpec, value: number): string {
+  return spec.choices ? (spec.choices[value] ?? String(value)) : String(value).replace('.', ',');
 }
