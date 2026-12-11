@@ -25,6 +25,8 @@ export interface ShortcutContext {
   pendingQuestion: boolean;
   /** Suppression d'un design en attente de confirmation (Entrée confirme, Échap annule). */
   pendingDelete?: boolean;
+  /** Forme en cours de pose (sa phrase) : Entrée la pose à une place libre, Échap annule. */
+  placing?: string | null;
   /** Angle de rotation choisi dans l'inspecteur (degrés). */
   angle: number;
   /** Panneau d'outil ouvert (couleurs, aligner, miroir) : ses touches passent avant les autres. */
@@ -112,6 +114,7 @@ const ENTRIES: Entry[] = [
     label: 'Échap',
     phrase: (ctx) => {
       if (ctx.pendingDelete) return 'annuler suppression';
+      if (ctx.placing) return 'annuler pose';
       if (ctx.pendingQuestion) return 'rester';
       if (ctx.tool) return 'fermer outil';
       if (ctx.pageOpen) return 'éditeur';
@@ -120,6 +123,7 @@ const ENTRIES: Entry[] = [
     },
   },
   { key: 'enter', label: 'Entrée', phrase: 'confirmer suppression', when: (ctx) => !!ctx.pendingDelete },
+  { key: 'enter', label: 'Entrée', phrase: (ctx) => ctx.placing ?? null, when: (ctx) => !!ctx.placing },
   { key: 'b', label: 'B', phrase: 'bibliothèque' },
   // Outils (panneaux) : aligner, miroir, couleurs
   { key: 'l', label: 'L', phrase: 'aligner', when: (ctx) => !ctx.viewerActive },

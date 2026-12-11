@@ -95,3 +95,21 @@ describe('sauvegarde automatique et champs', () => {
     expect(asked).toBe('longueur');
   });
 });
+
+describe('poser une forme à un endroit (glisser-déposer)', () => {
+  it('phrases', () => {
+    expect(parse('placer cube')).toEqual({ ok: true, actions: [{ type: 'place', kind: 'boite', dims: [] }] });
+    expect(parse('placer cylindre en 10 -5 0')).toEqual({ ok: true, actions: [{ type: 'create', kind: 'cylindre', dims: [], at: { x: 10, y: -5, z: 0 } }] });
+    expect(parse('placer cube 30 en -12 4 20.5')).toEqual({ ok: true, actions: [{ type: 'create', kind: 'boite', dims: [30], at: { x: -12, y: 4, z: 20.5 } }] });
+    expect(parse('annuler pose')).toEqual({ ok: true, actions: [{ type: 'cancelPlace' }] });
+  });
+
+  it('la forme est posée à l’endroit donné, et annuler la retire', () => {
+    const editor = new Editor();
+    editor.runText('placer cube en 30 -10 20');
+    expect(editor.doc.get(1)!.position).toEqual({ x: 30, y: -10, z: 20 });
+    expect(editor.selectedIds()).toEqual([1]);
+    editor.runText('annuler');
+    expect(editor.doc.all()).toHaveLength(0);
+  });
+});

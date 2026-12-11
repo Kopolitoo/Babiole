@@ -38,11 +38,24 @@ export class Library implements PanelControl {
       name.textContent = spec.name[0].toUpperCase() + spec.name.slice(1);
       tile.append(name);
       tile.addEventListener('click', () => actions.runPhrase(spec.phrase));
+      // Glisser-déposer classique : la forme suit le pointeur dans la scène, et se pose au lâcher.
+      tile.draggable = true;
+      tile.addEventListener('dragstart', (event) => {
+        event.dataTransfer?.setData('text/plain', spec.phrase);
+        if (event.dataTransfer) event.dataTransfer.effectAllowed = 'copy';
+        actions.runPhrase(`placer ${spec.phrase}`);
+      });
+      tile.addEventListener('dragend', () => {
+        if (this.onDragEnd) this.onDragEnd();
+      });
       shapes.append(tile);
     }
 
     root.append(shapes);
   }
+
+  /** Fin du glisser (lâché ou non) : la pose s'arrête. */
+  onDragEnd: (() => void) | null = null;
 
   get visible(): boolean {
     return !this.root.hidden;

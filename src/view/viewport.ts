@@ -2,7 +2,7 @@ import { onGroupGeometryReady } from './groupGeometry';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSS2DObject, CSS2DRenderer } from 'three/addons/renderers/CSS2DRenderer.js';
-import type { Shape, Vec3 } from '../core/document';
+import type { Shape, ShapeInit, Vec3 } from '../core/document';
 import type { CameraControl, Editor } from '../core/editor';
 import type { Projection, ViewName } from '../core/parser';
 import { edgesOf, geometryOf, unitEdges } from './shapeGeometry';
@@ -53,6 +53,8 @@ export class Viewport implements CameraControl {
   /** Poignées des outils Aligner et Miroir ; `onHandle` reçoit leur phrase. */
   private readonly handles: ToolHandles;
   onHandle: ((phrase: string) => void) | null = null;
+  /** Forme en cours de pose (glisser-déposer depuis la bibliothèque, ou « placer cube »). */
+  private placement: { shape: ShapeInit; phrase: string; ghost: THREE.Object3D; at: Vec3 | null } | null = null;
 
   /**
    * @param onPick appelé quand l'utilisateur vise une forme (ou le vide, avec null).
@@ -96,6 +98,23 @@ export class Viewport implements CameraControl {
       this.pointerDown = { x: e.clientX, y: e.clientY };
     });
     this.renderer.domElement.addEventListener('pointerup', (e) => this.handleClick(e));
+    // Pose d'une forme : elle suit le pointeur (le regard) ; glisser-déposer depuis la bibliothèque.
+    this.renderer.domElement.addEventListener('pointermove', (e) => this.followPointer(e.clientX, e.clientY));
+    container.addEventListener('dragover', (e) => {
+      if (!this.placement) return;
+      e.preventDefault();
+      if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
+      this.followPointer(e.clientX, e.clientY);
+    });
+    container.addEventListener('dragleave', (e) => {
+      if (this.placement && !container.contains(e.relatedTarget as Node | null)) this.placement.ghost.visible = false;
+    });
+    container.addEventListener('drop', (e) => {
+      if (!this.placement) return;
+      e.preventDefault();
+      this.followPointer(e.clientX, e.clientY);
+      this.commitPlacement();
+    });
 
     new ResizeObserver(() => this.resize()).observe(container);
     this.resize();
@@ -355,6 +374,60 @@ export class Viewport implements CameraControl {
     return view;
   }
 
+  get placing(): string | null {
+    return this.placement?.phrase ?? null;
+  }
+
+  startPlacement(shape: ShapeInit | null, phrase: string): void {
+    if (this.placement) this.scene.remove(this.placement.ghost);
+    this.placement = null;
+    this.renderer.domElement.classList.remove('placing');
+    if (!shape) return;
+    const ghost = this.ghostOf({ ...shape, id: 0 });
+    ghost.visible = false;
+    this.scene.add(ghost);
+    this.placement = { shape, phrase, ghost, at: null };
+    this.renderer.domElement.classList.add('placing');
+  }
+
+  /**
+   * Place le fantôme sous le pointeur : sur le dessus d'une forme visée, sinon sur le plan
+   * de travail, au millimètre près.
+   */
+  private followPointer(clientX: number, clientY: number): void {
+    const placement = this.placement;
+    if (!placement || this.overlay) return;
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    const pointer = new THREE.Vector2(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1);
+    this.raycaster.setFromCamera(pointer, this.active);
+    const meshes = [...this.views.values()].filter((v) => v.group.visible).map((v) => v.mesh);
+    const hit = this.raycaster.intersectObjects(meshes, false)[0];
+    let point: THREE.Vector3 | null = null;
+    if (hit?.face) {
+      const normal = hit.face.normal.clone().transformDirection(hit.object.matrixWorld);
+      if (normal.z > 0.5) point = hit.point.clone();
+    }
+    point ??= this.raycaster.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 0, 1), 0), new THREE.Vector3());
+    if (!point) {
+      placement.ghost.visible = false;
+      placement.at = null;
+      return;
+    }
+    const at = { x: Math.round(point.x), y: Math.round(point.y), z: Math.max(0, Math.round(point.z * 10) / 10) };
+    placement.at = at;
+    this.place(placement.ghost, placement.ghost.children[0], { ...placement.shape, id: 0, position: at });
+    placement.ghost.visible = true;
+  }
+
+  /** Pose la forme où est le fantôme (phrase « placer cube en x y z », donc annulable). */
+  private commitPlacement(): boolean {
+    const placement = this.placement;
+    if (!placement?.at) return false;
+    const { x, y, z } = placement.at;
+    this.onHandle?.(`placer ${placement.phrase} en ${x} ${y} ${z}`);
+    return true;
+  }
+
   /** Outil ouvert : Aligner et Miroir montrent leurs poignées autour de la sélection. */
   setTool(tool: ToolName | null): void {
     this.handles.setTool(tool);
@@ -419,6 +492,11 @@ export class Viewport implements CameraControl {
     this.pointerDown = null;
     // Un glissé fait tourner la caméra : ce n'est pas un clic de sélection.
     if (!start || Math.hypot(event.clientX - start.x, event.clientY - start.y) > 6) return;
+    if (this.placement) {
+      this.followPointer(event.clientX, event.clientY);
+      this.commitPlacement();
+      return;
+    }
     const rect = this.renderer.domElement.getBoundingClientRect();
     const pointer = new THREE.Vector2(
       ((event.clientX - rect.left) / rect.width) * 2 - 1,

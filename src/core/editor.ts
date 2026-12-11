@@ -1,6 +1,6 @@
 import { AddShape, DuplicateShapes, GroupShapes, KIND_NAMES, MoveShapes, RemoveShapes, ReplaceScene, UngroupShapes, UpdateShapes, defaultShape } from './commands';
 import { newDesignId, type DesignStore, type PageOp } from './designs';
-import { SceneDocument, type Shape, type ShapeKind, type Vec3 } from './document';
+import { SceneDocument, type Shape, type ShapeInit, type ShapeKind, type Vec3 } from './document';
 import { History, type Command } from './history';
 import { HELP_TEXT, parse, type Action, type AlignTo, type Axis, type LibraryTab, type Projection, type TinkercadOp, type ToolName, type ViewName, type ColorOp, type ColorChannel } from './parser';
 import { alignShapes, boundsOf, centerOf, mirrorShape } from './transform';
@@ -8,7 +8,7 @@ import { colorName, hexToRgb, hsbToRgb, rgbToHex, rgbToHsb } from './colors';
 import { decodeHistory, encodeHistory, HISTORY_LIMIT, shapeKey, SnapshotStep, type SavedHistory } from './designHistory';
 import { clampParam, customParams, paramsOf, paramValue, type ParamKey } from './shapeParams';
 import { isRotated, rotateAbout } from './rotation';
-import { sizeFromDims } from './shapes';
+import { SHAPES, sizeFromDims } from './shapes';
 
 /** Ce que l'éditeur demande à la vue 3D, sans dépendre de Three.js. */
 export interface CameraControl {
@@ -22,6 +22,10 @@ export interface CameraControl {
   frameAll?(): void;
   /** Centre la vue et le zoom sur ces formes (toutes si la liste est vide). */
   frame?(ids: number[]): void;
+  /** « Clic pour poser » : montre la forme sous le pointeur jusqu'au clic (null : arrête). */
+  startPlacement?(shape: ShapeInit | null, phrase: string): void;
+  /** Forme en cours de pose, s'il y en a une. */
+  readonly placing?: string | null;
 }
 
 /** Ce que l'éditeur demande à la visionneuse Tinkercad (lecture seule, hors historique). */
@@ -64,6 +68,9 @@ export interface Feedback {
  * boutons et raccourcis passent tous par ici.
  */
 /** Actions qui modifient la scène : refusées pendant l'aperçu d'un design Tinkercad. */
+/** Phrase de création de chaque forme (« cube », « cylindre »…). */
+const SHAPE_PHRASE = Object.fromEntries(SHAPES.map((s) => [s.kind, s.phrase])) as Record<ShapeKind, string>;
+
 const READ_ONLY_BLOCKED = new Set<Action['type']>([
   'create', 'move', 'rotate', 'resetRotation', 'group', 'ungroup', 'delete', 'duplicate', 'hole', 'resize', 'rename', 'undo', 'redo',
   'color', 'colorAdjust', 'shapeParam', 'focusField', 'transparent', 'multicolor', 'mirror', 'align', 'tool', 'lock', 'hide', 'showAll',
@@ -195,7 +202,14 @@ export class Editor {
       case 'showAll':
         return this.showHidden();
       case 'create':
-        return this.create(action.kind, action.dims);
+        this.camera?.startPlacement?.(null, '');
+        return this.create(action.kind, action.dims, action.at);
+      case 'place':
+        return this.startPlace(action.kind, action.dims);
+      case 'cancelPlace':
+        if (!this.camera?.placing) return { ok: false, message: 'Aucune forme en cours de pose' };
+        this.camera.startPlacement?.(null, '');
+        return { ok: true, message: 'Pose annulée' };
       case 'move':
         return this.move(action.axis, action.amount);
       case 'rotate':
@@ -311,12 +325,27 @@ export class Editor {
     }
   }
 
-  create(kind: ShapeKind, dims: number[]): Feedback {
+  /**
+   * « Clic pour poser » : la forme suit le pointeur dans la vue ; un clic la pose (phrase
+   * « placer cube en x y z »), Entrée la pose à une place libre, Échap annule.
+   */
+  startPlace(kind: ShapeKind, dims: number[]): Feedback {
+    const size = sizeFromDims(kind, dims);
+    if (!size) return { ok: false, message: `Trop de dimensions pour : ${KIND_NAMES[kind]}` };
+    if (this.tinkercad?.active) this.tinkercad.run({ kind: 'close' });
+    if (this.pages?.isOpen) this.pages.run({ kind: 'close' });
+    const phrase = [SHAPE_PHRASE[kind], ...dims].join(' ');
+    if (!this.camera?.startPlacement) return this.create(kind, dims);
+    this.camera.startPlacement(defaultShape(kind, size), phrase);
+    return { ok: true, message: `${KIND_NAMES[kind][0].toUpperCase()}${KIND_NAMES[kind].slice(1)} : glissez ou visez l'endroit puis cliquez (sur le plan ou sur une forme) · Entrée : à une place libre · Échap : annuler` };
+  }
+
+  create(kind: ShapeKind, dims: number[], at?: Vec3): Feedback {
     const size = sizeFromDims(kind, dims);
     if (!size) return { ok: false, message: `Trop de dimensions pour : ${KIND_NAMES[kind]}` };
     // Une forme ajoutée pendant la visionneuse serait invisible : on revient à l'éditeur.
     if (this.tinkercad?.active) this.tinkercad.run({ kind: 'close' });
-    const command = new AddShape(defaultShape(kind, size, this.freeSpot(size)));
+    const command = new AddShape(defaultShape(kind, size, at ?? this.freeSpot(size)));
     this.history.run(command);
     this.setSelection([command.shapeId]);
     return { ok: true, message: `Forme ${command.shapeId} ajoutée (${KIND_NAMES[kind]})` };

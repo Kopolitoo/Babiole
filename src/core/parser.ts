@@ -16,7 +16,10 @@ export type Projection = 'perspective' | 'orthogonale';
 export type ViewName = 'dessus' | 'dessous' | 'face' | 'arriere' | 'gauche' | 'droite' | 'iso';
 
 export type Action =
-  | { type: 'create'; kind: ShapeKind; dims: number[] }
+  | { type: 'create'; kind: ShapeKind; dims: number[]; at?: Vec3 }
+  /** « Clic pour poser » : la forme suit le pointeur (le regard) jusqu'au clic ; null : on arrête. */
+  | { type: 'place'; kind: ShapeKind; dims: number[] }
+  | { type: 'cancelPlace' }
   | { type: 'move'; axis: Axis; amount: number }
   /** Tourner autour d'un axe du monde (degrés) ; reset : remettre droit. */
   | { type: 'rotate'; axis: Axis; degrees: number }
@@ -248,6 +251,22 @@ function parseOne(phrase: string): Action | string {
 
   const first = tokens[0];
   const rest = tokens.slice(1).join(' ');
+
+  // Pose au pointeur : « placer cube », puis le clic envoie « placer cube en 10 -5 0 ».
+  if (['placer', 'place', 'poser', 'pose'].includes(first) && tokens[1] in SHAPE_WORDS) {
+    const kind = SHAPE_WORDS[tokens[1]];
+    const split = tokens.indexOf('en', 2);
+    const head = split < 0 ? tokens : tokens.slice(0, split);
+    const dims = readNumbers(head, 2);
+    if (dims.next < head.length) return `Je n'ai pas compris « ${head.slice(dims.next).join(' ')} »`;
+    if (dims.values.some((v) => v <= 0)) return 'Les dimensions doivent être positives';
+    if (split < 0) return { type: 'place', kind, dims: dims.values };
+    const at = readNumbers(tokens, split + 1);
+    if (at.values.length !== 3 || at.next < tokens.length) return 'Position : trois nombres, par exemple « placer cube en 10 -5 0 »';
+    const [x, y, z] = at.values;
+    return { type: 'create', kind, dims: dims.values, at: { x, y, z } };
+  }
+  if (tokens.join(' ') === 'annuler pose' || tokens.join(' ') === 'arreter pose') return { type: 'cancelPlace' };
 
   // Page des designs : avant « annuler » (qui prend « retour ») et la suppression (« effacer »).
   const page = parsePage(tokens);
@@ -549,7 +568,7 @@ export const HELP_TEXT = [
   'Forme : H perçage · S solide · flèches déplacer du pas choisi · Ctrl+↑ / Ctrl+↓ monter / descendre',
   'Tourner de l’angle choisi : R / Maj+R autour de la verticale · T / Maj+T autour de x · G / Maj+G autour de y · Alt+R remettre droit',
   'Vue : F cadrer · Origine accueil · + / − zoom · 1 dessus · 2 face · 3 côté · 5 vue 2D ou perspective · V directions (chiffres du pavé, Maj en plongée, Alt par en dessous)',
-  'Bibliothèque : B afficher ou masquer · F1 cette aide',
+  'Bibliothèque : B afficher ou masquer · glisser une forme dans la scène pour la poser à l\'endroit voulu (sur le plan ou sur une forme), clic : à une place libre · F1 cette aide',
   'Tinkercad : E modifier dans Babiole · L liste · Page préc. / Page suiv. design précédent / suivant · Alt+1 pièces · Alt+2 final · Alt+3 calculé',
   'Page des designs : Page préc. / Page suiv. changer de page · Échap revenir à l’éditeur',
 ];

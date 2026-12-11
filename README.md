@@ -101,7 +101,7 @@ Quand un panneau d'outil est ouvert, ses touches passent avant les autres, et É
 - Chaque forme porte une grosse pastille numérotée : la viser la sélectionne.
 - Boutons compacts (44 pixels, variable `--target` de `src/styles.css`), tous avec un raccourci clavier.
 - Chaque bouton a un raccourci clavier ; son infobulle l'affiche.
-- Aucune action n'exige de glisser-déposer.
+- Aucune action n'exige de glisser-déposer : il existe en plus (formes de la bibliothèque), jamais à la place d'un bouton.
 
 ## Organisation du code
 
@@ -160,8 +160,9 @@ Déjà fait :
    - [ ] Copier depuis Babiole vers Tinkercad, et inversement.
    - [ ] Générateurs de formes de Tinkercad dans la bibliothèque.
 5. **Glisser-déposer** (en plus des boutons et des touches, jamais à leur place)
-   - [ ] Faire glisser une forme de la bibliothèque vers le plan de travail.
-   - [ ] La poser sur une face d'un volume déjà présent, pour l'y coller.
+   - [x] Faire glisser une forme de la bibliothèque vers le plan de travail : un fantôme suit le pointeur.
+   - [x] La poser sur le dessus d'un volume déjà présent.
+   - [ ] La coller sur une face de côté (orientée selon la face).
 6. **Confort** : clic par fixation du regard, essais avec vocea et Tobii.
 
 ## Licence

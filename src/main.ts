@@ -45,6 +45,10 @@ editor.panels = {
   showTool: (tool, toggle, tab) => tools.show(tool, toggle, tab),
   focusField: (field) => inspector?.focusField(field) ?? { ok: false, message: 'Inspecteur indisponible' },
 };
+// Fin d'un glisser depuis la bibliothèque : si la forme n'a pas été lâchée dans la scène, on arrête.
+library.onDragEnd = () => {
+  if (viewport.placing) viewport.startPlacement(null, '');
+};
 // Poignées Aligner / Miroir dans la vue 3D : elles suivent le panneau ouvert.
 viewport.onHandle = (phrase) => actions.runPhrase(phrase);
 tools.onChange(() => {
@@ -142,6 +146,7 @@ window.addEventListener('keydown', (event) => {
     hasSelection: editor.selectedIds().length > 0 || (tinkercad.viewer.active && tinkercad.hasSelection),
     pendingQuestion: editor.pendingSwitch !== null,
     pendingDelete: editor.pendingDelete !== null,
+    placing: viewport.placing,
     angle: inspector?.angle ?? 45,
     tool: tools.open,
     colorTab: tools.colorTab,
