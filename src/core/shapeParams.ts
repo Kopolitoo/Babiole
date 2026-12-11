@@ -40,6 +40,8 @@ export const SHAPE_PARAMS: Partial<Record<ShapeKind, ParamSpec[]>> = {
   cone: [length('sommet', 'Rayon supérieur', (s) => half(s)), SIDES(48)],
   prisme: [SIDES(6), BEVEL, BEVEL_SEGMENTS],
   sphere: [count('etapes', 'Étapes', 24, 4, 48)],
+  // Tore : côtés autour de l'anneau, étapes autour de la section du tube.
+  tore: [SIDES(48), count('etapes', 'Étapes', 24, 3, 48)],
   tube: [{ ...length('epaisseur', 'Épaisseur', (s) => half(s)), value: 2 }, SIDES(48)],
 };
 

@@ -67,6 +67,8 @@ export type Action =
   /** Export STL (formes sélectionnées, sinon toute la scène). */
   | { type: 'exportStl' }
   | { type: 'align'; axis: Axis; to: AlignTo }
+  /** Répartit la sélection (au moins trois formes) à espaces égaux le long d'un axe. */
+  | { type: 'distribute'; axis: Axis }
   /** Ouvre, ferme ou bascule un panneau d'outil (couleurs, aligner, miroir). */
   | { type: 'tool'; tool: ToolName | null; toggle?: boolean; tab?: ColorOp }
   /** Règle un canal de la couleur de la sélection (« couleur rouge plus 10 »). */
@@ -571,7 +573,7 @@ export const HELP_TEXT = [
   'Sélection : Ctrl+A tout sélectionner · Échap désélectionner (ou fermer la page, l’aperçu, la question)',
   'Groupes : Ctrl+G regrouper · Ctrl+Maj+G dissocier',
   'Verrou et visibilité : Ctrl+L verrouiller / déverrouiller · Ctrl+H masquer · Ctrl+Maj+H afficher les formes masquées',
-  'Outils : C couleurs (P prédéfinies / personnalisé, T transparent, U multicolore ; onglet Personnalisé : 7 8 9 augmentent, 4 5 6 diminuent, Maj de 10, K RGB / HSB, I code HEX, J copier) · L aligner (puis 1 à 9) · M miroir (puis X, Y, Z) · O propriétés de la forme (côtés, biseau, rayon… ; 7 8 9 / 4 5 6, Maj grand pas) · Échap ferme le panneau',
+  'Outils : C couleurs (P prédéfinies / personnalisé, T transparent, U multicolore ; onglet Personnalisé : 7 8 9 augmentent, 4 5 6 diminuent, Maj de 10, K RGB / HSB, I code HEX, J copier) · L aligner (puis 1 à 9, ou X Y Z pour répartir à espaces égaux trois formes ou plus) · M miroir (puis X, Y, Z) · O propriétés de la forme (côtés, biseau, rayon… ; 7 8 9 / 4 5 6, Maj grand pas) · Échap ferme le panneau',
   'Forme : H perçage · S solide · flèches déplacer du pas choisi · Ctrl+↑ / Ctrl+↓ monter / descendre',
   'Tourner de l’angle choisi : R / Maj+R autour de la verticale · T / Maj+T autour de x · G / Maj+G autour de y · Alt+R remettre droit',
   'Vue : F cadrer · Origine accueil · + / − zoom · 1 dessus · 2 face · 3 côté · 5 vue 2D ou perspective · V directions (chiffres du pavé, Maj en plongée, Alt par en dessous)',
@@ -676,6 +678,8 @@ function parseTools(tokens: string[]): Action | string | null {
     const amount = Number(adjust[3]) * (adjust[2] === 'moins' ? -1 : 1);
     return { type: 'colorAdjust', channel: adjust[1] as ColorChannel, delta: amount };
   }
+  const spread = /^(?:repartir|espacer|distribuer)(?: (?:a espaces egaux|egalement|regulierement))?(?: (?:selon|sur|en))?(?: (?:l )?axe)? ?(x|y|z)?$/.exec(text);
+  if (spread) return spread[1] ? { type: 'distribute', axis: spread[1] as Axis } : 'Précisez l’axe : « répartir x », « répartir y » ou « répartir z »';
   if (['verrouiller', 'deverrouiller', 'verrou', 'cadenas'].includes(text)) return { type: 'lock' };
   if (['masquer', 'cacher', 'masquer la selection'].includes(text)) return { type: 'hide' };
   if (['exporter', 'exporter stl', 'export stl', 'exporter en stl', 'telecharger stl'].includes(text)) return { type: 'exportStl' };

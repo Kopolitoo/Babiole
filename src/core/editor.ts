@@ -4,7 +4,7 @@ import { newDesignId, type DesignStore, type PageOp } from './designs';
 import { SceneDocument, type Shape, type ShapeInit, type ShapeKind, type Vec3 } from './document';
 import { History, type Command } from './history';
 import { HELP_TEXT, parse, type Action, type AlignTo, type Axis, type LibraryTab, type Projection, type TinkercadOp, type ToolName, type ViewName, type ColorOp, type ColorChannel } from './parser';
-import { alignShapes, boundsOf, centerOf, mirrorShape } from './transform';
+import { alignShapes, boundsOf, distributeShapes, centerOf, mirrorShape } from './transform';
 import { colorName, hexToRgb, hsbToRgb, rgbToHex, rgbToHsb } from './colors';
 import { decodeHistory, encodeHistory, HISTORY_LIMIT, shapeKey, SnapshotStep, type SavedHistory } from './designHistory';
 import { clampParam, customParams, paramsOf, paramValue, type ParamKey } from './shapeParams';
@@ -81,13 +81,13 @@ const SHAPE_PHRASE = Object.fromEntries(SHAPES.map((s) => [s.kind, s.phrase])) a
 
 const READ_ONLY_BLOCKED = new Set<Action['type']>([
   'create', 'move', 'rotate', 'resetRotation', 'group', 'ungroup', 'delete', 'duplicate', 'hole', 'resize', 'rename', 'undo', 'redo',
-  'color', 'colorAdjust', 'shapeParam', 'focusField', 'transparent', 'multicolor', 'mirror', 'align', 'tool', 'lock', 'hide', 'showAll',
+  'color', 'colorAdjust', 'shapeParam', 'focusField', 'transparent', 'multicolor', 'mirror', 'align', 'distribute', 'tool', 'lock', 'hide', 'showAll',
   'exportStl',
 ]);
 
 /** Actions refusées sur une forme verrouillée (comme dans Tinkercad). */
 const LOCK_BLOCKED = new Set<Action['type']>([
-  'move', 'rotate', 'resetRotation', 'group', 'ungroup', 'delete', 'hole', 'resize', 'color', 'colorAdjust', 'shapeParam', 'transparent', 'multicolor', 'mirror', 'align',
+  'move', 'rotate', 'resetRotation', 'group', 'ungroup', 'delete', 'hole', 'resize', 'color', 'colorAdjust', 'shapeParam', 'transparent', 'multicolor', 'mirror', 'align', 'distribute',
 ]);
 
 export class Editor {
@@ -245,6 +245,8 @@ export class Editor {
         return this.mirror(action.axis);
       case 'align':
         return this.align(action.axis, action.to);
+      case 'distribute':
+        return this.distribute(action.axis);
       case 'tool':
         return this.panels?.showTool ? this.panels.showTool(action.tool, action.toggle, action.tab) : { ok: false, message: 'Outils indisponibles' };
       case 'group':
@@ -807,6 +809,23 @@ export class Editor {
     });
     this.history.run(new UpdateShapes(`Alignement ${sides[axis][to]}`, patches));
     return { ok: true, message: `${shapes.length} formes alignées ${sides[axis][to]}` };
+  }
+
+  /** Répartit la sélection à espaces égaux le long d'un axe (extrémités fixes). */
+  distribute(axis: Axis): Feedback {
+    const shapes = this.selectedShapes();
+    if (shapes.length < 3) return { ok: false, message: 'Sélectionnez au moins trois formes à répartir (Maj+clic pour en ajouter)' };
+    const names: Record<Axis, string> = { x: 'de gauche à droite', y: 'de l’avant à l’arrière', z: 'de bas en haut' };
+    const moves = distributeShapes(shapes, axis).filter((m) => m.delta !== 0);
+    if (moves.length === 0) return { ok: true, message: `Déjà réparties à espaces égaux ${names[axis]}` };
+    const byId = new Map(shapes.map((s) => [s.id, s]));
+    const patches = moves.map(({ id, delta }) => {
+      const position = { ...byId.get(id)!.position };
+      position[axis] = Math.round((position[axis] + delta) * 1000) / 1000;
+      return { id, patch: { position } };
+    });
+    this.history.run(new UpdateShapes(`Répartition ${names[axis]}`, patches));
+    return { ok: true, message: `${shapes.length} formes réparties à espaces égaux ${names[axis]}` };
   }
 
   /** Verrouille la sélection, ou la déverrouille si elle l'est déjà toute. */

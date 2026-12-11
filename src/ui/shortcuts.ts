@@ -1,6 +1,6 @@
 import type { ColorTab, ToolName } from '../core/parser';
 import type { ParamSpec } from '../core/shapeParams';
-import { ALIGN_BUTTONS, COLOR_CHANNELS, COLOR_STEPS, MIRROR_BUTTONS, VIEW_LEVELS, colorStepPhrase, paramStepPhrase, type ColorMode } from './toolKeys';
+import { ALIGN_BUTTONS, DISTRIBUTE_BUTTONS, COLOR_CHANNELS, COLOR_STEPS, MIRROR_BUTTONS, VIEW_LEVELS, colorStepPhrase, paramStepPhrase, type ColorMode } from './toolKeys';
 /**
  * Raccourcis clavier, comme dans Tinkercad : chaque touche envoie la phrase de son bouton.
  * L'infobulle des boutons montre la touche (voir buttons.ts) et l'aide en donne la liste.
@@ -76,6 +76,7 @@ const COLOR_STEP_ENTRIES: Entry[] = [0, 1, 2].flatMap((index) =>
 /** Touches des panneaux d'outils ouverts : avant les autres, qu'elles remplacent. */
 const TOOL_ENTRIES: Entry[] = [
   ...ALIGN_BUTTONS.map((b) => ({ key: b.key, label: b.key, phrase: b.phrase, when: inTool('aligner') })),
+  ...DISTRIBUTE_BUTTONS.map((b) => ({ key: b.key.toLowerCase(), label: b.key, phrase: b.phrase, when: inTool('aligner') })),
   ...MIRROR_BUTTONS.map((b) => ({ key: b.key.toLowerCase(), label: b.key, phrase: b.phrase, when: inTool('miroir') })),
   ...VIEW_LEVELS.flatMap((level) =>
     level.buttons.map((b) => ({ key: b.key, shift: b.shift, alt: b.alt, label: b.label, phrase: b.phrase, when: inTool('vue') })),

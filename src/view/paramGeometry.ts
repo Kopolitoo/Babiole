@@ -61,6 +61,12 @@ function build(shape: Shape): THREE.BufferGeometry | null {
       return stretchY(toZUp(presetGeometry('cone', { radiusBottom: r, radiusTop: Math.min(p('sommet'), r), height: z, radialSegments: p('cotes') })));
     case 'sphere':
       return toZUp(presetGeometry('sphere', { radius: 10, verticalSegments: p('etapes') }));
+    case 'tore': {
+      // Encombrement : diamètre extérieur x, épaisseur du tube z.
+      const tube = z / 2;
+      const ring = Math.max(0.01, r - tube);
+      return stretchY(new THREE.TorusGeometry(ring, tube, p('etapes'), p('cotes')));
+    }
     case 'tube':
       return stretchY(toZUp(presetGeometry('tube2', { radius: r, thickness: Math.min(p('epaisseur'), r), height: z, segments: p('cotes') })));
     default:

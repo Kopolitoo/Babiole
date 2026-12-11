@@ -4,12 +4,12 @@ import type { Editor, Feedback } from '../core/editor';
 import type { ColorOp, ColorTab, ToolName } from '../core/parser';
 import type { Actions } from './actions';
 import { phraseButton, setIdle } from './buttons';
-import { ALIGN_BUTTONS, COLOR_CHANNELS, COLOR_STEPS, MIRROR_BUTTONS, VIEW_LEVELS, colorStepPhrase, type ColorMode } from './toolKeys';
+import { ALIGN_BUTTONS, DISTRIBUTE_BUTTONS, COLOR_CHANNELS, COLOR_STEPS, MIRROR_BUTTONS, VIEW_LEVELS, colorStepPhrase, type ColorMode } from './toolKeys';
 
 const TITLES: Record<ToolName, string> = { couleurs: 'Couleurs', aligner: 'Aligner', miroir: 'Mettre en miroir', vue: 'Direction de la vue', proprietes: 'Propriétés de la forme' };
 const HINTS: Record<ToolName, string> = {
   couleurs: 'Couleur unie de la sélection. P change d’onglet, Échap ferme.',
-  aligner: 'Au moins deux formes. Poignées dans la vue ou touches 1 à 9 ; le survol montre le résultat. Échap ferme.',
+  aligner: 'Au moins deux formes. Poignées dans la vue ou touches 1 à 9 ; le survol montre le résultat. X, Y, Z : répartir à espaces égaux. Échap ferme.',
   miroir: 'Poignées dans la vue ou touches X, Y, Z ; le survol montre le résultat. Échap ferme.',
   proprietes: 'Boutons − / + ; touches 7 8 9 augmentent, 4 5 6 diminuent (une ligne chacune), Maj pour le grand pas. Échap ferme.',
   vue: 'D’où regarder la scène. Chiffres comme le pavé numérique : seuls à hauteur, avec Maj en plongée, avec Alt par en dessous. Échap ferme.',
@@ -177,6 +177,15 @@ export class ToolPanel {
       for (const item of list) {
         this.body.append(phraseButton(this.actions, { text: item.text, phrase: item.phrase, className: 'tool tool-wide', shortcut: item.key }));
       }
+      if (tool === 'aligner') {
+        const heading = document.createElement('h3');
+        heading.textContent = 'Répartir à espaces égaux (3 formes ou plus)';
+        this.body.append(heading);
+        for (const item of DISTRIBUTE_BUTTONS) {
+          const button = phraseButton(this.actions, { text: item.text, phrase: item.phrase, className: 'tool tool-wide distribute', shortcut: item.key });
+          this.body.append(button);
+        }
+      }
     }
   }
 
@@ -328,7 +337,7 @@ export class ToolPanel {
     const empty = shapes.length === 0;
     for (const button of this.body.querySelectorAll<HTMLElement>('button')) setIdle(button, empty);
     if (this.current === 'aligner') {
-      for (const button of this.body.querySelectorAll<HTMLElement>('button')) setIdle(button, shapes.length < 2);
+      for (const button of this.body.querySelectorAll<HTMLElement>('button')) setIdle(button, shapes.length < (button.classList.contains('distribute') ? 3 : 2));
     }
     // Couleur de la sélection cochée, état des bascules.
     const colors = new Set(shapes.filter((s) => !s.hole).map((s) => s.color.toLowerCase()));

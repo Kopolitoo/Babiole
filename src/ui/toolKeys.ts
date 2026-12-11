@@ -13,6 +13,13 @@ export const ALIGN_BUTTONS: { key: string; text: string; phrase: string }[] = [
   { key: '9', text: 'Haut', phrase: 'aligner haut' },
 ];
 
+/** Panneau Aligner : répartir à espaces égaux (trois formes ou plus), touches X, Y, Z. */
+export const DISTRIBUTE_BUTTONS: { key: string; text: string; phrase: string }[] = [
+  { key: 'X', text: 'Répartir gauche → droite', phrase: 'répartir x' },
+  { key: 'Y', text: 'Répartir avant → arrière', phrase: 'répartir y' },
+  { key: 'Z', text: 'Répartir bas → haut', phrase: 'répartir z' },
+];
+
 export const MIRROR_BUTTONS: { key: string; text: string; phrase: string }[] = [
   { key: 'X', text: 'Gauche ↔ droite (X)', phrase: 'miroir x' },
   { key: 'Y', text: 'Avant ↔ arrière (Y)', phrase: 'miroir y' },

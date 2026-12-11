@@ -155,3 +155,26 @@ export function alignShapes(shapes: readonly Shape[], axis: 'x' | 'y' | 'z', to:
     return { id, delta: round(delta) };
   });
 }
+
+/**
+ * Répartit les formes à espaces égaux le long d'un axe : les deux formes des extrémités
+ * restent en place, les autres sont décalées pour que les écarts entre les boîtes
+ * englobantes soient tous les mêmes (ordre : centres le long de l'axe).
+ */
+export function distributeShapes(shapes: readonly Shape[], axis: 'x' | 'y' | 'z'): { id: number; delta: number }[] {
+  const boxes = shapes
+    .map((s) => ({ id: s.id, box: worldBox(s) }))
+    .sort((a, b) => a.box.min[axis] + a.box.max[axis] - (b.box.min[axis] + b.box.max[axis]));
+  if (boxes.length < 3) return boxes.map(({ id }) => ({ id, delta: 0 }));
+  const first = boxes[0].box;
+  const last = boxes[boxes.length - 1].box;
+  const sizes = boxes.reduce((sum, b) => sum + (b.box.max[axis] - b.box.min[axis]), 0);
+  const gap = (last.max[axis] - first.min[axis] - sizes) / (boxes.length - 1);
+  const round = (n: number) => Math.round(n * 1000) / 1000;
+  let cursor = first.min[axis];
+  return boxes.map(({ id, box }) => {
+    const delta = round(cursor - box.min[axis]);
+    cursor += box.max[axis] - box.min[axis] + gap;
+    return { id, delta };
+  });
+}
