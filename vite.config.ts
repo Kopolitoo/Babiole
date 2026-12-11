@@ -1,10 +1,42 @@
 import { defineConfig } from 'vitest/config';
 import { VitePWA } from 'vite-plugin-pwa';
+import type { Plugin } from 'vite';
+
+// Node exécute ce fichier ; on évite d'ajouter @types/node pour deux appels.
+declare const process: { env: Record<string, string | undefined>; exit(code: number): never };
+
+/**
+ * Lancé par Lancer-Babiole.bat (variable BABIOLE_ARRET_AUTO), le serveur s'arrête tout seul
+ * quand plus aucune fenêtre de Babiole ne donne signe de vie : pas de terminal à fermer.
+ */
+function arretAutomatique(): Plugin {
+  return {
+    name: 'babiole-arret-automatique',
+    apply: 'serve',
+    configureServer(server) {
+      let dernier = 0;
+      server.middlewares.use('/__babiole/vie', (_req, res) => {
+        dernier = Date.now();
+        res.end('ok');
+      });
+      if (!process.env.BABIOLE_ARRET_AUTO) return;
+      // Une fenêtre réduite n'envoie plus qu'un signe par minute : on attend 3 minutes.
+      const minuterie = setInterval(() => {
+        if (dernier > 0 && Date.now() - dernier > 180_000) {
+          console.log('Plus aucune fenêtre de Babiole : arrêt du serveur.');
+          process.exit(0);
+        }
+      }, 15_000) as unknown as { unref(): void };
+      minuterie.unref();
+    },
+  };
+}
 
 export default defineConfig({
   // Chemins relatifs : l'appli marche aussi servie depuis un sous-dossier.
   base: './',
   plugins: [
+    arretAutomatique(),
     VitePWA({
       registerType: 'autoUpdate',
       includeAssets: ['icon.svg'],

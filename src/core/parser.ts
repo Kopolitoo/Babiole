@@ -38,6 +38,8 @@ export type Action =
   /** Caméra regardant depuis une direction : x (−1 gauche, +1 droite), y (−1 avant, +1 arrière), z (−1 dessous, +1 dessus). */
   | { type: 'viewDirection'; direction: Vec3 }
   | { type: 'help' }
+  /** Plein écran de la fenêtre (F11). */
+  | { type: 'fullscreen' }
   | { type: 'duplicate' }
   | { type: 'copy' }
   | { type: 'paste' }
@@ -305,6 +307,7 @@ function parseOne(phrase: string): Action | string {
   if (['annuler', 'annule', 'defaire', 'defais', 'retour'].includes(first)) return { type: 'undo' };
   if (['retablir', 'retablis', 'refaire', 'refais'].includes(first)) return { type: 'redo' };
   if (['aide', 'aider', 'commandes'].includes(first)) return { type: 'help' };
+  if (first === 'plein' && tokens[1] === 'ecran' && tokens.length === 2) return { type: 'fullscreen' };
 
   if (['nouveau', 'nouvelle'].includes(first) && ['design', 'scene', 'projet', 'dessin'].includes(tokens[1]) && tokens.length === 2) {
     return { type: 'newDesign' };
@@ -597,7 +600,7 @@ export const HELP_TEXT = [
   'Forme : H perçage · S solide · flèches déplacer du pas choisi · Ctrl+↑ / Ctrl+↓ monter / descendre',
   'Extrusion et pivot (profil tourné autour de l’axe vert, à sa droite) : K modifier l’esquisse (plein écran) · P plume (chaque clic ajoute un point, clic sur le point 1 pour fermer) · A modifier (clic sur un point puis clic où le mettre, ou flèches) · 1 anguleux · 2 lissé · 3 poignées déconnectées (sur un point lissé, ses deux poignées carrées règlent la courbe : clic sur une poignée puis clic où la mettre, ou flèches) · I insérer · Suppr supprimer le point · Retour arrière retirer le dernier · N / Maj+N point suivant / précédent · G pas de grille · F cadrer · + / − zoom · Ctrl+Z / Ctrl+Y · Échap ou Entrée terminer · Maj+Échap abandonner',
   'Tourner de l’angle choisi : R / Maj+R autour de la verticale · T / Maj+T autour de x · G / Maj+G autour de y · Alt+R remettre droit',
-  'Vue : F cadrer · Origine accueil · + / − zoom · 1 dessus · 2 face · 3 côté · 5 vue 2D ou perspective · V directions (chiffres du pavé, Maj en plongée, Alt par en dessous)',
+  'Vue : F cadrer · Origine accueil · + / − zoom · 1 dessus · 2 face · 3 côté · 5 vue 2D ou perspective · V directions (chiffres du pavé, Maj en plongée, Alt par en dessous) · F11 plein écran',
   'Bibliothèque : B afficher ou masquer · glisser une forme dans la scène pour la poser à l\'endroit voulu (sur le plan ou sur une forme), clic : à une place libre · F1 cette aide',
   'Tinkercad : E modifier dans Babiole · L liste · Page préc. / Page suiv. design précédent / suivant · Alt+1 pièces · Alt+2 final · Alt+3 calculé',
   'Page des designs : Page préc. / Page suiv. changer de page · Échap revenir à l’éditeur',

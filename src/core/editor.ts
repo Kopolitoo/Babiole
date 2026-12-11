@@ -59,6 +59,8 @@ export interface PanelControl {
   focusField?(field: 'longueur' | 'largeur' | 'hauteur'): Feedback;
   /** Éditeur d'esquisse de l'extrusion sélectionnée. */
   sketch?(op: SketchOp, shape: Shape | null): Feedback;
+  /** Bascule le plein écran de la fenêtre. */
+  fullscreen?(): Feedback;
 }
 
 /** Ce que l'éditeur demande à la page des designs (plein écran). */
@@ -312,6 +314,8 @@ export class Editor {
         return { ok: true, message: action.direction === 'in' ? 'Zoom avant' : 'Zoom arrière' };
       case 'help':
         return { ok: true, message: HELP_TEXT.join('\n') };
+      case 'fullscreen':
+        return this.panels?.fullscreen?.() ?? { ok: false, message: 'Plein écran indisponible' };
       case 'duplicate':
         return this.duplicate();
       case 'copy':

@@ -42,11 +42,27 @@ buildSavePrompt(viewportRoot, editor, actions);
 const library = new Library(document.querySelector<HTMLElement>('#library')!, actions);
 const tools = new ToolPanel(viewportRoot, editor, actions);
 const sketch = new SketchEditor(editor, actions);
+// Signe de vie pour le serveur lancé par Lancer-Babiole.bat : il s'arrête quand la fenêtre est fermée.
+if (import.meta.env.DEV) {
+  const vie = () => void fetch('/__babiole/vie').catch(() => undefined);
+  vie();
+  setInterval(vie, 20_000);
+}
 editor.panels = {
   sketch: (op, shape) => sketch.run(op, shape),
   showLibrary: (visible, tab) => library.showLibrary(visible, tab),
   showTool: (tool, toggle, tab) => tools.show(tool, toggle, tab),
   focusField: (field) => inspector?.focusField(field) ?? { ok: false, message: 'Inspecteur indisponible' },
+  fullscreen: () => {
+    // Appelé depuis un clic ou une touche : le navigateur accepte alors le plein écran.
+    if (document.fullscreenElement) {
+      void document.exitFullscreen();
+      return { ok: true, message: 'Plein écran quitté' };
+    }
+    if (!document.fullscreenEnabled) return { ok: false, message: 'Plein écran indisponible dans ce navigateur' };
+    document.documentElement.requestFullscreen().catch(() => actions.notify({ ok: false, message: 'Le navigateur a refusé le plein écran' }));
+    return { ok: true, message: 'Plein écran (F11 ou Échap pour quitter)' };
+  },
 };
 // Fichiers produits par l'éditeur (export STL) : téléchargement du navigateur.
 editor.files = {

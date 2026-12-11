@@ -18,6 +18,7 @@ export function buildViewNav(viewportRoot: HTMLElement, actions: Actions, viewpo
     phraseButton(actions, { text: 'Face', icon: 'viewFront', phrase: 'vue face' }),
     phraseButton(actions, { text: 'Côté', icon: 'viewSide', phrase: 'vue droite' }),
     projectionButton(actions, viewport),
+    phraseButton(actions, { text: 'Plein écran', icon: 'fullscreen', phrase: 'plein écran' }),
   );
   viewportRoot.append(nav);
 }

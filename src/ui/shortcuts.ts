@@ -122,6 +122,7 @@ const SKETCH_ENTRIES: Entry[] = [
   { key: 'enter', label: 'Entrée', phrase: 'esquisse terminer' },
   { key: 'escape', shift: true, label: 'Maj+Échap', phrase: 'esquisse abandonner' },
   { key: 'f1', label: 'F1', phrase: 'aide' },
+  { key: 'f11', label: 'F11', phrase: 'plein écran' },
 ];
 
 const ENTRIES: Entry[] = [
@@ -168,6 +169,7 @@ const ENTRIES: Entry[] = [
   { key: 'o', label: 'O', phrase: 'propriétés' },
   { key: 'n', label: 'N', phrase: 'saisir longueur' },
   { key: 'f1', label: 'F1', phrase: 'aide' },
+  { key: 'f11', label: 'F11', phrase: 'plein écran' },
   // Colonne de gauche (caméra)
   { key: 'home', label: 'Origine', phrase: 'vue iso' },
   { key: 'f', label: 'F', phrase: 'cadrer' },

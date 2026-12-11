@@ -178,7 +178,7 @@ Déjà fait :
    - [x] Un clic sur une couleur l'applique et ferme le panneau.
    - [x] Cadrer (F) rapproche 1,6 fois plus : l'objet remplit la vue.
 7. **Confort**
-   - [ ] Une fenêtre dédiée à Babiole au lieu du terminal et du navigateur, plein écran avec F11.
+   - [x] Une fenêtre dédiée à Babiole au lieu du terminal et du navigateur, plein écran avec F11.
    - [ ] Clic par fixation du regard, essais avec vocea et Tobii.
 
 ## Licence
@@ -187,8 +187,13 @@ MIT
 
 ## Lancer sous Windows
 
-Double-cliquer sur `Lancer-Babiole.bat` : il installe ou met à jour les dépendances, démarre
-Babiole et l'ouvre dans le navigateur par défaut. Fermer la fenêtre noire arrête Babiole.
+Double-cliquer sur `Lancer-Babiole.bat` : il installe ou met à jour les dépendances, puis
+`outils/lancer-babiole.ps1` démarre le serveur caché et ouvre Babiole dans sa propre fenêtre
+(mode application du navigateur par défaut, Edge, Chrome ou Brave : ni onglets ni barre
+d'adresse ; Firefox l'ouvre dans un simple onglet). Les designs restent ceux du navigateur par
+défaut. Le serveur s'arrête tout seul environ trois minutes après la fermeture de la dernière
+fenêtre de Babiole ; ses messages sont dans le dossier `journaux`. Bouton « Plein écran » en
+bas de la colonne de gauche, ou F11.
 
 ## Visionneuse Tinkercad
 

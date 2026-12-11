@@ -90,4 +90,7 @@ describe('parse', () => {
     expect(parse('sélectionner').ok).toBe(false);
     expect(parse('').ok).toBe(false);
   });
+  it('plein écran', () => {
+    expect(parse('plein écran')).toEqual({ ok: true, actions: [{ type: 'fullscreen' }] });
+  });
 });
