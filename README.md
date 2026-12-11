@@ -163,6 +163,7 @@ Déjà fait :
    - [ ] Générateurs de formes de Tinkercad dans la bibliothèque.
    - [x] Générateurs Babiole aux normes métriques : engrenage (module ISO 54, développante 20°, dents, alésage) et tige filetée (M1,6 à M36, gros pas et pas fins, profil ISO 68, jeu pour l'impression).
    - [x] Extrusion d'un profil : éditeur d'esquisse plein écran (grille aimantée, Plume, Modifier, points anguleux ou lissés, aperçu 3D), hauteur, qualité, échelles haut et base, torsion.
+   - [x] Pivot : la même esquisse, vue de côté, tournée autour de l'axe vertical (début, balayage, côtés, qualité).
 5. **Glisser-déposer** (en plus des boutons et des touches, jamais à leur place)
    - [x] Faire glisser une forme de la bibliothèque vers le plan de travail : un fantôme suit le pointeur.
    - [x] La poser sur le dessus d'un volume déjà présent.

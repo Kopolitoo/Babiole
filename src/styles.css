@@ -1420,6 +1420,10 @@ body.sketching .command-output {
   stroke-width: 1;
 }
 
+.sketch-canvas .forbidden {
+  fill: rgb(93 106 122 / 0.12);
+}
+
 .sketch-canvas .axis-x {
   stroke: #d0483b;
   stroke-width: 1.5;

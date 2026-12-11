@@ -3,7 +3,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import type { Shape } from '../core/document';
 import { customParams, paramValue } from '../core/shapeParams';
 import { GEAR_MODULES, THREADS, threadDepth } from '../core/standards';
-import { DEFAULT_PROFILE, sampleProfile, signedArea, type Point2 } from '../core/profile';
+import { DEFAULT_PIVOT_PROFILE, DEFAULT_PROFILE, sampleProfile, signedArea, type Point2 } from '../core/profile';
 import { presetGeometry } from './tinkercadPrimitives';
 
 /**
@@ -16,7 +16,7 @@ const CACHE_LIMIT = 300;
 
 export function paramGeometry(shape: Shape): THREE.BufferGeometry | null {
   // La boîte arrondie n'a pas de géométrie de bibliothèque : toujours construite.
-  const params = customParams(shape) ?? (['boitearrondie', 'engrenage', 'filetage', 'extrusion'].includes(shape.kind) ? {} : undefined);
+  const params = customParams(shape) ?? (['boitearrondie', 'engrenage', 'filetage', 'extrusion', 'pivot'].includes(shape.kind) ? {} : undefined);
   if (!params) return null;
   const key = `${shape.kind}|${shape.size.x}|${shape.size.y}|${shape.size.z}|${JSON.stringify(params)}|${shape.profil ? JSON.stringify(shape.profil) : ''}`;
   let geometry = cache.get(key);
@@ -27,6 +27,15 @@ export function paramGeometry(shape: Shape): THREE.BufferGeometry | null {
     // dents dépend de leur position), pour garder les cotes de la norme.
     if (shape.kind === 'engrenage' || shape.kind === 'filetage') {
       built.translate(0, 0, -shape.size.z / 2).scale(1 / shape.size.x, 1 / shape.size.y, 1 / shape.size.z);
+      built.computeVertexNormals();
+    } else if (shape.kind === 'pivot') {
+      // Pivot : ramené d'après le tour complet (axe au centre), même si le balayage est partiel,
+      // pour que changer le balayage ne déforme pas la pièce.
+      built.computeBoundingBox();
+      const box = built.boundingBox!;
+      const radius = Math.max(0.001, ...sampleProfile(shape.profil ?? DEFAULT_PIVOT_PROFILE, paramValue(shape, 'qualite')).map((p) => p.x));
+      const height = Math.max(0.001, box.max.z - box.min.z);
+      built.translate(0, 0, -box.min.z - height / 2).scale(1 / (2 * radius), 1 / (2 * radius), 1 / height);
       built.computeVertexNormals();
     } else unitize(built);
     if (cache.size >= CACHE_LIMIT) cache.delete(cache.keys().next().value!);
@@ -64,6 +73,8 @@ function build(shape: Shape): THREE.BufferGeometry | null {
     }
     case 'extrusion':
       return extrude(sampleProfile(shape.profil ?? DEFAULT_PROFILE, p('qualite')), z, p('echellebas') / 100, p('echellehaut') / 100, p('torsion'));
+    case 'pivot':
+      return revolve(sampleProfile(shape.profil ?? DEFAULT_PIVOT_PROFILE, p('qualite')), p('debut'), p('balayage'), p('cotes'));
     case 'engrenage':
       return gear(GEAR_MODULES[p('module')].module, p('dents'), z, p('alesage'));
     case 'filetage': {
@@ -133,10 +144,69 @@ function extrude(given: Point2[], h: number, base: number, top: number, twist: n
       index.push(a, b, d, a, d, c);
     }
   }
-  const caps = THREE.ShapeUtils.triangulateShape(points.map((p) => new THREE.Vector2(p.x, p.y)), []);
+  const caps = THREE.ShapeUtils.triangulateShape(points.map((p) => new THREE.Vector2(p.x, p.y)), []).map(([a, b, c]) => ccw(points, a, b, c));
   for (const [a, b, c] of caps) {
     index.push(a, c, b);
     index.push(layers * n + a, layers * n + b, layers * n + c);
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setIndex(index);
+  const flat = geometry.toNonIndexed();
+  flat.computeVertexNormals();
+  return flat;
+}
+
+/** Triangle du contour remis en sens direct (inverse des aiguilles d'une montre). */
+function ccw(points: Point2[], a: number, b: number, c: number): [number, number, number] {
+  const [p, q, r] = [points[a], points[b], points[c]];
+  return (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x) < 0 ? [a, c, b] : [a, b, c];
+}
+
+/**
+ * Pivot : profil (x = rayon, y = hauteur) tourné autour de l'axe vertical, de `start` degrés
+ * sur `sweep` degrés, en `sides` côtés pour un tour complet. Bouché aux deux bouts quand le
+ * tour n'est pas complet.
+ */
+function revolve(given: Point2[], start: number, sweep: number, sides: number): THREE.BufferGeometry {
+  // Sens direct dans le plan (rayon, hauteur) : les côtés s'orientent alors comme ci-dessous.
+  const profile = signedArea(given) < 0 ? [...given].reverse() : given;
+  const n = profile.length;
+  const full = sweep >= 360;
+  const segments = Math.max(1, Math.round((sides * Math.min(360, sweep)) / 360));
+  const rings = full ? segments : segments + 1;
+  const positions: number[] = [];
+  for (let k = 0; k < rings; k++) {
+    const angle = ((start + (Math.min(360, sweep) * k) / segments) * Math.PI) / 180;
+    const cos = Math.cos(angle);
+    const sin = Math.sin(angle);
+    for (const p of profile) positions.push(p.x * cos, p.x * sin, p.y);
+  }
+  const index: number[] = [];
+  for (let k = 0; k < segments; k++) {
+    const k2 = (k + 1) % rings;
+    for (let i = 0; i < n; i++) {
+      const i2 = (i + 1) % n;
+      // Côté posé sur l'axe : rien à tourner.
+      if (profile[i].x <= 1e-9 && profile[i2].x <= 1e-9) continue;
+      const a = k * n + i;
+      const b = k * n + i2;
+      const c = k2 * n + i;
+      const d = k2 * n + i2;
+      if (profile[i].x > 1e-9) index.push(a, c, b);
+      if (profile[i2].x > 1e-9) index.push(b, c, d);
+    }
+  }
+  if (!full) {
+    const caps = THREE.ShapeUtils.triangulateShape(profile.map((p) => new THREE.Vector2(p.x, p.y)), []);
+    const last = segments * n;
+    // Bouchon de départ tourné vers les angles décroissants (triangles en sens direct dans le
+    // plan du profil), bouchon de fin à l'inverse.
+    for (const [a, b, c] of caps) {
+      const [p, q, r] = ccw(profile, a, b, c);
+      index.push(p, q, r);
+      index.push(last + p, last + r, last + q);
+    }
   }
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));

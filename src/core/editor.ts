@@ -1,4 +1,4 @@
-import { profileBounds, profileProblem, sampleProfile } from './profile';
+import { isProfileKind, normalizeSketch, sketchProblem } from './profile';
 import { encodeStl, fileName } from './stl';
 import { AddShape, DuplicateShapes, GroupShapes, KIND_NAMES, MoveShapes, RemoveShapes, ReplaceScene, UngroupShapes, UpdateShapes, defaultShape } from './commands';
 import { newDesignId, type DesignStore, type PageOp } from './designs';
@@ -220,8 +220,8 @@ export class Editor {
         return this.setProfile(action.points);
       case 'sketch': {
         if (!this.panels?.sketch) return { ok: false, message: 'Esquisse indisponible' };
-        const shape = this.selectedShapes().filter((s) => s.kind === 'extrusion');
-        if (action.op === 'ouvrir' && shape.length !== 1) return { ok: false, message: 'Sélectionnez une extrusion (une seule) pour modifier son esquisse' };
+        const shape = this.selectedShapes().filter((s) => isProfileKind(s.kind));
+        if (action.op === 'ouvrir' && shape.length !== 1) return { ok: false, message: 'Sélectionnez une extrusion ou un pivot (un seul) pour modifier son esquisse' };
         return this.panels.sketch(action.op, shape[0] ?? null);
       }
       case 'create':
@@ -366,23 +366,26 @@ export class Editor {
   }
 
   /**
-   * Nouveau contour de l'extrusion sélectionnée (annulable) : vérifié (pas de croisement),
-   * ramené pour que son coin bas gauche soit à 0 0 ; longueur et largeur suivent le contour.
+   * Nouvelle esquisse de l'extrusion ou du pivot sélectionné (annulable) : vérifiée (pas de
+   * croisement ; à droite de l'axe pour un pivot), ramenée à sa place (voir normalizeSketch) ;
+   * l'encombrement de la forme suit l'esquisse.
    */
   setProfile(points: { x: number; y: number; lisse?: boolean }[]): Feedback {
-    const shapes = this.selectedShapes().filter((s) => s.kind === 'extrusion');
-    if (shapes.length !== 1) return { ok: false, message: 'Sélectionnez une extrusion (une seule)' };
+    const shapes = this.selectedShapes().filter((s) => isProfileKind(s.kind));
+    if (shapes.length !== 1) return { ok: false, message: 'Sélectionnez une extrusion ou un pivot (un seul)' };
     const shape = shapes[0];
+    const kind = shape.kind as 'extrusion' | 'pivot';
     if (shape.verrouille) return { ok: false, message: 'Forme verrouillée : Ctrl+L pour la déverrouiller' };
-    const problem = profileProblem(points, paramValue(shape, 'qualite'));
+    const quality = paramValue(shape, 'qualite');
+    const problem = sketchProblem(kind, points, quality);
     if (problem) return { ok: false, message: problem };
-    // Encombrement d'après le contour réel (les courbes peuvent dépasser les points).
-    const { min, max } = profileBounds(sampleProfile(points, paramValue(shape, 'qualite')));
-    const round = (n: number) => Math.round(n * 1000) / 1000;
-    const profil = points.map((p) => ({ x: round(p.x - min.x), y: round(p.y - min.y), ...(p.lisse ? { lisse: true } : {}) }));
-    const size = { ...shape.size, x: round(max.x - min.x), y: round(max.y - min.y) };
-    this.history.run(new UpdateShapes('Profil de l’extrusion', [{ id: shape.id, patch: { profil, size } }]));
-    return { ok: true, message: `Profil de ${points.length} points : ${String(size.x).replace('.', ',')} × ${String(size.y).replace('.', ',')} mm` };
+    const { profil, size: measured } = normalizeSketch(kind, points, quality);
+    const size = { ...shape.size, ...measured };
+    const label = kind === 'pivot' ? 'Profil du pivot' : 'Profil de l’extrusion';
+    this.history.run(new UpdateShapes(label, [{ id: shape.id, patch: { profil, size } }]));
+    const fr = (n: number) => String(n).replace('.', ',');
+    const dims = kind === 'pivot' ? `Ø ${fr(size.x)} × ${fr(size.z)} mm` : `${fr(size.x)} × ${fr(size.y)} mm`;
+    return { ok: true, message: `Profil de ${points.length} points : ${dims}` };
   }
 
   /**

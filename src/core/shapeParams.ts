@@ -6,7 +6,7 @@
 import type { Shape, ShapeKind } from './document';
 import { DEFAULT_MODULE, DEFAULT_THREAD, GEAR_MODULES, THREADS, standardDiameter } from './standards';
 
-export type ParamKey = 'rayon' | 'etapes' | 'cotes' | 'biseau' | 'segments' | 'sommet' | 'epaisseur' | 'plat' | 'bords' | 'dents' | 'alesage' | 'module' | 'taille' | 'jeu' | 'qualite' | 'echellehaut' | 'echellebas' | 'torsion';
+export type ParamKey = 'rayon' | 'etapes' | 'cotes' | 'biseau' | 'segments' | 'sommet' | 'epaisseur' | 'plat' | 'bords' | 'dents' | 'alesage' | 'module' | 'taille' | 'jeu' | 'qualite' | 'echellehaut' | 'echellebas' | 'torsion' | 'debut' | 'balayage';
 
 export interface ParamSpec {
   key: ParamKey;
@@ -72,6 +72,13 @@ export const SHAPE_PARAMS: Partial<Record<ShapeKind, ParamSpec[]>> = {
     { ...count('echellebas', 'Échelle de base (%)', 100, 0, 400), step: 5, bigStep: 25 },
     { ...count('torsion', 'Torsion (°)', 0, -720, 720), step: 5, bigStep: 45 },
   ],
+  // Pivot (comme « Faire pivoter » de Tinkercad) : profil tourné autour de l'axe vertical.
+  pivot: [
+    { ...count('debut', 'Début (°)', 0, 0, 360), step: 5, bigStep: 45 },
+    { ...count('balayage', 'Balayage (°)', 360, 1, 360), step: 5, bigStep: 45 },
+    count('cotes', 'Côtés', 32, 3, 120),
+    count('qualite', 'Qualité (courbes)', 12, 1, 48),
+  ],
   cylindre: [SIDES(48), BEVEL, BEVEL_SEGMENTS],
   cone: [length('sommet', 'Rayon supérieur', (s) => half(s)), SIDES(48)],
   prisme: [SIDES(6), BEVEL, BEVEL_SEGMENTS],
@@ -99,6 +106,10 @@ export const PARAM_WORDS: Record<string, ParamKey> = {
   haut: 'echellehaut',
   base: 'echellebas',
   torsion: 'torsion',
+  debut: 'debut',
+  commencer: 'debut',
+  balayage: 'balayage',
+  sweep: 'balayage',
   cotes: 'cotes',
   faces: 'cotes',
   biseau: 'biseau',

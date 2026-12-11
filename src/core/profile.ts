@@ -18,6 +18,60 @@ export const DEFAULT_PROFILE: readonly Point2[] = [
   { x: 0, y: 12 },
 ];
 
+/**
+ * Profil de départ d'un pivot (vu de côté, l'axe de rotation est x = 0) : un gobelet à pied,
+ * 28 mm de diamètre et 25 mm de haut.
+ */
+export const DEFAULT_PIVOT_PROFILE: readonly Point2[] = [
+  { x: 0, y: 0 },
+  { x: 12, y: 0 },
+  { x: 12, y: 3 },
+  { x: 6, y: 6 },
+  { x: 6, y: 18 },
+  { x: 14, y: 25 },
+  { x: 0, y: 25 },
+];
+
+/** Formes faites d'une esquisse : extrusion (vue de dessus) ou pivot (profil tourné autour de x = 0). */
+export type ProfileKind = 'extrusion' | 'pivot';
+
+export function isProfileKind(kind: string): kind is ProfileKind {
+  return kind === 'extrusion' || kind === 'pivot';
+}
+
+export function defaultProfile(kind: ProfileKind): readonly Point2[] {
+  return kind === 'pivot' ? DEFAULT_PIVOT_PROFILE : DEFAULT_PROFILE;
+}
+
+/** Message d'erreur si l'esquisse ne convient pas à cette forme, sinon null. */
+export function sketchProblem(kind: ProfileKind, points: readonly Point2[], quality = 12): string | null {
+  const problem = profileProblem(points, quality);
+  if (problem || kind !== 'pivot') return problem;
+  const { min, max } = profileBounds(sampleProfile(points, quality));
+  if (min.x < -0.001) return 'Le profil doit rester à droite de l’axe vert (x ≥ 0)';
+  if (max.x <= 0) return 'Le profil doit s’écarter de l’axe vert';
+  return null;
+}
+
+/**
+ * Esquisse ramenée à sa place et encombrement de la forme (mm) :
+ * - extrusion : coin bas gauche à 0 0, longueur et largeur = contour ;
+ * - pivot : l'axe reste en x = 0, le bas à y = 0 ; diamètre 2 × rayon maxi, hauteur du profil.
+ * Mesuré sur le contour réel (les courbes peuvent dépasser les points).
+ */
+export function normalizeSketch(
+  kind: ProfileKind,
+  points: readonly Point2[],
+  quality: number,
+): { profil: Point2[]; size: { x: number; y: number; z?: number } } {
+  const { min, max } = profileBounds(sampleProfile(points, quality));
+  const round = (n: number) => Math.round(n * 1000) / 1000 + 0;
+  const dx = kind === 'pivot' ? 0 : min.x;
+  const profil = points.map((p) => ({ x: round(p.x - dx), y: round(p.y - min.y), ...(p.lisse ? { lisse: true } : {}) }));
+  if (kind === 'pivot') return { profil, size: { x: round(2 * max.x), y: round(2 * max.x), z: round(max.y - min.y) } };
+  return { profil, size: { x: round(max.x - min.x), y: round(max.y - min.y) } };
+}
+
 export function profileBounds(points: readonly Point2[]): { min: Point2; max: Point2 } {
   const xs = points.map((p) => p.x);
   const ys = points.map((p) => p.y);

@@ -49,3 +49,30 @@ describe('points lissés', () => {
     expect(editor.doc.get(1)!.profil![2]).toEqual({ x: 10, y: 15, lisse: true });
   });
 });
+
+describe('pivot', () => {
+  it('garde l’axe en x = 0 : diamètre 2 × rayon maxi, hauteur du profil', () => {
+    const editor = new Editor();
+    editor.runText('pivot');
+    expect(editor.doc.get(1)!.kind).toBe('pivot');
+    expect(editor.runText('profil 0 5 10 5 10 25 0 25').ok).toBe(true);
+    const shape = editor.doc.get(1)!;
+    expect(shape.profil).toEqual([{ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 10, y: 20 }, { x: 0, y: 20 }]);
+    expect(shape.size).toMatchObject({ x: 20, y: 20, z: 20 });
+  });
+
+  it('refuse un profil à gauche de l’axe', () => {
+    const editor = new Editor();
+    editor.runText('pivot');
+    expect(editor.runText('profil -5 0 10 0 10 20').message).toMatch(/droite de l’axe/);
+  });
+
+  it('« esquisse » s’ouvre sur un pivot', () => {
+    const editor = new Editor();
+    const opened: string[] = [];
+    editor.panels = { showLibrary: () => ({ ok: true, message: '' }), showTool: () => ({ ok: true, message: '' }), sketch: (op: string, shape: { kind: string } | null) => (opened.push(`${op} ${shape?.kind}`), { ok: true, message: '' }) } as never;
+    editor.runText('pivot');
+    expect(editor.runText('modifier l’esquisse').ok).toBe(true);
+    expect(opened).toEqual(['ouvrir pivot']);
+  });
+});

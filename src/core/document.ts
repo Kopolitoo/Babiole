@@ -20,6 +20,7 @@ export type ShapeKind =
   | 'filetage'
   /** Profil dessiné point par point (vu de dessus), extrudé sur la hauteur. */
   | 'extrusion'
+  | 'pivot'
   | 'demicylindre'
   | 'tore'
   | 'tube'
@@ -84,9 +85,9 @@ export interface Shape {
    * Propriétés de la forme (voir shapeParams.ts) : rayon et étapes d'une boîte, côtés,
    * biseau et segments d'un cylindre… Absentes = forme habituelle.
    */
-  /** Extrusion : contour en mm (vu de dessus) ; absent = profil de départ. */
+  /** Extrusion : contour en mm (vu de dessus) ; pivot : profil vu de côté (axe en x = 0). Absent = profil de départ. */
   profil?: { x: number; y: number; lisse?: boolean }[];
-  parametres?: Partial<Record<'rayon' | 'etapes' | 'cotes' | 'biseau' | 'segments' | 'sommet' | 'epaisseur' | 'plat' | 'bords' | 'dents' | 'alesage' | 'module' | 'taille' | 'jeu' | 'qualite' | 'echellehaut' | 'echellebas' | 'torsion', number>>;
+  parametres?: Partial<Record<'rayon' | 'etapes' | 'cotes' | 'biseau' | 'segments' | 'sommet' | 'epaisseur' | 'plat' | 'bords' | 'dents' | 'alesage' | 'module' | 'taille' | 'jeu' | 'qualite' | 'echellehaut' | 'echellebas' | 'torsion' | 'debut' | 'balayage', number>>;
 }
 
 export type ShapeInit = Omit<Shape, 'id'>;

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { Editor, Feedback } from '../core/editor';
 import type { Shape } from '../core/document';
 import type { SketchOp } from '../core/parser';
-import { DEFAULT_PROFILE, profileBounds, profileProblem, sampleProfile, type Point2 } from '../core/profile';
+import { defaultProfile, normalizeSketch, profileBounds, sampleProfile, sketchProblem, type Point2, type ProfileKind } from '../core/profile';
 import { paramValue } from '../core/shapeParams';
 import { geometryOf } from '../view/shapeGeometry';
 import type { Actions } from './actions';
@@ -30,6 +30,7 @@ export class SketchEditor {
   private readonly modeButtons: Record<Mode, HTMLButtonElement>;
   private readonly preview = document.createElement('div');
   private readonly info = document.createElement('p');
+  private readonly title = document.createElement('h2');
   private shape: Shape | null = null;
   private points: Point2[] = [];
   private selected: number | null = null;
@@ -59,15 +60,13 @@ export class SketchEditor {
 
     const top = document.createElement('header');
     top.className = 'sketch-top';
-    const title = document.createElement('h2');
-    title.textContent = 'Esquisse de l’extrusion';
     const finish = b('Terminer l’esquisse', 'final', 'terminer', 'tool primary');
     top.append(
       b('Annuler', 'undo', 'annuler'),
       b('Rétablir', 'redo', 'retablir'),
       b('Supprimer le point', 'trash', 'supprimer'),
       b('Tout effacer', 'close', 'effacer'),
-      title,
+      this.title,
       b('Abandonner', 'close', 'abandonner'),
       finish,
     );
@@ -129,7 +128,7 @@ export class SketchEditor {
 
   run(op: SketchOp, shape: Shape | null): Feedback {
     if (op === 'ouvrir') return this.show(shape!);
-    if (!this.open) return { ok: false, message: 'L’esquisse n’est pas ouverte : sélectionnez une extrusion puis K' };
+    if (!this.open) return { ok: false, message: 'L’esquisse n’est pas ouverte : sélectionnez une extrusion ou un pivot puis K' };
     switch (op) {
       case 'terminer':
         return this.finish();
@@ -202,7 +201,8 @@ export class SketchEditor {
 
   private show(shape: Shape): Feedback {
     this.shape = shape;
-    this.points = (shape.profil ?? DEFAULT_PROFILE).map((p) => ({ ...p }));
+    this.points = (shape.profil ?? defaultProfile(this.kind)).map((p) => ({ ...p }));
+    this.title.textContent = this.kind === 'pivot' ? 'Esquisse du pivot (profil à droite de l’axe vert)' : 'Esquisse de l’extrusion';
     this.selected = null;
     this.mode = 'modifier';
     this.past = [];
@@ -213,6 +213,10 @@ export class SketchEditor {
     return { ok: true, message: 'Esquisse : P plume, A modifier, 1 anguleux, 2 lissé ; Échap ou Entrée pour terminer' };
   }
 
+  private get kind(): ProfileKind {
+    return this.shape?.kind === 'pivot' ? 'pivot' : 'extrusion';
+  }
+
   private close(): void {
     this.root.hidden = true;
     document.body.classList.remove('sketching');
@@ -220,6 +224,11 @@ export class SketchEditor {
   }
 
   private finish(): Feedback {
+    const before = this.shape?.profil ?? defaultProfile(this.kind);
+    if (JSON.stringify(before) === JSON.stringify(this.points)) {
+      this.close();
+      return { ok: true, message: 'Esquisse fermée, rien n’a changé' };
+    }
     const text = this.points.map((p) => `${num(p.x)} ${num(p.y)}${p.lisse ? ' lisse' : ''}`).join(' ');
     const result = this.editor.runText(`profil ${text}`);
     if (result.ok) this.close();
@@ -340,6 +349,8 @@ export class SketchEditor {
       this.scale = 10;
     } else {
       const { min, max } = profileBounds(this.points);
+      // Pivot : on garde l'axe de rotation dans le cadre.
+      if (this.kind === 'pivot') min.x = Math.min(0, min.x);
       this.center = { x: (min.x + max.x) / 2, y: (min.y + max.y) / 2 };
       const w = Math.max(10, max.x - min.x);
       const h = Math.max(10, max.y - min.y);
@@ -404,11 +415,13 @@ export class SketchEditor {
     lines(step, 'grid-minor');
     lines(10, 'grid-major');
     const [ox, oy] = this.toPx({ x: 0, y: 0 }, rect);
+    // Pivot : le côté gauche de l'axe (x < 0) est interdit, grisé.
+    if (this.kind === 'pivot' && ox > 0) parts.unshift(`<rect class="forbidden" x="0" y="0" width="${ox}" height="${rect.height}"/>`);
     parts.push(`<line class="axis-x" x1="0" y1="${oy}" x2="${rect.width}" y2="${oy}"/>`);
     parts.push(`<line class="axis-y" x1="${ox}" y1="0" x2="${ox}" y2="${rect.height}"/>`);
     // Contour (courbes comprises), puis ses points.
     const quality = this.shape ? paramValue(this.shape, 'qualite') : 12;
-    const problem = this.points.length >= 3 ? profileProblem(this.points, quality) : null;
+    const problem = this.points.length >= 3 ? sketchProblem(this.kind, this.points, quality) : null;
     if (this.points.length >= 2) {
       const path = sampleProfile(this.points, quality).map((p) => this.toPx(p, rect).join(',')).join(' ');
       parts.push(`<polygon class="outline${problem ? ' bad' : ''}" points="${path}"/>`);
@@ -442,7 +455,7 @@ export class SketchEditor {
     this.drawPreview(problem === null && this.points.length >= 3, quality);
   }
 
-  /** Aperçu 3D de l'extrusion telle qu'elle sera (hauteur et propriétés de la forme). */
+  /** Aperçu 3D de la forme telle qu'elle sera (hauteur et propriétés de la forme). */
   private drawPreview(valid: boolean, quality: number): void {
     if (!this.shape) return;
     if (!this.renderer) {
@@ -464,15 +477,15 @@ export class SketchEditor {
     const mesh = this.mesh3d!;
     mesh.visible = valid;
     if (valid) {
-      const { min, max } = profileBounds(sampleProfile(this.points, quality));
-      const temp: Shape = { ...this.shape, profil: this.points, size: { x: max.x - min.x, y: max.y - min.y, z: this.shape.size.z } };
+      const { profil, size } = normalizeSketch(this.kind, this.points, quality);
+      const temp: Shape = { ...this.shape, profil, size: { ...this.shape.size, ...size } };
       mesh.geometry = geometryOf(temp);
       mesh.scale.set(temp.size.x, temp.size.y, temp.size.z);
       (mesh.material as THREE.MeshStandardMaterial).color.set(this.shape.color);
       const radius = Math.max(temp.size.x, temp.size.y, temp.size.z);
       this.camera3d!.position.set(radius * 1.2, -radius * 1.8, radius * 1.4);
       this.camera3d!.lookAt(0, 0, 0);
-      this.info.textContent = `${num(temp.size.x)} × ${num(temp.size.y)} × ${num(temp.size.z)} mm`;
+      this.info.textContent = this.kind === 'pivot' ? `Ø ${num(temp.size.x)} × ${num(temp.size.z)} mm` : `${num(temp.size.x)} × ${num(temp.size.y)} × ${num(temp.size.z)} mm`;
     } else {
       this.info.textContent = this.points.length < 3 ? 'Au moins 3 points' : 'Contour à corriger';
     }
