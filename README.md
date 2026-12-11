@@ -149,7 +149,10 @@ Déjà fait :
 2. **Groupement et modèle**
    - [x] Regrouper (Ctrl+G) et dissocier (Ctrl+Maj+G), trous calculés (manifold-3d), groupes
      multicolores ; modèle aligné sur Tinkercad (rotations, groupes imbriqués, maillages).
-   - [ ] Regrouper en lot (sans fusion) et choisir la couleur unique d'un groupe.
+   - [x] Dissocier : chaque forme garde sa propre couleur ; colorer un groupe colore ses formes.
+   - [ ] Regrouper en lot (sans fusion).
+   - [ ] Un nouveau groupe prend la couleur de la première forme sélectionnée ; il n'est multicolore
+     que si l'on active « Multicolore » dans le panneau des couleurs.
 3. **Fichiers**
    - [x] Export STL (bouton Exporter, Ctrl+E) : formes sélectionnées, sinon toute la scène.
    - [ ] Import STL / OBJ, export OBJ, designs Babiole en fichiers sur le disque.
@@ -168,7 +171,15 @@ Déjà fait :
    - [x] Faire glisser une forme de la bibliothèque vers le plan de travail : un fantôme suit le pointeur.
    - [x] La poser sur le dessus d'un volume déjà présent.
    - [x] La coller sur une face de côté : elle s'oriente selon la face.
-6. **Confort** : clic par fixation du regard, essais avec vocea et Tobii.
+   - [ ] Éclairer la face visée pendant le glisser-déposer.
+6. **Couleurs et vue**
+   - [x] Miroir et Aligner se ferment quand plus rien n'est sélectionné.
+   - [ ] Le panneau des couleurs se ferme aussi quand plus rien n'est sélectionné.
+   - [ ] Un clic sur une couleur l'applique et ferme le panneau.
+   - [ ] Cadrer (F) zoome deux fois plus : l'objet occupe plus de place à l'écran.
+7. **Confort**
+   - [ ] Une fenêtre dédiée à Babiole au lieu du terminal et du navigateur, plein écran avec F11.
+   - [ ] Clic par fixation du regard, essais avec vocea et Tobii.
 
 ## Licence
 
