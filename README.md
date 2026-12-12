@@ -180,7 +180,8 @@ Déjà fait :
      sphères et œufs, devenus paraboloïdes) deviennent modifiables.
    - [x] Menu en haut de la bibliothèque pour choisir le groupe de formes (formes de base,
      générateurs Babiole, générateurs Tinkercad, toutes) ; Maj+B passe au groupe suivant.
-   - [ ] Derniers générateurs de Tinkercad : ressort, banane, engrenages conique et couronne, plaque à picots.
+   - [x] Engrenage conique (module, dents, angle de pression, angle du cône, largeur des dents ; forme approchée).
+   - [ ] Derniers générateurs de Tinkercad : ressort, banane, engrenage couronne, plaque à picots.
    - [x] Générateurs Babiole aux normes métriques : engrenage (module ISO 54, développante 20°, dents, alésage) et tige filetée (M1,6 à M36, gros pas et pas fins, profil ISO 68, jeu pour l'impression).
    - [x] Extrusion d'un profil : éditeur d'esquisse plein écran (grille aimantée, Plume, Modifier, points anguleux ou lissés, aperçu 3D), hauteur, qualité, échelles haut et base, torsion.
    - [x] Pivot : la même esquisse, vue de côté, tournée autour de l'axe vertical (début, balayage, côtés, qualité).
