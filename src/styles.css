@@ -1614,3 +1614,29 @@ body.sketching .command-output {
   outline: 2px solid var(--accent);
   border-color: var(--accent);
 }
+
+/* Choix dans une liste déroulante (police du texte) */
+.select-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 4px 0;
+}
+
+.param-select {
+  min-width: 150px;
+  min-height: var(--target);
+  padding: 4px 8px;
+  border: 1px solid var(--border);
+  border-radius: 22px;
+  background: #ffffff;
+  font: inherit;
+  font-size: 16px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.param-select:focus {
+  outline: 2px solid var(--accent);
+}

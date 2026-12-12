@@ -24,6 +24,8 @@ export interface ParamSpec {
   unit: 'mm' | '';
   /** Liste de choix (normes) : la valeur est le rang dans la liste, affiché par son nom. */
   choices?: readonly string[];
+  /** Choix montrés dans une liste déroulante (peu de choix : police du texte). */
+  dropdown?: boolean;
 }
 
 const half = (shape: Pick<Shape, 'size'>) => Math.min(shape.size.x, shape.size.y) / 2;
@@ -82,7 +84,13 @@ export const SHAPE_PARAMS: Partial<Record<ShapeKind, ParamSpec[]>> = {
     count('qualite', 'Qualité (courbes)', 12, 1, 48),
   ],
   // Texte : police (celles de Tinkercad) ; le texte écrit se change par son champ (touche K).
-  texte: [choice('police', 'Police', POLICES.map((p) => p.nom), 0)],
+  // Biseau : pente du bord des lettres, en mm (au plus 1,5 mm, au-delà les traits fins se
+  // chevauchent ; et au plus la moitié de l'épaisseur).
+  texte: [
+    { ...choice('police', 'Police', POLICES.map((p) => p.nom), 0), dropdown: true },
+    { ...length('biseau', 'Biseau', (s) => Math.min(1.5, s.size.z / 2)), step: 0.1, bigStep: 0.5 },
+    count('segments', 'Segments', 1, 1, 10),
+  ],
   cylindre: [SIDES(48), BEVEL, BEVEL_SEGMENTS],
   // Cône : rayon de base (par défaut, la moitié de la largeur) et rayon supérieur, comme Tinkercad
   // (un cône peut s'évaser vers le haut : base plus petite que le sommet).

@@ -253,7 +253,8 @@ function localShape(node: TcNode, positions?: () => Float32Array | null): LocalS
         const cap = 9.92;
         box = { min: [bounds.min.x - half, 0, cap - bounds.max.y], max: [bounds.max.x - half, height, cap - bounds.min.y] };
       }
-      return { kind: 'texte', box, counts: police !== 0 ? { police } : {}, texte };
+      const b = bevelParams(num(params, 'bevelSegments', 1));
+      return { kind: 'texte', box, counts: { ...(police !== 0 ? { police } : {}), ...b.counts }, lengths: b.lengths, texte };
     }
     case 'pyramid':
       return num(params, 'side', 4) === 4 ? { kind: 'pyramide', box: centered(20, 20, 20) } : null;

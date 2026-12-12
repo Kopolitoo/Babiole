@@ -50,6 +50,14 @@ describe('forme Texte', () => {
     expect(mono.size.z).toBe(sans.z);
   });
 
+  it('biseau et segments, bornés par l’épaisseur', () => {
+    const editor = new Editor();
+    editor.runText('texte puis propriété biseau 0,8 puis propriété segments 3');
+    expect(editor.doc.all()[0].parametres).toMatchObject({ biseau: 0.8, segments: 3 });
+    editor.runText('propriété biseau 9');
+    expect(editor.doc.all()[0].parametres?.biseau).toBe(1.5);
+  });
+
   it('refuse d’écrire sur une autre forme', () => {
     const editor = new Editor();
     editor.runText('cube');
@@ -67,6 +75,8 @@ describe('textes Tinkercad', () => {
     expect(shape).toMatchObject({ kind: 'texte', texte: 'BOOT', parametres: { police: 2 } });
     expect(shape.size.x).toBeCloseTo(63.44, 1);
     expect(shape.size.z).toBe(2);
+    const bevelled = editableShape({ ...node, params: { ...node.params, bevel: 0.5, bevelSegments: 4 } } as never, UPRIGHT)!;
+    expect(bevelled.parametres).toMatchObject({ biseau: 0.5, segments: 4 });
     // Encombrement donné par le maillage de Tinkercad : il fixe la position.
     const mesh = new Float32Array([-29.88, 0, -9.93, 33.56, 2, 10.49, 0, 1, 0]);
     const placed = editableShape(node as never, UPRIGHT, () => mesh)!;

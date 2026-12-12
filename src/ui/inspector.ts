@@ -1,7 +1,7 @@
 import type { Shape, Vec3 } from '../core/document';
 import type { Editor } from '../core/editor';
 import { KIND_NAMES } from '../core/commands';
-import { paramText, paramsOf, paramValue } from '../core/shapeParams';
+import { paramText, paramsOf, paramValue, type ParamKey, type ParamSpec } from '../core/shapeParams';
 import { DEFAULT_TEXT } from '../core/text';
 import { paramStepPhrase } from './toolKeys';
 import { phraseButton } from './buttons';
@@ -234,6 +234,7 @@ export class Inspector {
       this.paramsKey = key;
       this.params.replaceChildren(
         ...paramsOf(shape.kind).map((spec, index) => {
+          if (spec.dropdown && spec.choices) return this.dropdownRow(spec, index);
           // Liste de normes (M6, Module 1…) : on tape le nom, converti en rang dans la liste.
           const value = spec.choices
             ? valueField((text) => this.actions.runPhrase(`propriété ${spec.key} ${text}`), () => this.refresh(), (text) => choiceIndex(spec.choices!, text))
@@ -266,11 +267,33 @@ export class Inspector {
         }),
       );
     }
+    for (const select of this.params.querySelectorAll<HTMLSelectElement>('select[data-param]')) {
+      if (document.activeElement === select) continue;
+      select.value = String(paramValue(shape, select.dataset.param as ParamKey));
+    }
     for (const input of this.params.querySelectorAll<HTMLInputElement>('input[data-param]')) {
       if (document.activeElement === input) continue;
       const spec = paramsOf(shape.kind).find((p) => p.key === input.dataset.param)!;
       input.value = paramText(spec, paramValue(shape, spec.key));
     }
+  }
+
+  /** Liste déroulante d'un choix (police du texte) ; O puis 4 / 7 passe aussi au choix voisin. */
+  private dropdownRow(spec: ParamSpec, index: number): HTMLElement {
+    const select = document.createElement('select');
+    select.className = 'param-select';
+    select.dataset.param = spec.key;
+    select.setAttribute('aria-label', spec.label);
+    select.title = `${spec.label}${index < 3 ? ` · Touches : O puis ${4 + index} / ${7 + index}` : ''}`;
+    spec.choices!.forEach((name, rank) => select.append(new Option(name, String(rank))));
+    select.addEventListener('change', () => {
+      this.actions.runPhrase(`propriété ${spec.key} ${select.value}`);
+      select.blur();
+    });
+    const label = document.createElement('span');
+    label.className = 'dim-label';
+    label.textContent = spec.label;
+    return group('select-row', label, select);
   }
 
   /** Met le curseur dans le champ du texte (touche K sur une forme Texte). */

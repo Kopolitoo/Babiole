@@ -5,7 +5,7 @@ import { customParams, paramValue } from '../core/shapeParams';
 import { GEAR_MODULES, THREADS, threadDepth } from '../core/standards';
 import { DEFAULT_PIVOT_PROFILE, DEFAULT_PROFILE, sampleProfile, signedArea, type Point2 } from '../core/profile';
 import { presetGeometry } from './tinkercadPrimitives';
-import { DEFAULT_TEXT, textContours } from '../core/text';
+import { DEFAULT_TEXT, textContours, textNaturalSize } from '../core/text';
 
 /**
  * Géométrie d'une forme dont les propriétés sont réglées (biseau, côtés…), construite à sa
@@ -73,7 +73,7 @@ function build(shape: Shape): THREE.BufferGeometry | null {
       return new RoundedBoxGeometry(x, y, z, p('etapes'), safe);
     }
     case 'texte':
-      return textGeometry(shape.texte ?? DEFAULT_TEXT, p('police'), z);
+      return textGeometry(shape, p('police'), z, p('biseau'), p('segments'));
     case 'extrusion':
       return extrude(sampleProfile(shape.profil ?? DEFAULT_PROFILE, p('qualite')), z, p('echellebas') / 100, p('echellehaut') / 100, p('torsion'));
     case 'pivot':
@@ -407,7 +407,8 @@ function bevelledPrism(r: number, h: number, sides: number, bevel: number, segme
  * Lettres en relief : contours de la police (core/text.ts), pleins et trous retrouvés par
  * leur imbrication (three.js), puis extrudés sur l'épaisseur.
  */
-function textGeometry(text: string, police: number, depth: number): THREE.BufferGeometry | null {
+function textGeometry(shape: Shape, police: number, depth: number, bevel: number, segments: number): THREE.BufferGeometry | null {
+  const text = shape.texte ?? DEFAULT_TEXT;
   const path = new THREE.ShapePath();
   for (const contour of textContours(text, police)) {
     path.moveTo(contour[0].x, contour[0].y);
@@ -416,7 +417,23 @@ function textGeometry(text: string, police: number, depth: number): THREE.Buffer
   }
   const shapes = path.toShapes();
   if (shapes.length === 0) return null;
-  return new THREE.ExtrudeGeometry(shapes, { depth, bevelEnabled: false, curveSegments: 1 });
+  if (bevel <= 0) return new THREE.ExtrudeGeometry(shapes, { depth, bevelEnabled: false, curveSegments: 1 });
+  // Les lettres sont dessinées à leur taille naturelle puis étirées à la taille de la forme :
+  // le biseau (en mm de la forme) est ramené à cette taille naturelle. Le biseau rentre dans
+  // le contour (décalage négatif) et dans l'épaisseur : la forme garde ses dimensions.
+  const natural = textNaturalSize(text, police);
+  const stretch = natural ? (shape.size.x / natural.x + shape.size.y / natural.y) / 2 : 1;
+  const inset = bevel / stretch;
+  const thickness = Math.min(bevel, depth / 2 - 0.001);
+  return new THREE.ExtrudeGeometry(shapes, {
+    depth: Math.max(0.001, depth - 2 * thickness),
+    curveSegments: 1,
+    bevelEnabled: true,
+    bevelThickness: thickness,
+    bevelSize: inset,
+    bevelOffset: -inset,
+    bevelSegments: segments,
+  });
 }
 
 function unitize(geometry: THREE.BufferGeometry): void {
