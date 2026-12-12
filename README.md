@@ -174,6 +174,8 @@ Déjà fait :
    - [x] Générateurs de Tinkercad, premiers repris (rangée « Générateurs Tinkercad » de la
      bibliothèque) : engrenage à dents rondes, tige filetée libre ; ceux des designs Tinkercad
      (et leurs sphères) deviennent modifiables.
+   - [x] Menu en haut de la bibliothèque pour choisir le groupe de formes (formes de base,
+     générateurs Babiole, générateurs Tinkercad, toutes) ; Maj+B passe au groupe suivant.
    - [ ] Autres générateurs de Tinkercad : tube cintré, œuf, tube conique, vis sans fin…
    - [x] Générateurs Babiole aux normes métriques : engrenage (module ISO 54, développante 20°, dents, alésage) et tige filetée (M1,6 à M36, gros pas et pas fins, profil ISO 68, jeu pour l'impression).
    - [x] Extrusion d'un profil : éditeur d'esquisse plein écran (grille aimantée, Plume, Modifier, points anguleux ou lissés, aperçu 3D), hauteur, qualité, échelles haut et base, torsion.

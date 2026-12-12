@@ -166,7 +166,8 @@ const ENTRIES: Entry[] = [
   },
   { key: 'enter', label: 'Entrée', phrase: 'confirmer suppression', when: (ctx) => !!ctx.pendingDelete },
   { key: 'enter', label: 'Entrée', phrase: (ctx) => ctx.placing ?? null, when: (ctx) => !!ctx.placing },
-  { key: 'b', label: 'B', phrase: 'bibliothèque' },
+  { key: 'b', shift: false, label: 'B', phrase: 'bibliothèque' },
+  { key: 'b', shift: true, label: 'Maj+B', phrase: 'groupe de formes suivant' },
   // Outils (panneaux) : aligner, miroir, couleurs
   { key: 'l', label: 'L', phrase: 'aligner', when: (ctx) => !ctx.viewerActive },
   { key: 'm', label: 'M', phrase: 'miroir' },

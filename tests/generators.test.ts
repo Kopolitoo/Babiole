@@ -38,3 +38,14 @@ describe('générateurs repris de Tinkercad', () => {
     expect(editableShape(gen('inconnu', {}), IDENTITY)).toBeNull();
   });
 });
+
+describe('groupes de la bibliothèque', () => {
+  it('phrases du menu et de Maj+B', async () => {
+    const { parse } = await import('../src/core/parser');
+    expect(parse('groupe de formes suivant')).toMatchObject({ actions: [{ type: 'library', tab: 'suivant' }] });
+    expect(parse('générateurs Tinkercad')).toMatchObject({ actions: [{ type: 'library', tab: 'tinkercad' }] });
+    expect(parse('générateurs Babiole')).toMatchObject({ actions: [{ type: 'library', tab: 'babiole' }] });
+    expect(parse('formes de base')).toMatchObject({ actions: [{ type: 'library', tab: 'formes' }] });
+    expect(parse('toutes les formes')).toMatchObject({ actions: [{ type: 'library', tab: 'tout' }] });
+  });
+});

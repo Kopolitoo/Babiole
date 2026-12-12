@@ -1647,3 +1647,27 @@ body.sketching .command-output {
 .param-select:focus {
   outline: 2px solid var(--accent);
 }
+
+/* Groupe de formes de la bibliothèque (Maj+B : groupe suivant) */
+.lib-menu {
+  flex: none;
+  margin: var(--gap) var(--gap) 0;
+  min-height: var(--target);
+  padding: 4px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: #ffffff;
+  font: inherit;
+  font-size: 16px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.lib-menu:focus {
+  outline: 2px solid var(--accent);
+}
+
+.library > .lib-grid[hidden],
+.library > .lib-heading[hidden] {
+  display: none;
+}

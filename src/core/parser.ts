@@ -126,7 +126,7 @@ export type ColorOp = ColorTab | 'bascule' | 'rgb' | 'hsb' | 'mode' | 'copier' |
 export type ColorChannel = 'rouge' | 'vert' | 'bleu' | 'teinte' | 'saturation' | 'luminosite';
 
 /** Onglets de la bibliothèque, à droite de l'écran. */
-export type LibraryTab = 'formes';
+export type LibraryTab = 'formes' | 'babiole' | 'tinkercad' | 'tout' | 'suivant';
 
 export type ParseResult = { ok: true; actions: Action[] } | { ok: false; error: string };
 
@@ -470,6 +470,14 @@ function parseLibrary(all: string[]): Action | null {
   const tokens = all.filter((t) => !FILLER.has(t));
   const [first] = tokens;
   if (first === 'formes' && tokens.length === 1) return { type: 'library', visible: true, tab: 'formes' };
+  // Groupe de formes affiché par la bibliothèque (menu en haut, Maj+B pour le suivant).
+  if (tokens.includes('groupe') && tokens.includes('suivant')) return { type: 'library', visible: true, tab: 'suivant' };
+  if ((first === 'generateurs' || first === 'generateur') && tokens.length === 2) {
+    if (tokens[1] === 'tinkercad') return { type: 'library', visible: true, tab: 'tinkercad' };
+    if (tokens[1] === 'babiole') return { type: 'library', visible: true, tab: 'babiole' };
+  }
+  if (tokens.join(' ') === 'formes base' || tokens.join(' ') === 'formes simples') return { type: 'library', visible: true, tab: 'formes' };
+  if (tokens.join(' ') === 'toutes formes' || tokens.join(' ') === 'toutes les formes') return { type: 'library', visible: true, tab: 'tout' };
   if (first === 'onglet' && (tokens[1] === 'formes' || tokens[1] === 'forme')) return { type: 'library', visible: true, tab: 'formes' };
   const index = tokens.findIndex((t) => t === 'bibliotheque' || t === 'catalogue');
   if (index === -1 || index > 1) return null;
@@ -636,7 +644,7 @@ export const HELP_TEXT = [
   'Texte (bibliothèque : Texte) : K met le curseur dans le texte, Entrée valide · police (liste déroulante), biseau et segments dans les propriétés (O) · la longueur suit le texte, les lettres gardent leur hauteur',
   'Tourner de l’angle choisi : R / Maj+R autour de la verticale · T / Maj+T autour de x · G / Maj+G autour de y · Alt+R remettre droit',
   'Vue : F cadrer · Origine accueil · + / − zoom · 1 dessus · 2 face · 3 côté · 5 vue 2D ou perspective · V directions (chiffres du pavé, Maj en plongée, Alt par en dessous) · F11 plein écran',
-  'Bibliothèque : B afficher ou masquer · glisser une forme dans la scène pour la poser à l\'endroit voulu (sur le plan ou sur une forme), clic : à une place libre · F1 cette aide',
+  'Bibliothèque : B afficher ou masquer · Maj+B groupe de formes suivant (menu en haut : formes de base, générateurs Babiole, générateurs Tinkercad, toutes) · glisser une forme dans la scène pour la poser à l\'endroit voulu (sur le plan ou sur une forme), clic : à une place libre · F1 cette aide',
   'Tinkercad : E modifier dans Babiole · L liste · Page préc. / Page suiv. design précédent / suivant · Alt+1 pièces · Alt+2 final · Alt+3 calculé',
   'Page des designs : Page préc. / Page suiv. changer de page · Échap revenir à l’éditeur',
 ];

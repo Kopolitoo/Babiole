@@ -21,15 +21,15 @@ export interface ShapeSpec {
   dims: 'boite' | 'rond' | 'sphere';
   /** Forme Tinkercad (identifiant de générateur) et réglages, pour la géométrie. */
   preset: { id: string; params: Record<string, number> };
-  /** Rangée de la bibliothèque : formes de base, ou générateurs repris de Tinkercad. */
-  rangee?: 'tinkercad';
+  /** Groupe de la bibliothèque : formes de base (absent), générateurs Babiole ou repris de Tinkercad. */
+  rangee?: 'babiole' | 'tinkercad';
 }
 
 export const SHAPES: readonly ShapeSpec[] = [
   { kind: 'boite', name: 'boîte', phrase: 'cube', size: v(20, 20, 20), color: '#e8553e', dims: 'boite', preset: { id: 'box', params: {} } },
-  { kind: 'boitearrondie', name: 'boîte arrondie', phrase: 'boîte-arrondie', size: v(20, 20, 20), color: '#e0794a', dims: 'boite', preset: { id: 'box', params: {} } },
-  { kind: 'engrenage', name: 'engrenage', phrase: 'engrenage', size: v(40, 40, 6), color: '#7d8a99', dims: 'rond', preset: { id: 'cylinder', params: {} } },
-  { kind: 'filetage', name: 'tige filetée', phrase: 'filetage', size: v(10, 10, 30), color: '#a3925a', dims: 'rond', preset: { id: 'cylinder', params: {} } },
+  { kind: 'boitearrondie', name: 'boîte arrondie', phrase: 'boîte-arrondie', size: v(20, 20, 20), color: '#e0794a', dims: 'boite', preset: { id: 'box', params: {} } , rangee: 'babiole' },
+  { kind: 'engrenage', name: 'engrenage', phrase: 'engrenage', size: v(40, 40, 6), color: '#7d8a99', dims: 'rond', preset: { id: 'cylinder', params: {} } , rangee: 'babiole' },
+  { kind: 'filetage', name: 'tige filetée', phrase: 'filetage', size: v(10, 10, 30), color: '#a3925a', dims: 'rond', preset: { id: 'cylinder', params: {} } , rangee: 'babiole' },
   { kind: 'extrusion', name: 'extrusion', phrase: 'extrusion', size: v(20, 20, 10), color: '#4f9a6b', dims: 'boite', preset: { id: 'box', params: {} } },
   { kind: 'pivot', name: 'pivot', phrase: 'pivot', size: v(28, 28, 25), color: '#c0607e', dims: 'rond', preset: { id: 'cylinder', params: {} } },
   { kind: 'texte', name: 'texte', phrase: 'texte', size: textSize(), color: '#d4483b', dims: 'boite', preset: { id: 'text', params: {} } },
