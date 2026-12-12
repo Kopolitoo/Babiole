@@ -85,20 +85,83 @@ function versCorbeille(chemin: string): Promise<void> {
   return mkdir(supprimes, { recursive: true }).then(() => rename(chemin, join(supprimes, basename(chemin))));
 }
 
-/** Fenêtre Windows « Choisir un dossier » ; null si annulée ou hors Windows. */
-function choisirDossier(depart: string): Promise<string | null> {
-  if (process.platform !== 'win32') return Promise.resolve(null);
-  const script =
-    'Add-Type -AssemblyName System.Windows.Forms; ' +
-    '$d = New-Object System.Windows.Forms.FolderBrowserDialog; ' +
-    "$d.Description = 'Dossier des designs Babiole'; $d.SelectedPath = $env:BABIOLE_CHEMIN; $d.ShowNewFolderButton = $true; " +
-    '$f = New-Object System.Windows.Forms.Form; $f.TopMost = $true; ' +
-    "if ($d.ShowDialog($f) -eq 'OK') { [Console]::OutputEncoding = [Text.Encoding]::UTF8; $d.SelectedPath }";
-  return new Promise((resolve) => {
-    execFile('powershell.exe', ['-NoProfile', '-STA', '-Command', script], { env: { ...process.env, BABIOLE_CHEMIN: depart } }, (error, stdout) =>
-      resolve(error ? null : String(stdout).trim() || null),
+/**
+ * Windows ne laisse pas un programme sans fenêtre (le serveur, caché) passer une fenêtre devant :
+ * elle s'ouvrirait derrière Babiole. `Devant` contourne ce verrou (touche Alt simulée, comme le
+ * font les lanceurs) puis met la fenêtre au premier plan.
+ */
+const DEVANT = `
+Add-Type -TypeDefinition @'
+using System; using System.Runtime.InteropServices;
+public static class Fenetre {
+  [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
+  [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h, int n);
+  [DllImport("user32.dll")] static extern bool IsIconic(IntPtr h);
+  [DllImport("user32.dll")] static extern void keybd_event(byte v, byte s, uint f, UIntPtr e);
+  public static void Devant(IntPtr h) {
+    keybd_event(0x12, 0, 0, UIntPtr.Zero); keybd_event(0x12, 0, 2, UIntPtr.Zero);
+    if (IsIconic(h)) ShowWindow(h, 9);
+    SetForegroundWindow(h);
+  }
+}
+'@
+`;
+
+/** Lance un script PowerShell (encodé : ni guillemets ni chemins à échapper) ; rend sa sortie. */
+function powershell(script: string, chemin: string, sta = false): Promise<string> {
+  const encode = Buffer.from(script, 'utf16le').toString('base64');
+  const args = ['-NoProfile', '-NonInteractive', ...(sta ? ['-STA'] : []), '-EncodedCommand', encode];
+  return new Promise((resolve, reject) => {
+    execFile('powershell.exe', args, { env: { ...process.env, BABIOLE_CHEMIN: chemin }, windowsHide: true }, (error, stdout) =>
+      error ? reject(error) : resolve(String(stdout).trim()),
     );
   });
+}
+
+/** Ouvre le dossier dans l'Explorateur, devant Babiole (ou ramène la fenêtre déjà ouverte). */
+function ouvrirDossier(chemin: string): Promise<unknown> {
+  if (process.platform !== 'win32') return Promise.resolve();
+  return powershell(
+    DEVANT +
+      `
+$chemin = $env:BABIOLE_CHEMIN
+$shell = New-Object -ComObject Shell.Application
+function Trouver { foreach ($w in @($shell.Windows())) { try { if ($w.Document.Folder.Self.Path -eq $chemin) { return $w } } catch {} } }
+$w = Trouver
+if (-not $w) {
+  Start-Process explorer.exe -ArgumentList ('"' + $chemin + '"')
+  for ($i = 0; $i -lt 40 -and -not $w; $i++) { Start-Sleep -Milliseconds 150; $w = Trouver }
+}
+if ($w) { [Fenetre]::Devant([IntPtr]$w.HWND) }
+`,
+    chemin,
+  );
+}
+
+/** Fenêtre Windows « Choisir un dossier », devant Babiole ; null si annulée ou hors Windows. */
+async function choisirDossier(depart: string): Promise<string | null> {
+  if (process.platform !== 'win32') return null;
+  const choisi = await powershell(
+    DEVANT +
+      `
+Add-Type -AssemblyName System.Windows.Forms
+$f = New-Object System.Windows.Forms.Form
+$f.TopMost = $true; $f.ShowInTaskbar = $true; $f.Text = 'Babiole'
+$f.StartPosition = 'CenterScreen'; $f.Width = 1; $f.Height = 1; $f.Opacity = 0
+$f.Show(); [Fenetre]::Devant($f.Handle)
+$d = New-Object System.Windows.Forms.FolderBrowserDialog
+$d.Description = 'Dossier des designs Babiole'
+$d.SelectedPath = $env:BABIOLE_CHEMIN
+$d.ShowNewFolderButton = $true
+$r = $d.ShowDialog($f)
+$f.Close()
+[Console]::OutputEncoding = [Text.Encoding]::UTF8
+if ($r -eq 'OK') { $d.SelectedPath }
+`,
+    depart,
+    true,
+  );
+  return choisi || null;
 }
 
 function corps(req: IncomingMessage): Promise<string> {
@@ -176,7 +239,7 @@ export async function bibliotheque(req: IncomingMessage, res: ServerResponse): P
     }
     if (req.method === 'POST' && route === '/ouvrir') {
       await mkdir(reglages.dossier, { recursive: true });
-      if (process.platform === 'win32') execFile('explorer.exe', [reglages.dossier]);
+      await ouvrirDossier(reglages.dossier);
       return json(res, { dossier: reglages.dossier });
     }
     json(res, { erreur: 'route inconnue' }, 404);
