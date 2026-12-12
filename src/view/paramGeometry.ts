@@ -108,6 +108,13 @@ function build(shape: Shape): THREE.BufferGeometry | null {
       return stretchY(bevelledPrism(r, z, p('cotes'), p('biseau'), p('segments')));
     case 'cone':
       return stretchY(toZUp(presetGeometry('cone', { radiusBottom: Math.min(p('bas'), r), radiusTop: Math.min(p('sommet'), r), height: z, radialSegments: p('cotes') })));
+    case 'paraboloide': {
+      // Rayon r × √(1 − hauteur relative), tranches régulières en hauteur.
+      const steps = p('etapes');
+      const points = Array.from({ length: steps + 1 }, (_, i) => new THREE.Vector2(10 * Math.sqrt(Math.max(0, 1 - i / steps)), (20 * i) / steps));
+      points.unshift(new THREE.Vector2(0, 0));
+      return toZUp(new THREE.LatheGeometry(points, p('cotes')));
+    }
     case 'sphere':
       return toZUp(presetGeometry('sphere', { radius: 10, verticalSegments: p('etapes') }));
     case 'tore': {

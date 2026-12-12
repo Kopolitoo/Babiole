@@ -75,7 +75,7 @@ export function edgesOf(shape: Shape): THREE.BufferGeometry {
     const built = paramGeometry(shape);
     return built ? paramEdges(built) : unitEdges('boite');
   }
-  const custom = shape.parametres && shape.kind !== 'sphere' ? paramGeometry(shape) : null;
+  const custom = shape.parametres && shape.kind !== 'sphere' && shape.kind !== 'paraboloide' ? paramGeometry(shape) : null;
   return custom ? paramEdges(custom) : unitEdges(shape.kind);
 }
 

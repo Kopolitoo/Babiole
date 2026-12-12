@@ -261,7 +261,7 @@ function localShape(node: TcNode, positions?: () => Float32Array | null): LocalS
     }
     case 'paraboloid': {
       const r = num(params, 'radius', 10);
-      return { kind: 'paraboloide', box: centered(2 * r, num(params, 'height', 20), 2 * r) };
+      return { kind: 'paraboloide', box: centered(2 * r, num(params, 'height', 20), 2 * r), counts: { cotes: sides(num(params, 'radialSegments', 24) * 2) } };
     }
     case 'torus': {
       // Le tore de Babiole se construit d'après son encombrement : diamètre extérieur, épaisseur du tube.

@@ -89,6 +89,13 @@ describe('tube conique et œuf', () => {
     expect(editor.doc.all()[0].size).toMatchObject({ x: 14, y: 14 });
   });
 
+  it('paraboloïde : étapes et côtés réglables', () => {
+    const editor = new Editor();
+    editor.runText('paraboloïde');
+    editor.runText('propriété étapes 6');
+    expect(editor.doc.all()[0].parametres).toMatchObject({ etapes: 6 });
+  });
+
   it('œuf : paraboloïde de rayon r et de hauteur 2r', () => {
     expect(editableShape(gen('jPnUtdqHoWM', { r: 9, res: 50 }), IDENTITY)).toMatchObject({ kind: 'paraboloide', size: { x: 18, y: 18, z: 18 }, position: { z: 0 } });
   });

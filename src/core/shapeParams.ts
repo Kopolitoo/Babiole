@@ -137,6 +137,8 @@ export const SHAPE_PARAMS: Partial<Record<ShapeKind, ParamSpec[]>> = {
   ],
   prisme: [SIDES(6), BEVEL, BEVEL_SEGMENTS],
   sphere: [count('etapes', 'Étapes', 24, 4, 64)],
+  // Paraboloïde : étapes en hauteur (24 comme Tinkercad) ; côtés autour de l'axe.
+  paraboloide: [count('etapes', 'Étapes', 24, 2, 64), SIDES(48)],
   // Tore : côtés autour de l'anneau, étapes autour de la section du tube ; « à plat » (1) tourne
   // la section pour qu'une face soit posée sur le plan (écrou à section carrée…).
   tore: [SIDES(48), count('etapes', 'Étapes', 24, 3, 64), count('plat', 'À plat (0 non, 1 oui)', 0, 0, 1)],
