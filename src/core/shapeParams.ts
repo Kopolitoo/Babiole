@@ -7,7 +7,7 @@ import type { Shape, ShapeKind } from './document';
 import { DEFAULT_MODULE, DEFAULT_THREAD, GEAR_MODULES, THREADS, standardDiameter } from './standards';
 import { POLICES } from './text';
 
-export type ParamKey = 'rayon' | 'etapes' | 'cotes' | 'biseau' | 'segments' | 'sommet' | 'epaisseur' | 'plat' | 'bords' | 'dents' | 'alesage' | 'module' | 'taille' | 'jeu' | 'qualite' | 'echellehaut' | 'echellebas' | 'torsion' | 'debut' | 'balayage' | 'bas' | 'police';
+export type ParamKey = 'rayon' | 'etapes' | 'cotes' | 'biseau' | 'segments' | 'sommet' | 'epaisseur' | 'plat' | 'bords' | 'dents' | 'alesage' | 'module' | 'taille' | 'jeu' | 'qualite' | 'echellehaut' | 'echellebas' | 'torsion' | 'debut' | 'balayage' | 'bas' | 'police' | 'pas' | 'profondeur';
 
 export interface ParamSpec {
   key: ParamKey;
@@ -83,6 +83,21 @@ export const SHAPE_PARAMS: Partial<Record<ShapeKind, ParamSpec[]>> = {
     count('cotes', 'Côtés', 32, 3, 128),
     count('qualite', 'Qualité (courbes)', 12, 1, 48),
   ],
+  // Générateurs repris de Tinkercad, mêmes réglages que dans Tinkercad. Engrenage à dents rondes :
+  // le diamètre découle du pas et des dents ; la hauteur est libre.
+  engrenagetc: [
+    { ...length('pas', 'Pas (largeur de dent)', () => 20), value: 2, min: 0.5, step: 0.5, bigStep: 2 },
+    count('dents', 'Dents', 20, 4, 200),
+    { ...length('jeu', 'Jeu', () => 0.5), value: 0.01, step: 0.01, bigStep: 0.1 },
+    length('alesage', 'Alésage (Ø trou)', (s) => Math.max(0, s.size.x - 2)),
+  ],
+  // Tige filetée libre (filet à droite, profil à plats) : diamètre et longueur libres.
+  filetagetc: [
+    { ...length('pas', 'Pas', (s) => Math.max(0.5, s.size.z)), value: 2, min: 0.2, step: 0.25, bigStep: 1 },
+    // 100 % = 0,866 × pas (filet triangulaire plein) ; au-delà pour un filet étiré en hauteur.
+    { ...count('profondeur', 'Profondeur du filet (%)', 100, 10, 400), step: 5, bigStep: 25 },
+    count('cotes', 'Côtés', 30, 8, 240),
+  ],
   // Texte : police (celles de Tinkercad) ; le texte écrit se change par son champ (touche K).
   // Biseau : pente du bord des lettres, en mm (au plus 1,5 mm, au-delà les traits fins se
   // chevauchent ; et au plus la moitié de l'épaisseur).
@@ -145,6 +160,8 @@ export const PARAM_WORDS: Record<string, ParamKey> = {
   bord: 'bords',
   section: 'plat',
   police: 'police',
+  pas: 'pas',
+  profondeur: 'profondeur',
   fonte: 'police',
   caracteres: 'police',
 };

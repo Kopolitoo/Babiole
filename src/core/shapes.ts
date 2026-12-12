@@ -21,6 +21,8 @@ export interface ShapeSpec {
   dims: 'boite' | 'rond' | 'sphere';
   /** Forme Tinkercad (identifiant de générateur) et réglages, pour la géométrie. */
   preset: { id: string; params: Record<string, number> };
+  /** Rangée de la bibliothèque : formes de base, ou générateurs repris de Tinkercad. */
+  rangee?: 'tinkercad';
 }
 
 export const SHAPES: readonly ShapeSpec[] = [
@@ -31,6 +33,8 @@ export const SHAPES: readonly ShapeSpec[] = [
   { kind: 'extrusion', name: 'extrusion', phrase: 'extrusion', size: v(20, 20, 10), color: '#4f9a6b', dims: 'boite', preset: { id: 'box', params: {} } },
   { kind: 'pivot', name: 'pivot', phrase: 'pivot', size: v(28, 28, 25), color: '#c0607e', dims: 'rond', preset: { id: 'cylinder', params: {} } },
   { kind: 'texte', name: 'texte', phrase: 'texte', size: textSize(), color: '#d4483b', dims: 'boite', preset: { id: 'text', params: {} } },
+  { kind: 'engrenagetc', name: 'engrenage à dents rondes', phrase: 'engrenage-rond', size: v(27.444, 27.444, 20), color: '#8a97a6', dims: 'rond', preset: { id: 'cylinder', params: {} }, rangee: 'tinkercad' },
+  { kind: 'filetagetc', name: 'tige filetée libre', phrase: 'filetage-libre', size: v(14, 14, 21.5), color: '#b09a5e', dims: 'rond', preset: { id: 'cylinder', params: {} }, rangee: 'tinkercad' },
   { kind: 'cylindre', name: 'cylindre', phrase: 'cylindre', size: v(20, 20, 20), color: '#f2a33a', dims: 'rond', preset: { id: 'cylinder', params: { radialSegments: 48 } } },
   { kind: 'sphere', name: 'sphère', phrase: 'sphère', size: v(20, 20, 20), color: '#2f9bd8', dims: 'sphere', preset: { id: 'sphere', params: { verticalSegments: 24 } } },
   { kind: 'cone', name: 'cône', phrase: 'cône', size: v(20, 20, 20), color: '#8b55c9', dims: 'rond', preset: { id: 'cone', params: { radialSegments: 48 } } },
@@ -62,6 +66,9 @@ export const SHAPE_WORDS: Record<string, ShapeKind> = {
   extrusion: 'extrusion',
   pivot: 'pivot',
   texte: 'texte',
+  engrenagerond: 'engrenagetc',
+  filetagelibre: 'filetagetc',
+  vislibre: 'filetagetc',
   lettres: 'texte',
   inscription: 'texte',
   revolution: 'pivot',

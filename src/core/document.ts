@@ -22,6 +22,12 @@ export type ShapeKind =
   /** Profil dessiné point par point (vu de dessus), extrudé sur la hauteur. */
   | 'extrusion'
   | 'pivot'
+  /**
+   * Générateurs repris de Tinkercad (anciens « shape generators » de la bibliothèque) :
+   * engrenage à dents rondes (pas, dents, jeu, alésage) et tige filetée libre (pas, profondeur).
+   */
+  | 'engrenagetc'
+  | 'filetagetc'
   /** Texte en relief (polices Droid, comme Tinkercad), voir `texte`. */
   | 'texte'
   | 'demicylindre'
@@ -97,7 +103,7 @@ export interface Shape {
   profil?: Point2[];
   /** Texte : les lettres écrites (absent = « Texte »). La taille étire le texte écrit. */
   texte?: string;
-  parametres?: Partial<Record<'rayon' | 'etapes' | 'cotes' | 'biseau' | 'segments' | 'sommet' | 'epaisseur' | 'plat' | 'bords' | 'dents' | 'alesage' | 'module' | 'taille' | 'jeu' | 'qualite' | 'echellehaut' | 'echellebas' | 'torsion' | 'debut' | 'balayage' | 'bas' | 'police', number>>;
+  parametres?: Partial<Record<'rayon' | 'etapes' | 'cotes' | 'biseau' | 'segments' | 'sommet' | 'epaisseur' | 'plat' | 'bords' | 'dents' | 'alesage' | 'module' | 'taille' | 'jeu' | 'qualite' | 'echellehaut' | 'echellebas' | 'torsion' | 'debut' | 'balayage' | 'bas' | 'police' | 'pas' | 'profondeur', number>>;
 }
 
 export type ShapeInit = Omit<Shape, 'id'>;

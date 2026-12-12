@@ -53,7 +53,8 @@ export function gearOuterDiameter(module: number, teeth: number): number {
 type Params = Shape['parametres'];
 
 /** Diamètre imposé par la norme (engrenage, tige filetée), ou null pour les autres formes. */
-export function standardDiameter(kind: Shape['kind'], parametres: Params, values: (key: 'module' | 'dents' | 'taille' | 'jeu') => number): number | null {
+export function standardDiameter(kind: Shape['kind'], parametres: Params, values: (key: 'module' | 'dents' | 'taille' | 'jeu' | 'pas') => number): number | null {
+  if (kind === 'engrenagetc') return round(2 * roundToothTip(values('pas'), values('dents'), values('jeu')));
   if (kind === 'engrenage') {
     const module = GEAR_MODULES[values('module')]?.module ?? 1;
     return round(gearOuterDiameter(module, values('dents')));
@@ -64,6 +65,18 @@ export function standardDiameter(kind: Shape['kind'], parametres: Params, values
   }
   void parametres;
   return null;
+}
+
+/**
+ * Engrenage à dents rondes (générateur Tinkercad) : rayon primitif dents × pas / π (une dent
+ * et un creux, deux demi-cercles de diamètre « pas », par pas double) ; rayon de tête.
+ */
+export function roundToothPitchRadius(pitch: number, teeth: number): number {
+  return (teeth * pitch) / Math.PI;
+}
+
+export function roundToothTip(pitch: number, teeth: number, clearance: number): number {
+  return roundToothPitchRadius(pitch, teeth) + pitch / 2 - clearance;
 }
 
 function round(n: number): number {

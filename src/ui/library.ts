@@ -24,6 +24,9 @@ export class Library implements PanelControl {
 
     const shapes = document.createElement('div');
     shapes.className = 'lib-grid';
+    // Générateurs repris de Tinkercad : rangée à part, sous les formes de base.
+    const generators = document.createElement('div');
+    generators.className = 'lib-grid';
     const thumbnails = shapeThumbnails();
     for (const spec of SHAPES) {
       const tile = document.createElement('button');
@@ -54,10 +57,13 @@ export class Library implements PanelControl {
       tile.addEventListener('dragend', () => {
         if (this.onDragEnd) this.onDragEnd();
       });
-      shapes.append(tile);
+      (spec.rangee === 'tinkercad' ? generators : shapes).append(tile);
     }
 
-    root.append(shapes);
+    const generatorsHeading = document.createElement('h2');
+    generatorsHeading.className = 'lib-heading';
+    generatorsHeading.textContent = 'Générateurs Tinkercad';
+    root.append(shapes, generatorsHeading, generators);
   }
 
   /** Fin du glisser (lâché ou non) : la pose s'arrête. */

@@ -14,6 +14,7 @@ import { decodePositions, encodePositions } from './meshData';
 import { IDENTITY, multiply, type Mat4, type TcDesignFile, type TcNode } from './tinkercad';
 import { boundsOf } from './transform';
 import { policeOf, textAdvance, textBounds } from './text';
+import { roundToothTip } from './standards';
 
 const num = (params: Record<string, unknown>, key: string, fallback: number): number => {
   const v = typeof params[key] === 'string' ? Number(params[key]) : params[key];
@@ -42,7 +43,58 @@ interface LocalShape {
   profil?: Point2[];
   /** Lettres d'un texte. */
   texte?: string;
+  /** Ancien générateur : maillage en Z vers le haut (et non Y comme les formes de base). */
+  zUp?: boolean;
 }
+
+/**
+ * Anciens générateurs de Tinkercad (« legacy-shapegenerator ») que Babiole sait refaire, par
+ * identifiant de module : engrenage à dents rondes, tiges filetées, sphère. L'encombrement est
+ * donné dans le repère des formes de base (y vers le haut), voir `zUp`.
+ */
+function generatorShape(node: TcNode): LocalShape | null {
+  const geom = (node.params?.geom ?? {}) as { pluginId?: unknown; params?: Record<string, unknown> };
+  const params = geom.params ?? {};
+  switch (String(geom.pluginId ?? '')) {
+    case 'bBdT0Osw6nY': {
+      const pitch = num(params, 'pitch', 2), teeth = Math.round(num(params, 'teeth', 20)), clr = num(params, 'clr', 0.01);
+      const h = num(params, 'ht', 20), hole = num(params, 'holeD', 0);
+      if (pitch <= 0 || teeth < 4 || h <= 0) return null;
+      const r = roundToothTip(pitch, teeth, clr);
+      return {
+        kind: 'engrenagetc',
+        box: { min: [-r, 0, -r], max: [r, h, r] },
+        counts: { dents: teeth },
+        lengths: { pas: pitch, jeu: clr, ...(hole > 0.1 ? { alesage: hole } : {}) },
+        zUp: true,
+      };
+    }
+    case '8hxRPsH2Xbz':
+    case '6tHPPEXCqTB': {
+      const d = num(params, 'diameter', 10), pitch = num(params, 'pitch', 2), turns = num(params, 'rotations', 5);
+      if (d <= 0 || pitch <= 0 || turns <= 0) return null;
+      // Profondeur en % de 0,866 × pas (corrigée dans editableShape si la forme est étirée).
+      const depth = Math.round(num(params, 'threadScale', 1) * 100);
+      return {
+        kind: 'filetagetc',
+        // Le filet déborde de 3/8 de pas sous la première crête et au-dessus de la dernière.
+        box: { min: [-d / 2, (-3 * pitch) / 8, -d / 2], max: [d / 2, turns * pitch + (3 * pitch) / 8, d / 2] },
+        counts: { cotes: Math.min(240, Math.max(8, Math.round(num(params, 'segments', 30)))), profondeur: depth },
+        lengths: { pas: pitch },
+        zUp: true,
+      };
+    }
+    case '7nrhDsXHmig': {
+      const r = num(params, 'r', 10);
+      return r > 0 ? { kind: 'sphere', box: centered(2 * r, 2 * r, 2 * r), zUp: true } : null;
+    }
+    default:
+      return null;
+  }
+}
+
+/** Passage du repère des formes de base (y vers le haut) à celui des anciens générateurs (z vers le haut). */
+const Y_UP_TO_Z_UP: Mat4 = [1, 0, 0, 0, 0, 0, 1, 0, 0, -1, 0, 0, 0, 0, 0, 1];
 
 interface TcSketchSegment {
   point?: number[];
@@ -123,6 +175,7 @@ function prismBox(r: number, n: number, h: number): Box3 {
  * simple mise à l'échelle par axe doit suffire à passer de l'une à l'autre.
  */
 function localShape(node: TcNode, positions?: () => Float32Array | null): LocalShape | null {
+  if (node.dataType === 'legacy-shapegenerator') return generatorShape(node);
   if (node.dataType !== 'preset') return null;
   const params = node.params ?? {};
   const bevel = num(params, 'bevel', 0);
@@ -274,9 +327,10 @@ const dot = (a: number[], b: number[]) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2
  * Forme Babiole pour une forme Tinkercad de matrice monde donnée, ou null si elle ne
  * correspond à aucune forme Babiole (forme inconnue, ou matrice déformante).
  */
-export function editableShape(node: TcNode, world: Mat4, positions?: () => Float32Array | null): ShapeInit | null {
+export function editableShape(node: TcNode, given: Mat4, positions?: () => Float32Array | null): ShapeInit | null {
   const local = localShape(node, positions);
   if (!local) return null;
+  const world = local.zUp ? multiply(given, Y_UP_TO_Z_UP) : given;
   const round = (v: number) => Math.round(v * 1000) / 1000;
   const cols = [0, 1, 2].map((c) => world.slice(c * 4, c * 4 + 3));
   const lengths = cols.map((c) => Math.hypot(...c));
@@ -316,7 +370,17 @@ export function editableShape(node: TcNode, world: Mat4, positions?: () => Float
   const flat = lengths[0];
   const least = Math.min(...lengths);
   for (const [key, value] of Object.entries(local.lengths ?? {}) as [ParamKey, number][]) {
-    parametres[key] = round(value * (key === 'sommet' || key === 'bas' || key === 'epaisseur' ? flat : least));
+    // Pas d'un filetage : suit la longueur ; pas, jeu et alésage d'un engrenage : le diamètre.
+    const scale = local.kind === 'filetagetc' && key === 'pas' ? lengths[1]
+      : key === 'sommet' || key === 'bas' || key === 'epaisseur' || local.kind === 'engrenagetc' ? flat : least;
+    parametres[key] = round(value * scale);
+  }
+  // Filetage étiré en hauteur : le pas suit la hauteur mais la profondeur du filet suit le
+  // diamètre ; elle est donc rapportée au nouveau pas.
+  if (local.kind === 'filetagetc' && parametres.profondeur !== undefined) {
+    const depth = Math.min(400, Math.max(10, Math.round((parametres.profondeur * flat) / lengths[1])));
+    if (depth === 100) delete parametres.profondeur;
+    else parametres.profondeur = depth;
   }
   const color = node.tags?.renderingMaterial?.color;
   return {

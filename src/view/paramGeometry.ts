@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import type { Shape } from '../core/document';
 import { customParams, paramValue } from '../core/shapeParams';
-import { GEAR_MODULES, THREADS, threadDepth } from '../core/standards';
+import { GEAR_MODULES, THREADS, roundToothPitchRadius, threadDepth } from '../core/standards';
 import { DEFAULT_PIVOT_PROFILE, DEFAULT_PROFILE, sampleProfile, signedArea, type Point2 } from '../core/profile';
 import { presetGeometry } from './tinkercadPrimitives';
 import { DEFAULT_TEXT, textContours, textNaturalSize } from '../core/text';
@@ -17,7 +17,7 @@ const CACHE_LIMIT = 300;
 
 export function paramGeometry(shape: Shape): THREE.BufferGeometry | null {
   // La boîte arrondie n'a pas de géométrie de bibliothèque : toujours construite.
-  const params = customParams(shape) ?? (['boitearrondie', 'engrenage', 'filetage', 'extrusion', 'pivot', 'tore', 'texte'].includes(shape.kind) ? {} : undefined);
+  const params = customParams(shape) ?? (['boitearrondie', 'engrenage', 'filetage', 'extrusion', 'pivot', 'tore', 'texte', 'engrenagetc', 'filetagetc'].includes(shape.kind) ? {} : undefined);
   if (!params) return null;
   const key = `${shape.kind}|${shape.size.x}|${shape.size.y}|${shape.size.z}|${JSON.stringify(params)}|${shape.profil ? JSON.stringify(shape.profil) : ''}|${shape.kind === 'texte' ? (shape.texte ?? DEFAULT_TEXT) : ''}`;
   let geometry = cache.get(key);
@@ -26,7 +26,7 @@ export function paramGeometry(shape: Shape): THREE.BufferGeometry | null {
     if (!built) return null;
     // Engrenage et filetage : ramenés d'après leur diamètre nominal (la boîte englobante des
     // dents dépend de leur position), pour garder les cotes de la norme.
-    if (shape.kind === 'engrenage' || shape.kind === 'filetage') {
+    if (shape.kind === 'engrenage' || shape.kind === 'filetage' || shape.kind === 'engrenagetc' || shape.kind === 'filetagetc') {
       built.translate(0, 0, -shape.size.z / 2).scale(1 / shape.size.x, 1 / shape.size.y, 1 / shape.size.z);
       built.computeVertexNormals();
     } else if (shape.kind === 'pivot') {
@@ -83,6 +83,14 @@ function build(shape: Shape): THREE.BufferGeometry | null {
     case 'filetage': {
       const size = THREADS[p('taille')];
       return thread(size.diameter / 2 - p('jeu'), size.pitch, z, p('cotes'));
+    }
+    case 'engrenagetc':
+      return roundToothGear(p('pas'), p('dents'), p('jeu'), p('alesage'), z);
+    case 'filetagetc': {
+      // Profondeur : 0,866 × pas (filet triangulaire plein) × le pourcentage ; le filet commence
+      // 3/8 de pas sous la crête, comme dans Tinkercad.
+      const pitch = p('pas');
+      return thread(r, pitch, z, p('cotes'), 0.866 * pitch * (p('profondeur') / 100), -3 / 8);
     }
     case 'boitearrondie': {
       const radius = p('rayon');
@@ -223,6 +231,42 @@ function revolve(given: Point2[], start: number, sweep: number, sides: number): 
  * Engrenage droit à denture en développante de cercle, angle de pression 20° (ISO 53) :
  * diamètre primitif m·z, tête à +m, pied à −1,25·m. Trou central de diamètre `bore` (0 : plein).
  */
+/**
+ * Engrenage à dents rondes (générateur Tinkercad) : sur le cercle primitif, alternance de
+ * demi-cercles de diamètre « pas » : bosse (dent, rayon diminué du jeu) puis creux (rayon
+ * augmenté du jeu). Dent centrée sur l'angle 0. Alésage : trou rond s'il dépasse 0,1 mm.
+ */
+function roundToothGear(pitch: number, teeth: number, clearance: number, bore: number, h: number): THREE.BufferGeometry {
+  const rp = roundToothPitchRadius(pitch, teeth);
+  const step = (2 * Math.PI) / teeth;
+  const tooth = Math.max(0.05, pitch / 2 - clearance);
+  const gap = pitch / 2 + clearance;
+  const outline = new THREE.Shape();
+  let first = true;
+  const add = (x: number, y: number) => {
+    if (first) outline.moveTo(x, y);
+    else outline.lineTo(x, y);
+    first = false;
+  };
+  const arcs = 12;
+  for (let k = 0; k < teeth; k++) {
+    // Bosse : demi-cercle tourné vers l'extérieur, autour du point du cercle primitif.
+    for (const [center, radius, outward] of [[k * step, tooth, 1], [k * step + step / 2, gap, -1]] as const) {
+      const cx = rp * Math.cos(center), cy = rp * Math.sin(center);
+      for (let i = 0; i <= arcs; i++) {
+        // De −90° à +90° autour de la direction radiale (dent), ou de +90° à −90° par l'intérieur (creux).
+        const t = -Math.PI / 2 + (Math.PI * i) / arcs;
+        const a = outward > 0 ? center + t : center + Math.PI - t;
+        add(cx + radius * Math.cos(a), cy + radius * Math.sin(a));
+      }
+    }
+  }
+  if (bore > 0.1 && bore / 2 < rp - gap - 0.2) outline.holes.push(new THREE.Path().absarc(0, 0, bore / 2, 0, Math.PI * 2, true));
+  const geometry = new THREE.ExtrudeGeometry(outline, { depth: h, bevelEnabled: false, curveSegments: 48 });
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
 function gear(module: number, teeth: number, h: number, bore: number): THREE.BufferGeometry {
   const pressure = (20 * Math.PI) / 180;
   const pitch = (module * teeth) / 2;
@@ -267,8 +311,8 @@ function gear(module: number, teeth: number, h: number, bore: number): THREE.Buf
  * plat de P/8 au sommet et de P/4 au fond. `outer` : rayon extérieur (nominal moins le jeu).
  * Fermée par deux disques : prête pour l'impression.
  */
-function thread(outer: number, pitch: number, h: number, sides: number): THREE.BufferGeometry {
-  const core = Math.max(0.2, outer - threadDepth(pitch));
+function thread(outer: number, pitch: number, h: number, sides: number, depth = threadDepth(pitch), phase = 0): THREE.BufferGeometry {
+  const core = Math.max(0.2, outer - depth);
   const rows = Math.min(1200, Math.max(8, Math.ceil((h / pitch) * 16)));
   // Position u dans un pas (0 à 1) → hauteur relative du filet (1 au sommet, 0 au fond).
   const profile = (u: number) => {
@@ -279,7 +323,7 @@ function thread(outer: number, pitch: number, h: number, sides: number): THREE.B
     return 1;
   };
   const radius = (angle: number, z: number) => {
-    const u = (((z / pitch - angle / (2 * Math.PI)) % 1) + 1) % 1;
+    const u = (((z / pitch + phase - angle / (2 * Math.PI)) % 1) + 1) % 1;
     return core + (outer - core) * profile(u);
   };
   const positions: number[] = [];

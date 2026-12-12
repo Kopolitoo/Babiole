@@ -432,6 +432,8 @@ button {
   display: flex;
   flex-direction: column;
   min-height: 0;
+  /* Formes de base puis générateurs : toute la colonne défile d'un bloc. */
+  overflow-y: auto;
   background: var(--panel);
   border-left: 1px solid var(--border);
 }
@@ -469,6 +471,11 @@ button {
   min-height: 0;
   overflow-y: auto;
   padding: var(--gap);
+}
+
+.library > .lib-grid {
+  flex: none;
+  overflow: visible;
 }
 
 .lib-grid {

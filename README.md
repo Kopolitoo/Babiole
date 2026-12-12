@@ -166,12 +166,15 @@ Déjà fait :
    - [x] Copier des objets d'un design Tinkercad et les coller dans Babiole.
    - [x] Ouvrir un design Tinkercad dans l'éditeur pour le modifier (Modifier, E) : formes de
      base (tournées, en miroir ou non) et groupes avec ou sans perçage deviennent modifiables ;
-     seuls les anciens générateurs et les fichiers importés restent des objets figés (déplaçables d'un bloc).
+     seuls certains anciens générateurs et les fichiers importés restent des objets figés (déplaçables d'un bloc).
    - [x] Texte 3D (bibliothèque : Texte) : polices Droid de Tinkercad (Sans, Serif, Mono), texte
      changé dans l'inspecteur (K), la longueur suit le texte ; les textes des designs Tinkercad
      deviennent des formes Texte modifiables.
    - [ ] Copier depuis Babiole vers Tinkercad, et inversement.
-   - [ ] Générateurs de formes de Tinkercad dans la bibliothèque.
+   - [x] Générateurs de Tinkercad, premiers repris (rangée « Générateurs Tinkercad » de la
+     bibliothèque) : engrenage à dents rondes, tige filetée libre ; ceux des designs Tinkercad
+     (et leurs sphères) deviennent modifiables.
+   - [ ] Autres générateurs de Tinkercad : tube cintré, œuf, tube conique, vis sans fin…
    - [x] Générateurs Babiole aux normes métriques : engrenage (module ISO 54, développante 20°, dents, alésage) et tige filetée (M1,6 à M36, gros pas et pas fins, profil ISO 68, jeu pour l'impression).
    - [x] Extrusion d'un profil : éditeur d'esquisse plein écran (grille aimantée, Plume, Modifier, points anguleux ou lissés, aperçu 3D), hauteur, qualité, échelles haut et base, torsion.
    - [x] Pivot : la même esquisse, vue de côté, tournée autour de l'axe vertical (début, balayage, côtés, qualité).

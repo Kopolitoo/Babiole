@@ -426,7 +426,7 @@ const SIDE_WORDS: Record<string, (keyof Vec3)[]> = {
 
 /**
  * « demi sphère » (ou « demi-sphère », dont le trait d'union a été retiré) devient un seul mot,
- * de même « boîte arrondie » et « pavé arrondi ».
+ * de même « boîte arrondie », « pavé arrondi », « engrenage rond » et « filetage libre ».
  */
 function joinDemi(tokens: string[]): string[] {
   const out: string[] = [];
@@ -435,8 +435,13 @@ function joinDemi(tokens: string[]): string[] {
     else if ((tokens[i] === 'boite' || tokens[i] === 'cube' || tokens[i] === 'pave') && (tokens[i + 1] === 'arrondie' || tokens[i + 1] === 'arrondi')) {
       out.push('boitearrondie');
       i++;
-    }
-    else out.push(tokens[i]);
+    } else if (tokens[i] === 'engrenage' && (tokens[i + 1] === 'rond' || tokens[i + 1] === 'arrondi')) {
+      out.push('engrenagerond');
+      i++;
+    } else if ((tokens[i] === 'filetage' || tokens[i] === 'vis' || tokens[i] === 'tige') && tokens[i + 1] === 'libre') {
+      out.push('filetagelibre');
+      i++;
+    } else out.push(tokens[i]);
   }
   return out;
 }
