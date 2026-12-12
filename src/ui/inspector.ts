@@ -2,6 +2,7 @@ import type { Shape, Vec3 } from '../core/document';
 import type { Editor } from '../core/editor';
 import { KIND_NAMES } from '../core/commands';
 import { paramText, paramsOf, paramValue } from '../core/shapeParams';
+import { DEFAULT_TEXT } from '../core/text';
 import { paramStepPhrase } from './toolKeys';
 import { phraseButton } from './buttons';
 import type { Actions } from './actions';
@@ -52,6 +53,9 @@ export class Inspector {
   /** « Modifier l'esquisse » (K), montré pour une extrusion ou un pivot seul. */
   private readonly sketchButton: HTMLButtonElement;
   private readonly params = document.createElement('div');
+  /** Texte écrit par une forme Texte (touche K pour y mettre le curseur). */
+  private readonly textRow = document.createElement('label');
+  private readonly textInput = document.createElement('input');
   /** Forme et propriétés montrées, pour ne reconstruire les lignes qu'à un changement de forme. */
   private paramsKey = '';
   private readonly angles = document.createElement('p');
@@ -121,6 +125,37 @@ export class Inspector {
     this.lockButton = phraseButton(actions, { text: 'Verrouiller', icon: 'unlock', phrase: 'verrouiller', className: 'tool head-tool' });
     const hideButton = phraseButton(actions, { text: 'Masquer', icon: 'hide', phrase: 'masquer', className: 'tool head-tool' });
     this.sketchButton = phraseButton(actions, { text: 'Modifier l’esquisse', icon: 'edit', phrase: 'modifier l’esquisse', className: 'tool sketch-open' });
+    this.textRow.className = 'text-row';
+    const textLabel = document.createElement('span');
+    textLabel.className = 'dim-label';
+    textLabel.textContent = 'Texte';
+    this.textInput.type = 'text';
+    this.textInput.className = 'text-input';
+    this.textInput.spellcheck = false;
+    this.textInput.autocomplete = 'off';
+    this.textInput.title = 'Texte écrit · Touche : K · Entrée pour valider, Échap pour annuler';
+    this.textInput.setAttribute('aria-label', 'Texte écrit');
+    const sendText = () => {
+      const shape = this.editor.selectedShapes()[0];
+      const text = this.textInput.value.replace(/[«»]/g, '"');
+      if (!shape || text.trim() === '' || text === (shape.texte ?? DEFAULT_TEXT)) return this.refresh();
+      this.actions.runPhrase(`écrire « ${text} »`);
+    };
+    this.textInput.addEventListener('keydown', (event) => {
+      event.stopPropagation();
+      if (event.key === 'Enter') {
+        event.preventDefault();
+        sendText();
+        this.textInput.select();
+      } else if (event.key === 'Escape') {
+        event.preventDefault();
+        this.textInput.blur();
+        this.refresh();
+      }
+    });
+    this.textInput.addEventListener('change', sendText);
+    this.textInput.addEventListener('blur', () => setTimeout(() => this.refresh(), 0));
+    this.textRow.append(textLabel, this.textInput);
     this.paramsHead.className = 'params-head';
     this.paramsHead.append(heading('Propriétés'), this.paramsButton);
     this.params.className = 'dims params';
@@ -130,6 +165,7 @@ export class Inspector {
       heading('Dimensions'),
       this.dims,
       this.sketchButton,
+      this.textRow,
       this.paramsHead,
       this.params,
       heading('Déplacer'),
@@ -162,7 +198,10 @@ export class Inspector {
     if (single) this.solid.style.setProperty('--shape-color', single.color);
     else this.solid.style.removeProperty('--shape-color');
     this.refreshParams(shapes);
-    this.sketchButton.hidden = !(single && (single.kind === 'extrusion' || single.kind === 'pivot'));
+    this.sketchButton.hidden = !(single && (single.kind === 'extrusion' || single.kind === 'pivot' || single.kind === 'texte'));
+    this.sketchButton.querySelector('.text')!.textContent = single?.kind === 'texte' ? 'Modifier le texte' : 'Modifier l’esquisse';
+    this.textRow.hidden = single?.kind !== 'texte';
+    if (single?.kind === 'texte' && document.activeElement !== this.textInput) this.textInput.value = single.texte ?? DEFAULT_TEXT;
     const turned = single?.rotation;
     this.angles.textContent = single
       ? `Rotation : X ${format(turned?.x ?? 0)}°, Y ${format(turned?.y ?? 0)}°, Z ${format(turned?.z ?? 0)}°`
@@ -232,6 +271,14 @@ export class Inspector {
       const spec = paramsOf(shape.kind).find((p) => p.key === input.dataset.param)!;
       input.value = paramText(spec, paramValue(shape, spec.key));
     }
+  }
+
+  /** Met le curseur dans le champ du texte (touche K sur une forme Texte). */
+  focusText(): { ok: boolean; message: string } {
+    if (this.textRow.hidden) return { ok: false, message: 'Sélectionnez une forme Texte (une seule)' };
+    this.textInput.focus();
+    this.textInput.select();
+    return { ok: true, message: 'Texte : tapez ou dictez les lettres, Entrée pour valider, Échap pour annuler' };
   }
 
   /** Met le curseur dans le champ d'une dimension (touche N pour la longueur, puis Tab). */

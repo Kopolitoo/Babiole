@@ -5,8 +5,9 @@
  */
 import type { Shape, ShapeKind } from './document';
 import { DEFAULT_MODULE, DEFAULT_THREAD, GEAR_MODULES, THREADS, standardDiameter } from './standards';
+import { POLICES } from './text';
 
-export type ParamKey = 'rayon' | 'etapes' | 'cotes' | 'biseau' | 'segments' | 'sommet' | 'epaisseur' | 'plat' | 'bords' | 'dents' | 'alesage' | 'module' | 'taille' | 'jeu' | 'qualite' | 'echellehaut' | 'echellebas' | 'torsion' | 'debut' | 'balayage' | 'bas';
+export type ParamKey = 'rayon' | 'etapes' | 'cotes' | 'biseau' | 'segments' | 'sommet' | 'epaisseur' | 'plat' | 'bords' | 'dents' | 'alesage' | 'module' | 'taille' | 'jeu' | 'qualite' | 'echellehaut' | 'echellebas' | 'torsion' | 'debut' | 'balayage' | 'bas' | 'police';
 
 export interface ParamSpec {
   key: ParamKey;
@@ -80,6 +81,8 @@ export const SHAPE_PARAMS: Partial<Record<ShapeKind, ParamSpec[]>> = {
     count('cotes', 'Côtés', 32, 3, 128),
     count('qualite', 'Qualité (courbes)', 12, 1, 48),
   ],
+  // Texte : police (celles de Tinkercad) ; le texte écrit se change par son champ (touche K).
+  texte: [choice('police', 'Police', POLICES.map((p) => p.nom), 0)],
   cylindre: [SIDES(48), BEVEL, BEVEL_SEGMENTS],
   // Cône : rayon de base (par défaut, la moitié de la largeur) et rayon supérieur, comme Tinkercad
   // (un cône peut s'évaser vers le haut : base plus petite que le sommet).
@@ -133,6 +136,9 @@ export const PARAM_WORDS: Record<string, ParamKey> = {
   bords: 'bords',
   bord: 'bords',
   section: 'plat',
+  police: 'police',
+  fonte: 'police',
+  caracteres: 'police',
 };
 
 export function paramsOf(kind: ShapeKind): ParamSpec[] {

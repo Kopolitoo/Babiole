@@ -4,6 +4,7 @@
  * (dessinée par la vue, ce fichier ne dépend pas de Three.js).
  */
 import type { ShapeKind, Vec3 } from './document';
+import { DEFAULT_TEXT, textNaturalSize } from './text';
 
 export interface ShapeSpec {
   kind: ShapeKind;
@@ -29,6 +30,7 @@ export const SHAPES: readonly ShapeSpec[] = [
   { kind: 'filetage', name: 'tige filetée', phrase: 'filetage', size: v(10, 10, 30), color: '#a3925a', dims: 'rond', preset: { id: 'cylinder', params: {} } },
   { kind: 'extrusion', name: 'extrusion', phrase: 'extrusion', size: v(20, 20, 10), color: '#4f9a6b', dims: 'boite', preset: { id: 'box', params: {} } },
   { kind: 'pivot', name: 'pivot', phrase: 'pivot', size: v(28, 28, 25), color: '#c0607e', dims: 'rond', preset: { id: 'cylinder', params: {} } },
+  { kind: 'texte', name: 'texte', phrase: 'texte', size: textSize(), color: '#d4483b', dims: 'boite', preset: { id: 'text', params: {} } },
   { kind: 'cylindre', name: 'cylindre', phrase: 'cylindre', size: v(20, 20, 20), color: '#f2a33a', dims: 'rond', preset: { id: 'cylinder', params: { radialSegments: 48 } } },
   { kind: 'sphere', name: 'sphère', phrase: 'sphère', size: v(20, 20, 20), color: '#2f9bd8', dims: 'sphere', preset: { id: 'sphere', params: { verticalSegments: 24 } } },
   { kind: 'cone', name: 'cône', phrase: 'cône', size: v(20, 20, 20), color: '#8b55c9', dims: 'rond', preset: { id: 'cone', params: { radialSegments: 48 } } },
@@ -59,6 +61,9 @@ export const SHAPE_WORDS: Record<string, ShapeKind> = {
   engrenage: 'engrenage',
   extrusion: 'extrusion',
   pivot: 'pivot',
+  texte: 'texte',
+  lettres: 'texte',
+  inscription: 'texte',
   revolution: 'pivot',
   roue: 'engrenage',
   pignon: 'engrenage',
@@ -104,6 +109,12 @@ export function sizeFromDims(kind: ShapeKind, dims: number[]): Vec3 | null {
   if (spec.dims === 'rond') return dims.length === 2 ? { x: a, y: a, z: b } : null;
   // « boîte 30 20 » : la hauteur reste celle par défaut.
   return dims.length <= 3 ? { x: a, y: b, z: c ?? base.z } : null;
+}
+
+/** Texte neuf : « Texte » à sa taille naturelle (capitales de 19,84 mm), 10 mm d'épaisseur. */
+function textSize(): Vec3 {
+  const natural = textNaturalSize(DEFAULT_TEXT)!;
+  return { x: round(natural.x), y: round(natural.y), z: 10 };
 }
 
 function v(x: number, y: number, z: number): Vec3 {

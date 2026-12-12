@@ -166,7 +166,10 @@ Déjà fait :
    - [x] Copier des objets d'un design Tinkercad et les coller dans Babiole.
    - [x] Ouvrir un design Tinkercad dans l'éditeur pour le modifier (Modifier, E) : formes de
      base (tournées, en miroir ou non) et groupes avec ou sans perçage deviennent modifiables ;
-     seuls les générateurs et textes restent des objets figés (déplaçables d'un bloc).
+     seuls les anciens générateurs et les fichiers importés restent des objets figés (déplaçables d'un bloc).
+   - [x] Texte 3D (bibliothèque : Texte) : polices Droid de Tinkercad (Sans, Serif, Mono), texte
+     changé dans l'inspecteur (K), la longueur suit le texte ; les textes des designs Tinkercad
+     deviennent des formes Texte modifiables.
    - [ ] Copier depuis Babiole vers Tinkercad, et inversement.
    - [ ] Générateurs de formes de Tinkercad dans la bibliothèque.
    - [x] Générateurs Babiole aux normes métriques : engrenage (module ISO 54, développante 20°, dents, alésage) et tige filetée (M1,6 à M36, gros pas et pas fins, profil ISO 68, jeu pour l'impression).

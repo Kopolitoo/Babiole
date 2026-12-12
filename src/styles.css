@@ -1586,3 +1586,31 @@ body.sketching .command-output {
   background: var(--raised);
   font-size: 14px;
 }
+
+/* Texte écrit d'une forme Texte (touche K) */
+.text-row {
+  display: grid;
+  gap: 2px;
+  margin: 4px 0;
+}
+
+.text-row[hidden] {
+  display: none;
+}
+
+.text-input {
+  width: 100%;
+  min-height: 36px;
+  padding: 4px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: #ffffff;
+  font: inherit;
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.text-input:focus {
+  outline: 2px solid var(--accent);
+  border-color: var(--accent);
+}

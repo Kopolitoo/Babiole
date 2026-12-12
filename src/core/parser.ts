@@ -52,6 +52,8 @@ export type Action =
   | { type: 'save'; name?: string }
   | { type: 'newDesign' }
   | { type: 'rename'; name: string }
+  /** Texte écrit par la forme Texte sélectionnée (« écrire « Bonjour » »), casse et accents gardés. */
+  | { type: 'write'; text: string }
   | { type: 'projection'; mode: Projection | 'toggle' }
   /** Réponse à « enregistrer les modifications ? » : save passe par « enregistrer ». */
   | { type: 'confirm'; answer: 'discard' | 'cancel' }
@@ -520,6 +522,17 @@ function parseProjection(tokens: string[]): Action | null {
   return null;
 }
 
+/**
+ * « écrire « Bonjour » » ou « écrire Bonjour » : texte de la forme Texte, pris dans le texte
+ * d'origine (majuscules, accents et espaces gardés).
+ */
+function parseWrite(text: string): Action | null {
+  const match = /^\s*(?:écrire|ecrire|écris|ecris)(?:\s+le\s+texte)?\s+(.*)$/is.exec(text);
+  if (!match) return null;
+  const quoted = /^«\s?([\s\S]*?)\s?»\s*$/.exec(match[1].trim());
+  return { type: 'write', text: quoted ? quoted[1] : match[1].trim() };
+}
+
 /** « renommer Support téléphone » : nom pris dans le texte d'origine, comme pour « enregistrer sous ». */
 function parseRename(text: string): Action | null {
   const match = /^\s*(?:renommer|renomme|nommer|nomme|appeler|appelle)\b(?:\s+(?:le\s+)?design)?(?:\s+(?:en|comme))?\s*(.*)$/i.exec(text);
@@ -580,11 +593,17 @@ function parseTinkercad(tokens: string[]): Action | string | null {
 /** Plusieurs commandes peuvent s'enchaîner avec « puis » ou « ensuite ». */
 export function parse(text: string): ParseResult {
   if (!normalize(text)) return { ok: false, error: 'Phrase vide' };
-  // Découpe sur le texte d'origine : un nom de design garde ses accents.
-  const phrases = text.split(/(?<![\p{L}\d])(?:et puis|puis|ensuite)(?![\p{L}\d])/iu).filter((p) => normalize(p));
+  // Découpe sur le texte d'origine : un nom de design garde ses accents. Un texte entre
+  // guillemets « » n'est pas découpé (« écrire « et puis voilà » »).
+  const quotes: string[] = [];
+  const masked = text.replace(/«[^»]*»/g, (q) => `\u0000${quotes.push(q) - 1}\u0000`);
+  const phrases = masked
+    .split(/(?<![\p{L}\d])(?:et puis|puis|ensuite)(?![\p{L}\d])/iu)
+    .map((p) => p.replace(/\u0000(\d+)\u0000/g, (_, i: string) => quotes[Number(i)]))
+    .filter((p) => normalize(p));
   const actions: Action[] = [];
   for (const raw of phrases) {
-    const named = parseSave(raw) ?? parseRename(raw);
+    const named = parseWrite(raw) ?? parseSave(raw) ?? parseRename(raw);
     if (named) {
       if (named.type === 'rename' && !named.name) return { ok: false, error: 'Dites le nouveau nom, par exemple « renommer Support téléphone »' };
       actions.push(named);
@@ -609,6 +628,7 @@ export const HELP_TEXT = [
   'Outils : C couleurs (P prédéfinies / personnalisé, T transparent, U multicolore ; onglet Personnalisé : 7 8 9 augmentent, 4 5 6 diminuent, Maj de 10, K RGB / HSB, I code HEX, J copier) · L aligner (puis 1 à 9, ou X Y Z pour répartir à espaces égaux trois formes ou plus) · M miroir (puis X, Y, Z) · O propriétés de la forme (côtés, biseau, rayon… ; 7 8 9 / 4 5 6, Maj grand pas) · Échap ferme le panneau',
   'Forme : H perçage · S solide · flèches déplacer du pas choisi · Ctrl+↑ / Ctrl+↓ monter / descendre',
   'Extrusion et pivot (profil tourné autour de l’axe vert, à sa droite) : K modifier l’esquisse (plein écran) · P plume (chaque clic ajoute un point, clic sur le point 1 pour fermer) · A modifier (clic sur un point puis clic où le mettre, ou flèches) · 1 anguleux · 2 lissé · 3 poignées déconnectées (sur un point lissé, ses deux poignées carrées règlent la courbe : clic sur une poignée puis clic où la mettre, ou flèches) · I insérer · Suppr supprimer le point · Retour arrière retirer le dernier · N / Maj+N point suivant / précédent · G pas de grille · F cadrer · + / − zoom · Ctrl+Z / Ctrl+Y · Échap ou Entrée terminer · Maj+Échap abandonner',
+  'Texte (bibliothèque : Texte) : K met le curseur dans le texte, Entrée valide · police Sans, Serif ou Mono dans les propriétés (O) · la longueur suit le texte, les lettres gardent leur hauteur',
   'Tourner de l’angle choisi : R / Maj+R autour de la verticale · T / Maj+T autour de x · G / Maj+G autour de y · Alt+R remettre droit',
   'Vue : F cadrer · Origine accueil · + / − zoom · 1 dessus · 2 face · 3 côté · 5 vue 2D ou perspective · V directions (chiffres du pavé, Maj en plongée, Alt par en dessous) · F11 plein écran',
   'Bibliothèque : B afficher ou masquer · glisser une forme dans la scène pour la poser à l\'endroit voulu (sur le plan ou sur une forme), clic : à une place libre · F1 cette aide',

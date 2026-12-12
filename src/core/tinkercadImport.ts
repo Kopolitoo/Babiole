@@ -2,7 +2,7 @@
  * Conversion d'une forme Tinkercad en forme Babiole modifiable, quand c'est possible :
  * forme de base connue (avec ses propriétés : côtés, biseau, arrondi, rayons…), agrandie,
  * déplacée et tournée (sans déformation de travers).
- * Le reste (groupes avec perçages, générateurs, textes…) devient un objet importé
+ * Le reste (anciens générateurs, fichiers importés…) devient un objet importé
  * (maillage), calculé par la vue.
  */
 import type { Shape, ShapeInit, ShapeKind, Vec3 } from './document';
@@ -13,6 +13,7 @@ import type { ParamKey } from './shapeParams';
 import { decodePositions, encodePositions } from './meshData';
 import { IDENTITY, multiply, type Mat4, type TcDesignFile, type TcNode } from './tinkercad';
 import { boundsOf } from './transform';
+import { policeOf, textAdvance, textBounds } from './text';
 
 const num = (params: Record<string, unknown>, key: string, fallback: number): number => {
   const v = typeof params[key] === 'string' ? Number(params[key]) : params[key];
@@ -39,6 +40,8 @@ interface LocalShape {
   lengths?: Partial<Record<ParamKey, number>>;
   /** Esquisse d'une extrusion ou d'un pivot (mm, déjà à la place voulue par Babiole). */
   profil?: Point2[];
+  /** Lettres d'un texte. */
+  texte?: string;
 }
 
 interface TcSketchSegment {
@@ -119,7 +122,7 @@ function prismBox(r: number, n: number, h: number): Box3 {
  * Forme Babiole équivalente et ses propriétés, ou null si Babiole n'a pas cette forme : une
  * simple mise à l'échelle par axe doit suffire à passer de l'une à l'autre.
  */
-function localShape(node: TcNode): LocalShape | null {
+function localShape(node: TcNode, positions?: () => Float32Array | null): LocalShape | null {
   if (node.dataType !== 'preset') return null;
   const params = node.params ?? {};
   const bevel = num(params, 'bevel', 0);
@@ -224,6 +227,34 @@ function localShape(node: TcNode): LocalShape | null {
         profil: normalizeSketch('pivot', points, quality).profil,
       };
     }
+    case 'text': {
+      // Texte : lettres dans le plan x z Tinkercad (le haut des lettres vers −z), épaisseur en y.
+      const texte = typeof params.text === 'string' ? params.text.replace(/[\r\n\t]+/g, ' ') : '';
+      const police = policeOf(params.font);
+      const bounds = textBounds(texte, police);
+      if (!bounds) return null;
+      const height = num(params, 'height', 10);
+      if (height <= 0) return null;
+      // Encombrement exact : celui du maillage calculé par Tinkercad, s'il est connu (le
+      // décalage des lettres de Tinkercad varie un peu selon le texte).
+      const mesh = positions?.();
+      let box: Box3;
+      if (mesh && mesh.length >= 9) {
+        const min: [number, number, number] = [Infinity, Infinity, Infinity];
+        const max: [number, number, number] = [-Infinity, -Infinity, -Infinity];
+        for (let i = 0; i < mesh.length; i++) {
+          min[i % 3] = Math.min(min[i % 3], mesh[i]);
+          max[i % 3] = Math.max(max[i % 3], mesh[i]);
+        }
+        box = { min, max };
+      } else {
+        // Sinon : centré sur la largeur d'avance, capitales centrées en z (19,84 mm de haut).
+        const half = textAdvance(texte, police) / 2;
+        const cap = 9.92;
+        box = { min: [bounds.min.x - half, 0, cap - bounds.max.y], max: [bounds.max.x - half, height, cap - bounds.min.y] };
+      }
+      return { kind: 'texte', box, counts: police !== 0 ? { police } : {}, texte };
+    }
     case 'pyramid':
       return num(params, 'side', 4) === 4 ? { kind: 'pyramide', box: centered(20, 20, 20) } : null;
     // Toit et coin : géométries de la visionneuse (voir view/tinkercadPrimitives.ts).
@@ -242,8 +273,8 @@ const dot = (a: number[], b: number[]) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2
  * Forme Babiole pour une forme Tinkercad de matrice monde donnée, ou null si elle ne
  * correspond à aucune forme Babiole (forme inconnue, ou matrice déformante).
  */
-export function editableShape(node: TcNode, world: Mat4): ShapeInit | null {
-  const local = localShape(node);
+export function editableShape(node: TcNode, world: Mat4, positions?: () => Float32Array | null): ShapeInit | null {
+  const local = localShape(node, positions);
   if (!local) return null;
   const round = (v: number) => Math.round(v * 1000) / 1000;
   const cols = [0, 1, 2].map((c) => world.slice(c * 4, c * 4 + 3));
@@ -296,6 +327,7 @@ export function editableShape(node: TcNode, world: Mat4): ShapeInit | null {
     ...(isRotated(rotation) ? { rotation } : {}),
     ...(Object.keys(parametres).length > 0 ? { parametres } : {}),
     ...(local.profil ? { profil: local.profil } : {}),
+    ...(local.texte !== undefined ? { texte: local.texte } : {}),
     ...(mirrored ? { miroir: true } : {}),
     ...(isSeeThrough(node) ? { transparent: true } : {}),
     ...(node.tags?.label ? { nom: node.tags.label } : {}),
@@ -453,7 +485,7 @@ export function convertNode(source: ImportSource, nodeId: string, world: Mat4, d
   const label = node.tags?.label ? { nom: node.tags.label } : {};
   const hole = node.tags?.volumePolarity === -1;
   if (kids.length === 0) {
-    const simple = editableShape(node, world);
+    const simple = editableShape(node, world, () => source.positionsOf?.(nodeId, node) ?? null);
     if (simple) return simple;
     const positions = source.positionsOf?.(nodeId, node);
     const baked = positions ? bakedMesh(positions, world) : null;

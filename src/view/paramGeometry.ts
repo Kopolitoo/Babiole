@@ -5,6 +5,7 @@ import { customParams, paramValue } from '../core/shapeParams';
 import { GEAR_MODULES, THREADS, threadDepth } from '../core/standards';
 import { DEFAULT_PIVOT_PROFILE, DEFAULT_PROFILE, sampleProfile, signedArea, type Point2 } from '../core/profile';
 import { presetGeometry } from './tinkercadPrimitives';
+import { DEFAULT_TEXT, textContours } from '../core/text';
 
 /**
  * Géométrie d'une forme dont les propriétés sont réglées (biseau, côtés…), construite à sa
@@ -16,9 +17,9 @@ const CACHE_LIMIT = 300;
 
 export function paramGeometry(shape: Shape): THREE.BufferGeometry | null {
   // La boîte arrondie n'a pas de géométrie de bibliothèque : toujours construite.
-  const params = customParams(shape) ?? (['boitearrondie', 'engrenage', 'filetage', 'extrusion', 'pivot', 'tore'].includes(shape.kind) ? {} : undefined);
+  const params = customParams(shape) ?? (['boitearrondie', 'engrenage', 'filetage', 'extrusion', 'pivot', 'tore', 'texte'].includes(shape.kind) ? {} : undefined);
   if (!params) return null;
-  const key = `${shape.kind}|${shape.size.x}|${shape.size.y}|${shape.size.z}|${JSON.stringify(params)}|${shape.profil ? JSON.stringify(shape.profil) : ''}`;
+  const key = `${shape.kind}|${shape.size.x}|${shape.size.y}|${shape.size.z}|${JSON.stringify(params)}|${shape.profil ? JSON.stringify(shape.profil) : ''}|${shape.kind === 'texte' ? (shape.texte ?? DEFAULT_TEXT) : ''}`;
   let geometry = cache.get(key);
   if (!geometry) {
     const built = build(shape);
@@ -71,6 +72,8 @@ function build(shape: Shape): THREE.BufferGeometry | null {
       const safe = Math.min(radius, Math.min(x, y, z) / 2 - 0.001);
       return new RoundedBoxGeometry(x, y, z, p('etapes'), safe);
     }
+    case 'texte':
+      return textGeometry(shape.texte ?? DEFAULT_TEXT, p('police'), z);
     case 'extrusion':
       return extrude(sampleProfile(shape.profil ?? DEFAULT_PROFILE, p('qualite')), z, p('echellebas') / 100, p('echellehaut') / 100, p('torsion'));
     case 'pivot':
@@ -400,6 +403,22 @@ function bevelledPrism(r: number, h: number, sides: number, bevel: number, segme
 }
 
 /** Centre la géométrie et la ramène à un encombrement 1 × 1 × 1. */
+/**
+ * Lettres en relief : contours de la police (core/text.ts), pleins et trous retrouvés par
+ * leur imbrication (three.js), puis extrudés sur l'épaisseur.
+ */
+function textGeometry(text: string, police: number, depth: number): THREE.BufferGeometry | null {
+  const path = new THREE.ShapePath();
+  for (const contour of textContours(text, police)) {
+    path.moveTo(contour[0].x, contour[0].y);
+    for (const p of contour.slice(1)) path.lineTo(p.x, p.y);
+    path.lineTo(contour[0].x, contour[0].y);
+  }
+  const shapes = path.toShapes();
+  if (shapes.length === 0) return null;
+  return new THREE.ExtrudeGeometry(shapes, { depth, bevelEnabled: false, curveSegments: 1 });
+}
+
 function unitize(geometry: THREE.BufferGeometry): void {
   geometry.computeBoundingBox();
   const box = geometry.boundingBox!;

@@ -56,6 +56,7 @@ editor.panels = {
   showLibrary: (visible, tab) => library.showLibrary(visible, tab),
   showTool: (tool, toggle, tab) => tools.show(tool, toggle, tab),
   focusField: (field) => inspector?.focusField(field) ?? { ok: false, message: 'Inspecteur indisponible' },
+  focusText: () => inspector?.focusText() ?? { ok: false, message: 'Inspecteur indisponible' },
   fullscreen: () => {
     // Appelé depuis un clic ou une touche : le navigateur accepte alors le plein écran.
     if (document.fullscreenElement) {

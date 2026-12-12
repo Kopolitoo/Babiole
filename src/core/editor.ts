@@ -12,6 +12,7 @@ import { decodeHistory, encodeHistory, HISTORY_LIMIT, shapeKey, SnapshotStep, ty
 import { clampParam, customParams, paramText, paramsOf, paramValue, type ParamKey } from './shapeParams';
 import { isRotated, rotateAbout } from './rotation';
 import { SHAPES, sizeFromDims } from './shapes';
+import { DEFAULT_TEXT, textNaturalSize } from './text';
 
 /** Ce que l'éditeur demande à la vue 3D, sans dépendre de Three.js. */
 export interface CameraControl {
@@ -64,6 +65,8 @@ export interface PanelControl {
   focusField?(field: 'longueur' | 'largeur' | 'hauteur'): Feedback;
   /** Éditeur d'esquisse de l'extrusion sélectionnée. */
   sketch?(op: SketchOp, shape: Shape | null): Feedback;
+  /** Met le curseur dans le champ du texte de la forme Texte sélectionnée (touche K). */
+  focusText?(): Feedback;
   /** Bascule le plein écran de la fenêtre. */
   fullscreen?(): Feedback;
 }
@@ -92,12 +95,12 @@ const SHAPE_PHRASE = Object.fromEntries(SHAPES.map((s) => [s.kind, s.phrase])) a
 const READ_ONLY_BLOCKED = new Set<Action['type']>([
   'create', 'move', 'rotate', 'resetRotation', 'group', 'ungroup', 'delete', 'duplicate', 'hole', 'resize', 'rename', 'undo', 'redo',
   'color', 'colorAdjust', 'shapeParam', 'focusField', 'transparent', 'multicolor', 'mirror', 'align', 'distribute', 'tool', 'lock', 'hide', 'showAll',
-  'exportStl', 'exportObj', 'exportDesign', 'profile', 'sketch',
+  'exportStl', 'exportObj', 'exportDesign', 'profile', 'sketch', 'write',
 ]);
 
 /** Actions refusées sur une forme verrouillée (comme dans Tinkercad). */
 const LOCK_BLOCKED = new Set<Action['type']>([
-  'move', 'rotate', 'resetRotation', 'group', 'ungroup', 'delete', 'hole', 'resize', 'color', 'colorAdjust', 'shapeParam', 'transparent', 'multicolor', 'mirror', 'align', 'distribute',
+  'move', 'rotate', 'resetRotation', 'group', 'ungroup', 'delete', 'hole', 'resize', 'color', 'colorAdjust', 'shapeParam', 'transparent', 'multicolor', 'mirror', 'align', 'distribute', 'write',
 ]);
 
 export class Editor {
@@ -233,7 +236,13 @@ export class Editor {
         return { ok: true, message: 'Choisissez un fichier STL, OBJ ou .babiole' };
       case 'profile':
         return this.setProfile(action.points);
+      case 'write':
+        return this.setText(action.text);
       case 'sketch': {
+        const selected = this.selectedShapes();
+        if (action.op === 'ouvrir' && selected.length === 1 && selected[0].kind === 'texte') {
+          return this.panels?.focusText ? this.panels.focusText() : { ok: false, message: 'Champ du texte indisponible' };
+        }
         if (!this.panels?.sketch) return { ok: false, message: 'Esquisse indisponible' };
         const shape = this.selectedShapes().filter((s) => isProfileKind(s.kind));
         if (action.op === 'ouvrir' && shape.length !== 1) return { ok: false, message: 'Sélectionnez une extrusion ou un pivot (un seul) pour modifier son esquisse' };
@@ -403,6 +412,25 @@ export class Editor {
     const fr = (n: number) => String(n).replace('.', ',');
     const dims = kind === 'pivot' ? `Ø ${fr(size.x)} × ${fr(size.z)} mm` : `${fr(size.x)} × ${fr(size.y)} mm`;
     return { ok: true, message: `Profil de ${points.length} points : ${dims}` };
+  }
+
+  /**
+   * Texte des formes Texte sélectionnées (annulable). Les lettres gardent leur hauteur : la
+   * longueur suit le nouveau texte, comme dans Tinkercad.
+   */
+  setText(text: string): Feedback {
+    const shapes = this.selectedShapes().filter((s) => s.kind === 'texte');
+    if (shapes.length === 0) return { ok: false, message: 'Sélectionnez une forme Texte (bibliothèque : Texte)' };
+    const wanted = text.replace(/[\r\n\t]+/g, ' ');
+    if (!textNaturalSize(wanted)) return { ok: false, message: 'Écrivez au moins une lettre ou un chiffre' };
+    const locked = shapes.find((s) => s.verrouille);
+    if (locked) return { ok: false, message: `Forme ${locked.id} verrouillée : Ctrl+L pour la déverrouiller` };
+    const patches = shapes
+      .filter((s) => (s.texte ?? DEFAULT_TEXT) !== wanted)
+      .map((s) => ({ id: s.id, patch: { texte: wanted, size: resizedText(s, wanted, paramValue(s, 'police')) } }));
+    if (patches.length === 0) return { ok: true, message: `Le texte est déjà « ${wanted} »` };
+    this.history.run(new UpdateShapes('Texte', patches));
+    return { ok: true, message: `Texte : « ${wanted} »` };
   }
 
   /**
@@ -877,6 +905,10 @@ export class Editor {
       .filter((c) => c.next !== c.current)
       .map(({ shape, next }) => {
         const parametres = customParams({ ...shape, parametres: { ...shape.parametres, [key]: next } });
+        // Changer de police change la longueur des lettres, pas leur hauteur.
+        if (shape.kind === 'texte' && key === 'police') {
+          return { id: shape.id, patch: { parametres, size: resizedText(shape, shape.texte ?? DEFAULT_TEXT, next) } };
+        }
         return { id: shape.id, patch: { parametres } };
       });
     const shown = (n: number) => `${paramText(spec, n)}${spec.unit ? ' mm' : ''}`;
@@ -1048,4 +1080,16 @@ export function directionName(d: Vec3): string {
   const sides = [d.y < 0 ? 'avant' : d.y > 0 ? 'arrière' : '', d.x < 0 ? 'gauche' : d.x > 0 ? 'droite' : ''].filter(Boolean).join(' ');
   const height = d.z > 0 ? ', en plongée' : d.z < 0 ? ', par en dessous' : '';
   return `depuis ${sides === 'avant' || sides.startsWith('avant') || sides.startsWith('arrière') ? 'l’' : 'la '}${sides}${height}`;
+}
+
+/**
+ * Taille d'une forme Texte après changement de texte ou de police : l'étirement de la forme
+ * (taille / taille naturelle) est gardé, l'épaisseur aussi.
+ */
+function resizedText(shape: Shape, text: string, police: number): Vec3 {
+  const before = textNaturalSize(shape.texte ?? DEFAULT_TEXT, paramValue(shape, 'police'));
+  const after = textNaturalSize(text, police);
+  if (!before || !after) return { ...shape.size };
+  const r = (v: number) => Math.round(v * 1000) / 1000;
+  return { x: r((after.x * shape.size.x) / before.x), y: r((after.y * shape.size.y) / before.y), z: shape.size.z };
 }
