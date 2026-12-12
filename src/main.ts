@@ -7,7 +7,7 @@ import { Editor } from './core/editor';
 import { Actions } from './ui/actions';
 import { DesignsPage } from './ui/designsPage';
 import { Inspector } from './ui/inspector';
-import { Library } from './ui/library';
+import { FORME_GLISSEE, Library } from './ui/library';
 import { createDesignStore } from './ui/storage';
 import { TinkercadPanel } from './ui/tinkercadPanel';
 import { ToolPanel } from './ui/toolPanel';
@@ -93,7 +93,10 @@ if (aOuvrir && import.meta.env.DEV) {
     })
     .catch((error: unknown) => actions.notify({ ok: false, message: `Ouverture de « ${nom} » impossible : ${error instanceof Error ? error.message : String(error)}` }));
 }
-const carriesFiles = (e: DragEvent) => !!e.dataTransfer && [...e.dataTransfer.types].includes('Files');
+const carriesFiles = (e: DragEvent) => {
+  const types = [...(e.dataTransfer?.types ?? [])];
+  return types.includes('Files') && !types.includes(FORME_GLISSEE);
+};
 window.addEventListener('dragover', (e) => {
   if (!carriesFiles(e)) return;
   e.preventDefault();

@@ -129,6 +129,8 @@ export class Viewport implements CameraControl {
     container.addEventListener('drop', (e) => {
       if (!this.placement) return;
       e.preventDefault();
+      // La forme est posée : le dépôt ne doit pas aussi passer pour un fichier à importer.
+      e.stopPropagation();
       this.followPointer(e.clientX, e.clientY);
       this.commitPlacement();
     });

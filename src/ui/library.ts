@@ -9,6 +9,9 @@ import type { Actions } from './actions';
  * Une tuile envoie la phrase que l'on dirait à voix haute.
  * Les designs se parcourent dans la page des designs.
  */
+/** Type des données glissées depuis la bibliothèque. */
+export const FORME_GLISSEE = 'application/x-babiole-forme';
+
 export class Library implements PanelControl {
   constructor(
     private readonly root: HTMLElement,
@@ -42,6 +45,9 @@ export class Library implements PanelControl {
       tile.draggable = true;
       tile.addEventListener('dragstart', (event) => {
         event.dataTransfer?.setData('text/plain', spec.phrase);
+        // Marque d'une forme de la bibliothèque : le navigateur joint aussi l'image de la
+        // vignette comme « fichier », qu'il ne faut pas prendre pour un fichier à importer.
+        event.dataTransfer?.setData(FORME_GLISSEE, spec.phrase);
         if (event.dataTransfer) event.dataTransfer.effectAllowed = 'copy';
         actions.runPhrase(`placer ${spec.phrase}`);
       });
