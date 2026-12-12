@@ -21,6 +21,8 @@ if errorlevel 1 (
   echo Pas de connexion : on continue avec les dependances deja installees.
 )
 
-echo Babiole demarre. Fermez cette fenetre pour larreter.
-call npm run dev -- --open
-pause
+rem Le serveur tourne cache et Babiole s'ouvre dans sa propre fenetre (voir outils\lancer-babiole.ps1).
+rem Il s'arrete tout seul quelques minutes apres la fermeture de la fenetre de Babiole.
+echo Ouverture de Babiole...
+powershell -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "%~dp0outils\lancer-babiole.ps1"
+if errorlevel 1 pause
