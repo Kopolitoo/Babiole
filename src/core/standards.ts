@@ -53,7 +53,9 @@ export function gearOuterDiameter(module: number, teeth: number): number {
 type Params = Shape['parametres'];
 
 /** Diamètre imposé par la norme (engrenage, tige filetée), ou null pour les autres formes. */
-export function standardDiameter(kind: Shape['kind'], parametres: Params, values: (key: 'module' | 'dents' | 'taille' | 'jeu' | 'pas') => number): number | null {
+export function standardDiameter(kind: Shape['kind'], parametres: Params, values: (key: 'module' | 'dents' | 'taille' | 'jeu' | 'pas' | 'bas' | 'sommet') => number): number | null {
+  // Tube conique : le plus grand des deux diamètres.
+  if (kind === 'tubeconique') return round(Math.max(values('bas'), values('sommet')));
   if (kind === 'engrenagetc') return round(2 * roundToothTip(values('pas'), values('dents'), values('jeu')));
   if (kind === 'engrenage') {
     const module = GEAR_MODULES[values('module')]?.module ?? 1;

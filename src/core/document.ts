@@ -28,6 +28,10 @@ export type ShapeKind =
    */
   | 'engrenagetc'
   | 'filetagetc'
+  /** Tube cintré : entrée droite, coude, sortie droite (voir `tubeCintre.ts`). */
+  | 'tubecintre'
+  /** Tube conique : diamètres de base et du haut, paroi. */
+  | 'tubeconique'
   /** Texte en relief (polices Droid, comme Tinkercad), voir `texte`. */
   | 'texte'
   | 'demicylindre'
@@ -103,7 +107,7 @@ export interface Shape {
   profil?: Point2[];
   /** Texte : les lettres écrites (absent = « Texte »). La taille étire le texte écrit. */
   texte?: string;
-  parametres?: Partial<Record<'rayon' | 'etapes' | 'cotes' | 'biseau' | 'segments' | 'sommet' | 'epaisseur' | 'plat' | 'bords' | 'dents' | 'alesage' | 'module' | 'taille' | 'jeu' | 'qualite' | 'echellehaut' | 'echellebas' | 'torsion' | 'debut' | 'balayage' | 'bas' | 'police' | 'pas' | 'profondeur', number>>;
+  parametres?: Partial<Record<'rayon' | 'etapes' | 'cotes' | 'biseau' | 'segments' | 'sommet' | 'epaisseur' | 'plat' | 'bords' | 'dents' | 'alesage' | 'module' | 'taille' | 'jeu' | 'qualite' | 'echellehaut' | 'echellebas' | 'torsion' | 'debut' | 'balayage' | 'bas' | 'police' | 'pas' | 'profondeur' | 'courbure' | 'angle' | 'entree' | 'sortie' | 'exterieur' | 'interieur', number>>;
 }
 
 export type ShapeInit = Omit<Shape, 'id'>;

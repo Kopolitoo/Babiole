@@ -6,6 +6,7 @@ import { GEAR_MODULES, THREADS, roundToothPitchRadius, threadDepth } from '../co
 import { DEFAULT_PIVOT_PROFILE, DEFAULT_PROFILE, sampleProfile, signedArea, type Point2 } from '../core/profile';
 import { presetGeometry } from './tinkercadPrimitives';
 import { DEFAULT_TEXT, textContours, textNaturalSize } from '../core/text';
+import { tubePath } from '../core/tubeCintre';
 
 /**
  * Géométrie d'une forme dont les propriétés sont réglées (biseau, côtés…), construite à sa
@@ -17,7 +18,7 @@ const CACHE_LIMIT = 300;
 
 export function paramGeometry(shape: Shape): THREE.BufferGeometry | null {
   // La boîte arrondie n'a pas de géométrie de bibliothèque : toujours construite.
-  const params = customParams(shape) ?? (['boitearrondie', 'engrenage', 'filetage', 'extrusion', 'pivot', 'tore', 'texte', 'engrenagetc', 'filetagetc'].includes(shape.kind) ? {} : undefined);
+  const params = customParams(shape) ?? (['boitearrondie', 'engrenage', 'filetage', 'extrusion', 'pivot', 'tore', 'texte', 'engrenagetc', 'filetagetc', 'tubecintre', 'tubeconique'].includes(shape.kind) ? {} : undefined);
   if (!params) return null;
   const key = `${shape.kind}|${shape.size.x}|${shape.size.y}|${shape.size.z}|${JSON.stringify(params)}|${shape.profil ? JSON.stringify(shape.profil) : ''}|${shape.kind === 'texte' ? (shape.texte ?? DEFAULT_TEXT) : ''}`;
   let geometry = cache.get(key);
@@ -92,6 +93,10 @@ function build(shape: Shape): THREE.BufferGeometry | null {
       const pitch = p('pas');
       return thread(r, pitch, z, p('cotes'), 0.866 * pitch * (p('profondeur') / 100), -3 / 8);
     }
+    case 'tubeconique':
+      return taperedTube(p('bas') / 2, p('sommet') / 2, z, p('epaisseur'), p('cotes'));
+    case 'tubecintre':
+      return bentTube(z, p('courbure'), p('angle'), p('entree'), p('sortie'), p('epaisseur'), p('exterieur'), p('interieur'));
     case 'boitearrondie': {
       const radius = p('rayon');
       const edges = p('bords');
@@ -478,6 +483,108 @@ function textGeometry(shape: Shape, police: number, depth: number, bevel: number
     bevelOffset: -inset,
     bevelSegments: segments,
   });
+}
+
+/**
+ * Tube conique : profil (paroi mesurée à l'horizontale) tourné autour de l'axe vertical, coins
+ * doublés pour garder des arêtes nettes. Plein (cône tronqué) si la paroi atteint un rayon.
+ */
+function taperedTube(bottom: number, top: number, h: number, wall: number, sides: number): THREE.BufferGeometry {
+  const ib = bottom - wall, it = top - wall;
+  const hollow = ib > 0.01 && it > 0.01;
+  // Profil fermé (r, z), chaque coin répété pour séparer les faces.
+  const corners: [number, number][] = hollow
+    ? [[ib, 0], [bottom, 0], [top, h], [it, h]]
+    : [[0, 0], [bottom, 0], [top, h], [0, h]];
+  const profile = corners.flatMap((c) => [c, c]);
+  profile.push(profile.shift()!);
+  const m = profile.length;
+  const positions: number[] = [];
+  const indices: number[] = [];
+  for (let i = 0; i < sides; i++) {
+    const a = (2 * Math.PI * i) / sides;
+    for (const [r, zz] of profile) positions.push(r * Math.cos(a), r * Math.sin(a), zz);
+  }
+  for (let i = 0; i < sides; i++) {
+    const j = (i + 1) % sides;
+    for (let k = 0; k < m; k++) {
+      const k2 = (k + 1) % m;
+      indices.push(i * m + k, j * m + k, i * m + k2, i * m + k2, j * m + k, j * m + k2);
+    }
+  }
+  return outward(positions, indices);
+}
+
+/** Géométrie indexée, faces retournées si besoin pour être tournées vers l'extérieur. */
+function outward(positions: number[], indices: number[]): THREE.BufferGeometry {
+  let volume = 0;
+  const v = (i: number) => new THREE.Vector3(positions[3 * i], positions[3 * i + 1], positions[3 * i + 2]);
+  for (let i = 0; i < indices.length; i += 3) volume += v(indices[i]).dot(v(indices[i + 1]).cross(v(indices[i + 2])));
+  if (volume < 0) for (let i = 0; i < indices.length; i += 3) [indices[i + 1], indices[i + 2]] = [indices[i + 2], indices[i + 1]];
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setIndex(indices);
+  return geometry;
+}
+
+/**
+ * Tube cintré : la section (ronde ou carrée, percée d'un trou rond ou carré si la paroi le
+ * permet) suit le chemin de `tubePath`. Section décrite par des rayons à angles réguliers (32,
+ * multiple de 8 pour garder les coins du carré) ; faces des côtés carrés séparées pour rester
+ * nettes ; bouts fermés par triangulation de la section.
+ */
+function bentTube(h: number, bend: number, angle: number, leadIn: number, leadOut: number, wall: number, outer: number, inner: number): THREE.BufferGeometry {
+  const path = tubePath({ hauteur: h, courbure: bend, angle, entree: leadIn, sortie: leadOut });
+  const n = 32;
+  // Points (u le long de la normale au chemin, w en hauteur) d'un contour de demi-côté r.
+  const contour = (r: number, square: boolean): THREE.Vector2[] => Array.from({ length: n }, (_, i) => {
+    const a = (2 * Math.PI * i) / n;
+    const c = Math.cos(a), s = Math.sin(a);
+    const k = square ? r / Math.max(Math.abs(c), Math.abs(s)) : r;
+    return new THREE.Vector2(k * c, k * s);
+  });
+  const outerPts = contour(h / 2, outer === 1);
+  const holeR = h / 2 - wall;
+  const innerPts = holeR > 0.01 ? contour(holeR, inner === 1) : null;
+  const positions: number[] = [];
+  const indices: number[] = [];
+  const at = (station: (typeof path)[number], p: THREE.Vector2): [number, number, number] =>
+    [station.x + station.ty * p.x, station.y - station.tx * p.x, h / 2 + p.y];
+  // Bande le long du chemin pour une suite de points (fermée ou non) ; `flip` pour le trou.
+  const strip = (pts: THREE.Vector2[], closed: boolean, flip: boolean) => {
+    const base = positions.length / 3;
+    const m = pts.length;
+    for (const station of path) for (const p of pts) positions.push(...at(station, p));
+    const segs = closed ? m : m - 1;
+    for (let j = 0; j < path.length - 1; j++) {
+      for (let i = 0; i < segs; i++) {
+        const a = base + j * m + i, b = base + j * m + ((i + 1) % m);
+        const c = a + m, d = b + m;
+        if (flip) indices.push(a, c, b, b, c, d);
+        else indices.push(a, b, c, b, d, c);
+      }
+    }
+  };
+  const sides = (pts: THREE.Vector2[], square: boolean, flip: boolean) => {
+    if (!square) return strip(pts, true, flip);
+    // Carré : un côté par bande (de coin à coin, coins aux rangs n/8, 3n/8…).
+    for (let side = 0; side < 4; side++) {
+      const from = n / 8 + (side * n) / 4;
+      strip(Array.from({ length: n / 4 + 1 }, (_, i) => pts[(from + i) % n]), false, flip);
+    }
+  };
+  sides(outerPts, outer === 1, false);
+  if (innerPts) sides(innerPts, inner === 1, true);
+  // Bouts : la section triangulée, au début (vers l'arrière) et à la fin.
+  const holes = innerPts ? [innerPts] : [];
+  const faces = THREE.ShapeUtils.triangulateShape(outerPts, holes);
+  const all = [...outerPts, ...(innerPts ?? [])];
+  for (const [station, reverse] of [[path[0], true], [path[path.length - 1], false]] as const) {
+    const base = positions.length / 3;
+    for (const p of all) positions.push(...at(station, p));
+    for (const [a, b, c] of faces) indices.push(base + a, ...(reverse ? [base + c, base + b] : [base + b, base + c]));
+  }
+  return outward(positions, indices);
 }
 
 function unitize(geometry: THREE.BufferGeometry): void {

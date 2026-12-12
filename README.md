@@ -172,11 +172,12 @@ Déjà fait :
      deviennent des formes Texte modifiables.
    - [ ] Copier depuis Babiole vers Tinkercad, et inversement.
    - [x] Générateurs de Tinkercad, premiers repris (rangée « Générateurs Tinkercad » de la
-     bibliothèque) : engrenage à dents rondes, tige filetée libre ; ceux des designs Tinkercad
-     (et leurs sphères) deviennent modifiables.
+     bibliothèque) : engrenage à dents rondes, tige filetée libre, tube cintré (section ronde
+     ou carrée, coude, entrée et sortie), tube conique ; ceux des designs Tinkercad (et leurs
+     sphères et œufs, devenus paraboloïdes) deviennent modifiables.
    - [x] Menu en haut de la bibliothèque pour choisir le groupe de formes (formes de base,
      générateurs Babiole, générateurs Tinkercad, toutes) ; Maj+B passe au groupe suivant.
-   - [ ] Autres générateurs de Tinkercad : tube cintré, œuf, tube conique, vis sans fin…
+   - [ ] Autres générateurs de Tinkercad : vis sans fin (6 designs), dôme, double cône, ressort…
    - [x] Générateurs Babiole aux normes métriques : engrenage (module ISO 54, développante 20°, dents, alésage) et tige filetée (M1,6 à M36, gros pas et pas fins, profil ISO 68, jeu pour l'impression).
    - [x] Extrusion d'un profil : éditeur d'esquisse plein écran (grille aimantée, Plume, Modifier, points anguleux ou lissés, aperçu 3D), hauteur, qualité, échelles haut et base, torsion.
    - [x] Pivot : la même esquisse, vue de côté, tournée autour de l'axe vertical (début, balayage, côtés, qualité).

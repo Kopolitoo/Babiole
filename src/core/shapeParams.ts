@@ -6,8 +6,9 @@
 import type { Shape, ShapeKind } from './document';
 import { DEFAULT_MODULE, DEFAULT_THREAD, GEAR_MODULES, THREADS, standardDiameter } from './standards';
 import { POLICES } from './text';
+import { TUBE_SECTIONS, tubeSize } from './tubeCintre';
 
-export type ParamKey = 'rayon' | 'etapes' | 'cotes' | 'biseau' | 'segments' | 'sommet' | 'epaisseur' | 'plat' | 'bords' | 'dents' | 'alesage' | 'module' | 'taille' | 'jeu' | 'qualite' | 'echellehaut' | 'echellebas' | 'torsion' | 'debut' | 'balayage' | 'bas' | 'police' | 'pas' | 'profondeur';
+export type ParamKey = 'rayon' | 'etapes' | 'cotes' | 'biseau' | 'segments' | 'sommet' | 'epaisseur' | 'plat' | 'bords' | 'dents' | 'alesage' | 'module' | 'taille' | 'jeu' | 'qualite' | 'echellehaut' | 'echellebas' | 'torsion' | 'debut' | 'balayage' | 'bas' | 'police' | 'pas' | 'profondeur' | 'courbure' | 'angle' | 'entree' | 'sortie' | 'exterieur' | 'interieur';
 
 export interface ParamSpec {
   key: ParamKey;
@@ -98,6 +99,25 @@ export const SHAPE_PARAMS: Partial<Record<ShapeKind, ParamSpec[]>> = {
     { ...count('profondeur', 'Profondeur du filet (%)', 100, 10, 400), step: 5, bigStep: 25 },
     count('cotes', 'Côtés', 30, 8, 240),
   ],
+  // Tube cintré : la hauteur de la pièce est le côté (ou diamètre) de la section ; longueur et
+  // largeur découlent des réglages. Paroi : épaisseur autour du trou (pleine à la demi-hauteur).
+  tubecintre: [
+    { ...length('courbure', 'Diamètre du coude', () => 1000), value: 20 },
+    { ...count('angle', 'Angle (°)', 90, 1, 180), step: 5, bigStep: 45 },
+    { ...length('entree', 'Longueur d\'entrée', () => 1000), value: 10 },
+    { ...length('sortie', 'Longueur de sortie', () => 1000), value: 10 },
+    { ...length('epaisseur', 'Paroi', (s) => s.size.z / 2), value: 2 },
+    { ...choice('exterieur', 'Section extérieure', TUBE_SECTIONS, 0), dropdown: true },
+    { ...choice('interieur', 'Section du trou', TUBE_SECTIONS, 0), dropdown: true },
+  ],
+  // Tube conique : diamètres de base et du haut (la longueur et la largeur suivent le plus
+  // grand), paroi mesurée à l'horizontale ; plein si la paroi atteint le rayon.
+  tubeconique: [
+    { ...length('bas', 'Diamètre de base', () => 1000), value: 10, min: 0.1 },
+    { ...length('sommet', 'Diamètre du haut', () => 1000), value: 8, min: 0 },
+    { ...length('epaisseur', 'Paroi', (s) => s.size.x / 2), value: 1.2, step: 0.1, bigStep: 1 },
+    count('cotes', 'Côtés', 72, 3, 128),
+  ],
   // Texte : police (celles de Tinkercad) ; le texte écrit se change par son champ (touche K).
   // Biseau : pente du bord des lettres, en mm (au plus 1,5 mm, au-delà les traits fins se
   // chevauchent ; et au plus la moitié de l'épaisseur).
@@ -163,6 +183,13 @@ export const PARAM_WORDS: Record<string, ParamKey> = {
   pas: 'pas',
   profondeur: 'profondeur',
   fonte: 'police',
+  courbure: 'courbure',
+  angle: 'angle',
+  entree: 'entree',
+  sortie: 'sortie',
+  exterieur: 'exterieur',
+  interieur: 'interieur',
+  trou: 'interieur',
   caracteres: 'police',
 };
 
@@ -202,6 +229,12 @@ export function customParams(shape: Pick<Shape, 'kind' | 'size' | 'parametres'>)
  * filetée, calculé d'après ses propriétés. Les autres formes sont rendues telles quelles.
  */
 export function withStandardSize<T extends Pick<Shape, 'kind' | 'size' | 'parametres'>>(shape: T): T {
+  if (shape.kind === 'tubecintre') {
+    const value = (key: ParamKey) => paramValue(shape, key);
+    const { x, y } = tubeSize({ hauteur: shape.size.z, courbure: value('courbure'), angle: value('angle'), entree: value('entree'), sortie: value('sortie') });
+    if (shape.size.x === x && shape.size.y === y) return shape;
+    return { ...shape, size: { ...shape.size, x, y } };
+  }
   const diameter = standardDiameter(shape.kind, shape.parametres, (key) => paramValue(shape, key));
   if (diameter === null || (shape.size.x === diameter && shape.size.y === diameter)) return shape;
   return { ...shape, size: { ...shape.size, x: diameter, y: diameter } };

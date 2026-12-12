@@ -15,6 +15,7 @@ import { IDENTITY, multiply, type Mat4, type TcDesignFile, type TcNode } from '.
 import { boundsOf } from './transform';
 import { policeOf, textAdvance, textBounds } from './text';
 import { roundToothTip } from './standards';
+import { tubeFootprint, tubeSectionOf } from './tubeCintre';
 
 const num = (params: Record<string, unknown>, key: string, fallback: number): number => {
   const v = typeof params[key] === 'string' ? Number(params[key]) : params[key];
@@ -83,6 +84,39 @@ function generatorShape(node: TcNode): LocalShape | null {
         lengths: { pas: pitch },
         zUp: true,
       };
+    }
+    case '1nuPowLvX76': {
+      // Tube cintré : section « height », coude de diamètre intérieur « diameter ».
+      const h = num(params, 'height', 10), bend = num(params, 'diameter', 20), angle = num(params, 'angle', 90);
+      const leadIn = num(params, 'leadIn', 0), leadOut = num(params, 'leadOut', 0), wall = num(params, 'wall', 2);
+      const outer = tubeSectionOf(params.outerShape), inner = tubeSectionOf(params.innerShape);
+      if (h <= 0 || bend < 0 || angle < 1 || angle > 180 || leadIn < 0 || leadOut < 0 || outer === null || inner === null) return null;
+      const box = tubeFootprint({ hauteur: h, courbure: bend, angle, entree: leadIn, sortie: leadOut });
+      return {
+        kind: 'tubecintre',
+        // Repère y vers le haut : la hauteur du maillage (z) devient y, et son y devient −z.
+        box: { min: [box.minX, 0, -box.maxY], max: [box.maxX, h, -box.minY] },
+        counts: { angle: Math.round(angle), ...(outer ? { exterieur: outer } : {}), ...(inner ? { interieur: inner } : {}) },
+        lengths: { courbure: bend, entree: leadIn, sortie: leadOut, epaisseur: Math.min(wall, h / 2) },
+        zUp: true,
+      };
+    }
+    case 'l0yg0QmpwJs': {
+      // Tube conique : diameter2 en bas, diameter1 en haut (mesuré sur les maillages).
+      const h = num(params, 'height', 20), top = num(params, 'diameter1', 8), bottom = num(params, 'diameter2', 10), wall = num(params, 'thickness', 1.2);
+      const d = Math.max(top, bottom);
+      if (h <= 0 || d <= 0 || top < 0 || bottom < 0 || wall < 0) return null;
+      return {
+        kind: 'tubeconique',
+        box: { min: [-d / 2, 0, -d / 2], max: [d / 2, h, d / 2] },
+        lengths: { bas: bottom, sommet: top, epaisseur: wall },
+        zUp: true,
+      };
+    }
+    case 'jPnUtdqHoWM': {
+      // Œuf : un paraboloïde de rayon r et de hauteur 2r (profil mesuré sur les maillages).
+      const r = num(params, 'r', 10);
+      return r > 0 ? { kind: 'paraboloide', box: { min: [-r, 0, -r], max: [r, 2 * r, r] }, zUp: true } : null;
     }
     case '7nrhDsXHmig': {
       const r = num(params, 'r', 10);
@@ -347,6 +381,11 @@ export function editableShape(node: TcNode, given: Mat4, positions?: () => Float
   // Tore : Babiole le construit d'après son encombrement (tube rond) ; un tore Tinkercad étiré
   // inégalement a un tube ovale, que Babiole ne sait pas faire.
   if (local.kind === 'tore' && Math.max(...lengths) > 1.01 * Math.min(...lengths)) return null;
+  // Tube cintré : Babiole recalcule longueur et largeur d'après les réglages ; étiré
+  // inégalement, il ne serait plus le même.
+  if (local.kind === 'tubecintre' && Math.max(...lengths) > 1.001 * Math.min(...lengths)) return null;
+  // Tube conique : rond vu de dessus (la hauteur peut être étirée).
+  if (local.kind === 'tubeconique' && Math.abs(lengths[0] - lengths[2]) > 1e-3 * lengths[0]) return null;
   const det = bx[0] * (by[1] * bz[2] - by[2] * bz[1]) - bx[1] * (by[0] * bz[2] - by[2] * bz[0]) + bx[2] * (by[0] * bz[1] - by[1] * bz[0]);
   // Forme retournée en miroir : on retourne son x, et la forme Babiole est marquée « miroir ».
   const mirrored = det < 0;
@@ -372,7 +411,7 @@ export function editableShape(node: TcNode, given: Mat4, positions?: () => Float
   for (const [key, value] of Object.entries(local.lengths ?? {}) as [ParamKey, number][]) {
     // Pas d'un filetage : suit la longueur ; pas, jeu et alésage d'un engrenage : le diamètre.
     const scale = local.kind === 'filetagetc' && key === 'pas' ? lengths[1]
-      : key === 'sommet' || key === 'bas' || key === 'epaisseur' || local.kind === 'engrenagetc' ? flat : least;
+      : key === 'sommet' || key === 'bas' || key === 'epaisseur' || local.kind === 'engrenagetc' || local.kind === 'tubecintre' || local.kind === 'tubeconique' ? flat : least;
     parametres[key] = round(value * scale);
   }
   // Filetage étiré en hauteur : le pas suit la hauteur mais la profondeur du filet suit le
