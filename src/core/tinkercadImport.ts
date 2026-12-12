@@ -56,7 +56,7 @@ interface LocalShape {
  * identifiant de module : engrenage à dents rondes, tiges filetées, sphère. L'encombrement est
  * donné dans le repère des formes de base (y vers le haut), voir `zUp`.
  */
-function generatorShape(node: TcNode): LocalShape | null {
+function generatorShape(node: TcNode, positions?: () => Float32Array | null): LocalShape | null {
   const geom = (node.params?.geom ?? {}) as { pluginId?: unknown; params?: Record<string, unknown> };
   const params = geom.params ?? {};
   switch (String(geom.pluginId ?? '')) {
@@ -135,6 +135,22 @@ function generatorShape(node: TcNode): LocalShape | null {
       if (num(params, 'angle', 90) !== 90 || r <= 0) return null;
       return { kind: 'demisphere', box: centered(2 * r, r, 2 * r), zUp: true };
     }
+    case 'dcucndJwxZy': {
+      // Engrenage conique : refait en approché ; il garde l'encombrement du maillage Tinkercad
+      // quand on l'a (sinon diamètre de tête et 5 mm de haut).
+      const module = num(params, 'module', 1), teeth = Math.round(num(params, 'nTeeth', 18));
+      const pression = Math.round(num(params, 'pitchAngle', 20)), angle = Math.round(num(params, 'Angle', 50)), width = num(params, 'Height', 3);
+      if (module <= 0 || teeth < 6 || teeth > 150 || pression < 10 || pression > 30 || angle < 5 || angle > 85 || width < 0) return null;
+      const mesh = positions?.();
+      let box: Box3 = centered(module * (teeth + 2), 5, module * (teeth + 2));
+      if (mesh && mesh.length >= 9) {
+        const b = boundsOf3(mesh);
+        // Maillage en z vers le haut → repère y vers le haut ; la forme Babiole est tournée d'un
+        // demi-pas (voir turn) : ses longueur et largeur sont celles du maillage échangées.
+        box = { min: [b.min[1], b.min[2], b.min[0]], max: [b.max[1], b.max[2], b.max[0]] };
+      }
+      return { kind: 'engrenageconique', box, counts: { dents: teeth, pression, angle }, lengths: { module, epaisseur: width }, zUp: true, turn: Math.PI / teeth };
+    }
     case 'j45mOqvd6j4': {
       // Anneau fin : un tore de rayon extérieur r2 et de tube r1.
       const r2 = num(params, 'r2', 70), r1 = num(params, 'r1', 3);
@@ -203,6 +219,15 @@ function generatorShape(node: TcNode): LocalShape | null {
     default:
       return null;
   }
+}
+
+function boundsOf3(p: Float32Array): { min: number[]; max: number[] } {
+  const min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
+  for (let i = 0; i < p.length; i += 3) for (let k = 0; k < 3; k++) {
+    min[k] = Math.min(min[k], p[i + k]);
+    max[k] = Math.max(max[k], p[i + k]);
+  }
+  return { min, max };
 }
 
 /**
@@ -319,7 +344,7 @@ function prismBox(r: number, n: number, h: number): Box3 {
  * simple mise à l'échelle par axe doit suffire à passer de l'une à l'autre.
  */
 function localShape(node: TcNode, positions?: () => Float32Array | null): LocalShape | null {
-  if (node.dataType === 'legacy-shapegenerator') return generatorShape(node);
+  if (node.dataType === 'legacy-shapegenerator') return generatorShape(node, positions);
   if (node.dataType !== 'preset') return null;
   const params = node.params ?? {};
   const bevel = num(params, 'bevel', 0);
@@ -522,7 +547,7 @@ export function editableShape(node: TcNode, given: Mat4, positions?: () => Float
   for (const [key, value] of Object.entries(local.lengths ?? {}) as [ParamKey, number][]) {
     // Pas d'un filetage : suit la longueur ; pas, jeu et alésage d'un engrenage : le diamètre.
     const scale = local.kind === 'filetagetc' && key === 'pas' ? lengths[1]
-      : key === 'sommet' || key === 'bas' || key === 'epaisseur' || local.kind === 'engrenagetc' || local.kind === 'tubecintre' || local.kind === 'tubeconique' || local.kind === 'helice' ? flat : least;
+      : key === 'sommet' || key === 'bas' || key === 'epaisseur' || local.kind === 'engrenagetc' || local.kind === 'tubecintre' || local.kind === 'tubeconique' || local.kind === 'helice' || local.kind === 'engrenageconique' ? flat : least;
     parametres[key] = round(value * scale);
   }
   // Filetage étiré en hauteur : le pas suit la hauteur mais la profondeur du filet suit le

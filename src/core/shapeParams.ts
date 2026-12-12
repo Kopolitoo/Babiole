@@ -10,7 +10,7 @@ import { TUBE_SECTIONS, tubeSize } from './tubeCintre';
 import { DEFAULT_HELIX_PROFILE, helixSection, helixSize } from './helix';
 import type { Point2 } from './profile';
 
-export type ParamKey = 'rayon' | 'etapes' | 'cotes' | 'biseau' | 'segments' | 'sommet' | 'epaisseur' | 'plat' | 'bords' | 'dents' | 'alesage' | 'module' | 'taille' | 'jeu' | 'qualite' | 'echellehaut' | 'echellebas' | 'torsion' | 'debut' | 'balayage' | 'bas' | 'police' | 'pas' | 'profondeur' | 'courbure' | 'angle' | 'entree' | 'sortie' | 'exterieur' | 'interieur' | 'tours' | 'rayonbas' | 'rayonhaut' | 'esquisse' | 'pointe';
+export type ParamKey = 'rayon' | 'etapes' | 'cotes' | 'biseau' | 'segments' | 'sommet' | 'epaisseur' | 'plat' | 'bords' | 'dents' | 'alesage' | 'module' | 'taille' | 'jeu' | 'qualite' | 'echellehaut' | 'echellebas' | 'torsion' | 'debut' | 'balayage' | 'bas' | 'police' | 'pas' | 'profondeur' | 'courbure' | 'angle' | 'entree' | 'sortie' | 'exterieur' | 'interieur' | 'tours' | 'rayonbas' | 'rayonhaut' | 'esquisse' | 'pointe' | 'pression';
 
 export interface ParamSpec {
   key: ParamKey;
@@ -133,6 +133,15 @@ export const SHAPE_PARAMS: Partial<Record<ShapeKind, ParamSpec[]>> = {
     count('cotes', 'Côtés par tour', 48, 6, 240),
     count('qualite', 'Qualité (courbes)', 12, 1, 48),
   ],
+  // Engrenage conique (« cone metric gear » de Tinkercad) : module libre, angle de pression
+  // (« angle de pas » dans Tinkercad), angle du cône et largeur de denture (« hauteur »).
+  engrenageconique: [
+    { ...length('module', 'Module', () => 10), value: 1, min: 0.1, step: 0.1, bigStep: 0.5 },
+    count('dents', 'Nombre de dents', 18, 6, 150),
+    count('pression', 'Angle de pression (°)', 20, 10, 30),
+    { ...count('angle', 'Angle du cône (°)', 50, 5, 85), step: 1, bigStep: 5 },
+    { ...length('epaisseur', 'Largeur des dents (hauteur Tinkercad)', () => 50), value: 3 },
+  ],
   // Texte : police (celles de Tinkercad) ; le texte écrit se change par son champ (touche K).
   // Biseau : pente du bord des lettres, en mm (au plus 1,5 mm, au-delà les traits fins se
   // chevauchent ; et au plus la moitié de l'épaisseur).
@@ -213,6 +222,7 @@ export const PARAM_WORDS: Record<string, ParamKey> = {
   separation: 'pas',
   esquisse: 'esquisse',
   pointe: 'pointe',
+  pression: 'pression',
   caracteres: 'police',
 };
 

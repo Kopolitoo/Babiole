@@ -20,7 +20,7 @@ const CACHE_LIMIT = 300;
 
 export function paramGeometry(shape: Shape): THREE.BufferGeometry | null {
   // La boîte arrondie n'a pas de géométrie de bibliothèque : toujours construite.
-  const params = customParams(shape) ?? (['boitearrondie', 'engrenage', 'filetage', 'extrusion', 'pivot', 'tore', 'texte', 'engrenagetc', 'filetagetc', 'tubecintre', 'tubeconique', 'helice'].includes(shape.kind) ? {} : undefined);
+  const params = customParams(shape) ?? (['boitearrondie', 'engrenage', 'filetage', 'extrusion', 'pivot', 'tore', 'texte', 'engrenagetc', 'filetagetc', 'tubecintre', 'tubeconique', 'helice', 'engrenageconique'].includes(shape.kind) ? {} : undefined);
   if (!params) return null;
   const key = `${shape.kind}|${shape.size.x}|${shape.size.y}|${shape.size.z}|${JSON.stringify(params)}|${shape.profil ? JSON.stringify(shape.profil) : ''}|${shape.kind === 'texte' ? (shape.texte ?? DEFAULT_TEXT) : ''}`;
   let geometry = cache.get(key);
@@ -97,6 +97,8 @@ function build(shape: Shape): THREE.BufferGeometry | null {
     }
     case 'helice':
       return helix(shape);
+    case 'engrenageconique':
+      return bevelGear(p('module'), p('dents'), p('pression'), p('angle'), p('epaisseur'));
     case 'tubeconique':
       return taperedTube(p('bas') / 2, p('sommet') / 2, z, p('epaisseur'), p('cotes'));
     case 'tubecintre':
@@ -283,8 +285,12 @@ function roundToothGear(pitch: number, teeth: number, clearance: number, bore: n
   return geometry;
 }
 
-function gear(module: number, teeth: number, h: number, bore: number): THREE.BufferGeometry {
-  const pressure = (20 * Math.PI) / 180;
+/**
+ * Contour d'un engrenage droit à développante (module, dents, angle de pression en degrés) :
+ * points (x, y) dans le sens direct, et rayon de pied. Une dent centrée sur chaque angle k × pas.
+ */
+function gearOutline(module: number, teeth: number, pressureDeg = 20): { points: [number, number][]; root: number } {
+  const pressure = (pressureDeg * Math.PI) / 180;
   const pitch = (module * teeth) / 2;
   const base = pitch * Math.cos(pressure);
   const tip = pitch + module;
@@ -296,15 +302,8 @@ function gear(module: number, teeth: number, h: number, bore: number): THREE.Buf
   const flank: number[] = [];
   const start = Math.max(root, base);
   for (let i = 0; i <= 8; i++) flank.push(start + ((tip - start) * i) / 8);
-  const outline = new THREE.Shape();
-  const at = (r: number, a: number) => [r * Math.cos(a), r * Math.sin(a)] as const;
-  let first = true;
-  const point = (r: number, a: number) => {
-    const [x, y] = at(r, a);
-    if (first) outline.moveTo(x, y);
-    else outline.lineTo(x, y);
-    first = false;
-  };
+  const points: [number, number][] = [];
+  const point = (r: number, a: number) => points.push([r * Math.cos(a), r * Math.sin(a)]);
   for (let k = 0; k < teeth; k++) {
     const c = k * step;
     // Flanc gauche (montant), sommet, flanc droit (descendant), puis fond jusqu'à la dent suivante.
@@ -316,6 +315,12 @@ function gear(module: number, teeth: number, h: number, bore: number): THREE.Buf
     const to = c + step - half(start);
     for (let i = 1; i < 4; i++) point(root, from + ((to - from) * i) / 4);
   }
+  return { points, root };
+}
+
+function gear(module: number, teeth: number, h: number, bore: number): THREE.BufferGeometry {
+  const { points, root } = gearOutline(module, teeth);
+  const outline = new THREE.Shape(points.map(([x, y]) => new THREE.Vector2(x, y)));
   if (bore > 0 && bore / 2 < root - 0.3) outline.holes.push(new THREE.Path().absarc(0, 0, bore / 2, 0, Math.PI * 2, true));
   const geometry = new THREE.ExtrudeGeometry(outline, { depth: h, bevelEnabled: false, curveSegments: 48 });
   geometry.computeVertexNormals();
@@ -494,6 +499,39 @@ function textGeometry(shape: Shape, police: number, depth: number, bevel: number
     bevelOffset: -inset,
     bevelSegments: segments,
   });
+}
+
+/**
+ * Engrenage conique (comme « cone metric gear » de Tinkercad, en approché) : contour à
+ * développante en bas, réduit en montant vers la pointe du cône primitif (angle `cone`, en
+ * degrés depuis l'axe) sur une largeur de denture `width` ; dessus plat. Construit sur 1 mm de
+ * haut, puis mis à la taille de la forme.
+ */
+function bevelGear(module: number, teeth: number, pressure: number, cone: number, width: number): THREE.BufferGeometry {
+  const { points } = gearOutline(module, teeth, pressure);
+  const pitch = (module * teeth) / 2;
+  const k = Math.max(0.1, 1 - (width * Math.sin((cone * Math.PI) / 180)) / pitch);
+  const n = points.length;
+  const positions: number[] = [];
+  const indices: number[] = [];
+  const levels = 6;
+  for (let j = 0; j <= levels; j++) {
+    const s = 1 + ((k - 1) * j) / levels;
+    for (const [x, y] of points) positions.push(x * s, y * s, j / levels);
+  }
+  for (let j = 0; j < levels; j++) {
+    for (let i = 0; i < n; i++) {
+      const a = j * n + i, b = j * n + ((i + 1) % n), c = a + n, d = b + n;
+      indices.push(a, b, c, b, d, c);
+    }
+  }
+  const faces = THREE.ShapeUtils.triangulateShape(points.map(([x, y]) => new THREE.Vector2(x, y)), []);
+  for (const [z, s, reverse] of [[0, 1, true], [1, k, false]] as const) {
+    const base = positions.length / 3;
+    for (const [x, y] of points) positions.push(x * s, y * s, z);
+    for (const [a, b, c] of faces) indices.push(base + a, ...(reverse ? [base + c, base + b] : [base + b, base + c]));
+  }
+  return outward(positions, indices);
 }
 
 /**

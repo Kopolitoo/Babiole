@@ -34,6 +34,8 @@ export type ShapeKind =
   | 'tubeconique'
   /** Hélice : esquisse (la section, voir `profil`) balayée le long d'une hélice (`helix.ts`). */
   | 'helice'
+  /** Engrenage conique (« cone metric gear » de Tinkercad) : dents réduites vers le haut. */
+  | 'engrenageconique'
   /** Texte en relief (polices Droid, comme Tinkercad), voir `texte`. */
   | 'texte'
   | 'demicylindre'
@@ -109,7 +111,7 @@ export interface Shape {
   profil?: Point2[];
   /** Texte : les lettres écrites (absent = « Texte »). La taille étire le texte écrit. */
   texte?: string;
-  parametres?: Partial<Record<'rayon' | 'etapes' | 'cotes' | 'biseau' | 'segments' | 'sommet' | 'epaisseur' | 'plat' | 'bords' | 'dents' | 'alesage' | 'module' | 'taille' | 'jeu' | 'qualite' | 'echellehaut' | 'echellebas' | 'torsion' | 'debut' | 'balayage' | 'bas' | 'police' | 'pas' | 'profondeur' | 'courbure' | 'angle' | 'entree' | 'sortie' | 'exterieur' | 'interieur' | 'tours' | 'rayonbas' | 'rayonhaut' | 'esquisse' | 'pointe', number>>;
+  parametres?: Partial<Record<'rayon' | 'etapes' | 'cotes' | 'biseau' | 'segments' | 'sommet' | 'epaisseur' | 'plat' | 'bords' | 'dents' | 'alesage' | 'module' | 'taille' | 'jeu' | 'qualite' | 'echellehaut' | 'echellebas' | 'torsion' | 'debut' | 'balayage' | 'bas' | 'police' | 'pas' | 'profondeur' | 'courbure' | 'angle' | 'entree' | 'sortie' | 'exterieur' | 'interieur' | 'tours' | 'rayonbas' | 'rayonhaut' | 'esquisse' | 'pointe' | 'pression', number>>;
 }
 
 export type ShapeInit = Omit<Shape, 'id'>;

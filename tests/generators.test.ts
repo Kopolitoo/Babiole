@@ -152,6 +152,8 @@ describe('derniers générateurs Tinkercad', () => {
     expect(cam.position.y).toBeCloseTo(7.5, 1);
     expect(editableShape(gen('3nFea92ElrR', { numberOfPoints: 330, radius_a: 38, radius_b: 38, top_height: 38, bottom_height: -38 }), IDENTITY))
       .toMatchObject({ kind: 'pivot', size: { x: 76, y: 76, z: 76 }, position: { z: -38 } });
+    expect(editableShape(gen('dcucndJwxZy', { module: 1, nTeeth: 18, pitchAngle: 20, Angle: 50, Height: 3 }), IDENTITY))
+      .toMatchObject({ kind: 'engrenageconique', size: { x: 20, y: 20, z: 5 }, parametres: { dents: 18, angle: 50, module: 1, epaisseur: 3 } });
     expect(editableShape(gen('5w48mpyyUdO', { angle: 90, steps: 40, radius: 0.1, thickness: 20.7 }), IDENTITY)).toMatchObject({ kind: 'demisphere', size: { x: 20.9, y: 20.9, z: 10.45 } });
   });
 });
