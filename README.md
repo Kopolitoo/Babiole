@@ -4,6 +4,10 @@ Logiciel de dessin 3D inspiré de Tinkercad, hors-ligne et multi-plateformes,
 utilisable à la poursuite oculaire et au clavier (raccourcis, qu'un logiciel vocal peut lancer),
 pensé pour les personnes tétraplégiques.
 
+Babiole est un projet indépendant, ni affilié à Autodesk, ni approuvé par Autodesk.
+Tinkercad est une marque déposée d'Autodesk, Inc. Babiole ne contient ni code, ni images,
+ni icônes, ni modèles 3D de Tinkercad, et ne se connecte jamais à ses serveurs.
+
 Babiole est une application web qui fonctionne sans connexion une fois chargée
 (application web progressive). Elle tourne dans n'importe quel navigateur récent
 sous Windows, Linux ou macOS, et peut s'installer comme une application.
@@ -204,7 +208,9 @@ Déjà fait :
 
 ## Licence
 
-MIT
+MIT (fichier `LICENSE`). Les éléments tiers (polices Droid, Three.js, manifold-3d…) gardent
+leur licence, listée dans `LICENCES-TIERCES.md` ; texte complet de la licence Apache 2.0 dans
+`LICENCE-APACHE-2.0.txt`.
 
 ## Lancer sous Windows
 
@@ -242,7 +248,14 @@ Pour défaire : `Associer-fichiers-Babiole.bat retirer`.
 Babiole sait afficher, en lecture seule, des designs Tinkercad sauvegardés depuis son propre
 compte (formes, trous, groupes, couleurs, fichiers importés).
 
-1. Sauvegarder ses designs avec les scripts de sauvegarde lancés dans le navigateur
+Chacun ne sauvegarde que ses propres designs, sous sa responsabilité. La voie normale est
+l'export officiel de Tinkercad, un design à la fois (STL ou OBJ), que Babiole ouvre avec
+Importer (Ctrl+I). La lecture du format interne, qui garde les formes modifiables, passe par
+des scripts lancés par l'utilisateur dans son propre navigateur ; ils ne font pas partie de
+ce dépôt. Les conditions d'utilisation d'Autodesk interdisent la collecte automatisée de
+contenu : à éviter de répéter, au risque de voir son compte Tinkercad suspendu.
+
+1. Obtenir une sauvegarde de ses propres designs
    (format interne `babiole-tinkercad-backup` et maillages `babiole-tinkercad-maillages`).
 2. Les convertir en bibliothèque :
    `node outils/tinkercad-vers-bibliotheque.mjs sauvegarde.json.gz maillages.json.gz bibliotheque-tinkercad`
