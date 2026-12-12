@@ -1,10 +1,9 @@
 import { defineConfig } from 'vitest/config';
 import { VitePWA } from 'vite-plugin-pwa';
 import type { Plugin } from 'vite';
+/// <reference types="node" />
 import { readFile } from 'node:fs/promises';
-
-// Node exécute ce fichier ; on évite d'ajouter @types/node pour deux appels.
-declare const process: { env: Record<string, string | undefined>; exit(code: number): never };
+import { bibliotheque } from './serveur/bibliotheque';
 
 /**
  * Lancé par Lancer-Babiole.bat (variable BABIOLE_ARRET_AUTO), le serveur s'arrête tout seul
@@ -23,7 +22,7 @@ function arretAutomatique(): Plugin {
       // Fichier ouvert d'un double-clic dans l'Explorateur (voir outils/lancer-babiole.ps1) :
       // seulement les formats que Babiole sait lire.
       server.middlewares.use('/__babiole/fichier', (req, res) => {
-        const chemin = new URL((req as { url?: string }).url ?? '', 'http://localhost').searchParams.get('chemin') ?? '';
+        const chemin = new URL(req.url ?? '', 'http://localhost').searchParams.get('chemin') ?? '';
         if (!/\.(babiole|stl|obj)$/i.test(chemin)) {
           res.statusCode = 400;
           res.end('format refusé');
@@ -37,6 +36,8 @@ function arretAutomatique(): Plugin {
           },
         );
       });
+      // Designs Babiole en fichiers .babiole (dossier Images/Babiole par défaut).
+      server.middlewares.use('/__babiole/bibliotheque', (req, res) => void bibliotheque(req, res));
       if (!process.env.BABIOLE_ARRET_AUTO) return;
       // Une fenêtre réduite n'envoie plus qu'un signe par minute : on attend 3 minutes.
       const minuterie = setInterval(() => {
@@ -44,7 +45,7 @@ function arretAutomatique(): Plugin {
           console.log('Plus aucune fenêtre de Babiole : arrêt du serveur.');
           process.exit(0);
         }
-      }, 15_000) as unknown as { unref(): void };
+      }, 15_000);
       minuterie.unref();
     },
   };

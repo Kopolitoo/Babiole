@@ -485,6 +485,9 @@ function parsePage(tokens: string[]): Action | null {
   if (first === 'page' && ['precedente', 'precedent'].includes(second)) return op({ kind: 'previous' });
   if (first === 'editeur' || (['retour', 'revenir', 'retourner'].includes(first) && second === 'editeur')) return op({ kind: 'close' });
   if (['fermer', 'ferme', 'quitter'].includes(first) && ['page', 'designs'].includes(second)) return op({ kind: 'close' });
+  const text = words.join(' ');
+  if (/^(?:ouvrir |ouvre )?dossier(?: designs?)?$/.test(text)) return op({ kind: 'folder', op: 'open' });
+  if (/^(?:changer|change|choisir|choisis) (?:le )?dossier(?: designs?)?$/.test(text)) return op({ kind: 'folder', op: 'change' });
   if (['chercher', 'cherche', 'rechercher', 'recherche', 'filtrer', 'filtre', 'trouver', 'trouve'].includes(first)) {
     return op({ kind: 'search', query: words.slice(1).join(' ') });
   }

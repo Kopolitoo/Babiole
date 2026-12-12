@@ -199,6 +199,14 @@ défaut. Le serveur s'arrête tout seul environ trois minutes après la fermetur
 fenêtre de Babiole ; ses messages sont dans le dossier `journaux`. Bouton « Plein écran » en
 bas de la colonne de gauche, ou F11.
 
+Les designs sont enregistrés en fichiers `.babiole` (un par design, au nom du design, avec son
+aperçu) dans `Images\Babiole` ; page des designs : bouton « Dossier » (Ctrl+Maj+O) pour l'ouvrir
+dans l'Explorateur, « Changer de dossier » (Ctrl+Maj+D) pour en choisir un autre (les designs y
+sont copiés, l'ancien dossier reste intact). Réglage gardé dans `%APPDATA%\Babiole\reglages.json`.
+Au premier lancement, les designs enregistrés dans le navigateur y sont recopiés une fois.
+Supprimer un design met son fichier à la corbeille de Windows. Sans le serveur local (appli
+installée hors ligne), les designs restent dans le navigateur.
+
 Fichiers `.babiole` dans l'Explorateur : lancer une fois `Associer-fichiers-Babiole.bat`
 (sans droits administrateur). Les fichiers `.babiole` prennent l'icône de Babiole et s'ouvrent
 d'un double-clic (`outils/ouvrir-babiole.vbs`, sans fenêtre de terminal). Un design déjà dans

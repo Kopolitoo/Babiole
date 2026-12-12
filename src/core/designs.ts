@@ -91,4 +91,6 @@ export type PageOp =
   | { kind: 'search'; query: string }
   | { kind: 'pick'; number: number }
   /** Demande la suppression du design numéro n (Mes designs), confirmée deux fois. */
-  | { kind: 'delete'; number: number };
+  | { kind: 'delete'; number: number }
+  /** Dossier des designs sur le disque : l'ouvrir dans l'Explorateur, ou en choisir un autre. */
+  | { kind: 'folder'; op: 'open' | 'change' };

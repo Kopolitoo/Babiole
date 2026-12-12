@@ -582,7 +582,14 @@ export class Editor {
       historique = undefined;
     }
     try {
-      this.store.save({ format: 'babiole-design', version: 1, id: target.id, nom: target.nom, modifie: new Date().toISOString(), formes: shapes, historique });
+      // Aperçu en tête : la vignette de l'Explorateur le lit dans le fichier .babiole.
+      let apercu: string | null | undefined;
+      try {
+        apercu = this.files?.preview?.(shapes.filter((s) => !s.masque));
+      } catch {
+        apercu = null;
+      }
+      this.store.save({ format: 'babiole-design', version: 1, ...(apercu ? { apercu } : {}), id: target.id, nom: target.nom, modifie: new Date().toISOString(), formes: shapes, historique });
     } catch (error) {
       return { ok: false, message: `Enregistrement impossible : ${error instanceof Error ? error.message : String(error)}` };
     }

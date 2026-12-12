@@ -129,12 +129,14 @@ const SKETCH_ENTRIES: Entry[] = [
 const ENTRIES: Entry[] = [
   ...TOOL_ENTRIES,
   // Barre du haut
-  { key: 'o', ctrl: true, label: 'Ctrl+O', phrase: 'designs' },
+  { key: 'o', ctrl: true, shift: false, label: 'Ctrl+O', phrase: 'designs' },
   { key: 'n', alt: true, label: 'Alt+N', phrase: 'nouveau design' },
   { key: 's', ctrl: true, label: 'Ctrl+S', phrase: 'enregistrer' },
   { key: 'e', ctrl: true, shift: false, label: 'Ctrl+E', phrase: 'exporter' },
   { key: 'e', ctrl: true, shift: true, label: 'Ctrl+Maj+E', phrase: 'panneau exporter' },
   { key: 'i', ctrl: true, label: 'Ctrl+I', phrase: 'importer fichier' },
+  { key: 'o', ctrl: true, shift: true, label: 'Ctrl+Maj+O', phrase: 'ouvrir dossier designs' },
+  { key: 'd', ctrl: true, shift: true, label: 'Ctrl+Maj+D', phrase: 'changer dossier designs' },
   { key: 'z', ctrl: true, label: 'Ctrl+Z', phrase: 'annuler' },
   { key: 'y', ctrl: true, label: 'Ctrl+Y', phrase: 'rétablir' },
   { key: 'z', ctrl: true, shift: true, label: 'Ctrl+Maj+Z', phrase: 'rétablir' },

@@ -30,6 +30,8 @@ if (-not (Repond)) {
     exit 1
   }
   $env:BABIOLE_ARRET_AUTO = '1'
+  # Dossier Images reel de l'utilisateur (OneDrive compris) : les designs vont dans Images\Babiole.
+  $env:BABIOLE_IMAGES = [Environment]::GetFolderPath('MyPictures')
   $journaux = Join-Path $racine 'journaux'
   New-Item -ItemType Directory -Force -Path $journaux | Out-Null
   Start-Process -FilePath 'node' -ArgumentList @('node_modules/vite/bin/vite.js') -WorkingDirectory $racine `

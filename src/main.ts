@@ -1,4 +1,6 @@
 import { disposeMaterials, shapesObject, thumbnailRenderer } from './view/thumbnails';
+import { groupsReady } from './view/groupGeometry';
+import { geometryOf } from './view/shapeGeometry';
 import './styles.css';
 import { registerSW } from 'virtual:pwa-register';
 import { Editor } from './core/editor';
@@ -162,11 +164,33 @@ inspector = new Inspector(viewportRoot, editor, actions, () => tinkercad.viewer.
 // Page plein écran des designs (Babiole et sauvegarde Tinkercad).
 page = new DesignsPage(document.querySelector<HTMLElement>('.app')!, editor, tinkercad.viewer, actions);
 editor.pages = page;
+page.library = store;
 // Au lancement, on arrive sur « Mes designs » ; le bouton Nouveau design commence une scène vide.
 void (store.ready ?? Promise.resolve()).then(() => {
+  void addMissingPreviews();
   page?.refresh();
   if (editor.doc.all().length === 0 && !page?.isOpen) page?.run({ kind: 'open', tab: 'babiole' });
 });
+
+/**
+ * Les designs du dossier sans image d'aperçu (recopiés du navigateur, plus anciens) la reçoivent
+ * en arrière-plan, pour la vignette de l'Explorateur. Leur date de modification ne change pas.
+ */
+async function addMissingPreviews(): Promise<void> {
+  if (!store.folder) return;
+  for (const summary of store.list()) {
+    const design = store.load(summary.id);
+    if (!design || design.apercu || design.formes.length === 0) continue;
+    await groupsReady(design.formes, geometryOf);
+    const object = shapesObject(design.formes.filter((s) => !s.masque));
+    const apercu = thumbnailRenderer().render(object, 256);
+    disposeMaterials(object);
+    if (!apercu) continue;
+    const { format, version, ...rest } = store.load(summary.id) ?? design;
+    store.save({ format, version, apercu, ...rest });
+    await new Promise((resolve) => setTimeout(resolve, 50)); // laisse respirer l'interface
+  }
+}
 
 // Sauvegarde automatique : un instant après chaque modification, sans rien demander.
 editor.autoSave = true;

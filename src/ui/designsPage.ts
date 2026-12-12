@@ -4,6 +4,7 @@ import type { DesignsTab, PageOp } from '../core/designs';
 import type { Editor, Feedback, PageControl } from '../core/editor';
 import { normalize } from '../core/parser';
 import type { TcIndexEntry } from '../core/tinkercad';
+import type { DesignLibrary } from './storage';
 import type { TinkercadViewer } from '../core/tinkercadViewer';
 import { disposeMaterials, shapesObject, thumbnailRenderer } from '../view/thumbnails';
 import { buildDesignObject, disposeObject } from '../view/tinkercadView';
@@ -46,6 +47,9 @@ export class DesignsPage implements PageControl {
   private readonly pageInfo = document.createElement('span');
   private readonly tabButtons = new Map<DesignsTab, HTMLButtonElement>();
   private readonly importButton: HTMLButtonElement;
+  private readonly folderInfo = document.createElement('p');
+  /** Dossier des designs sur le disque (absent : designs dans le navigateur). */
+  library: DesignLibrary | null = null;
   private readonly previousButton: HTMLButtonElement;
   private readonly nextButton: HTMLButtonElement;
   private tab: DesignsTab | null = null;
@@ -106,10 +110,13 @@ export class DesignsPage implements PageControl {
       this.searchInfo,
       spacer,
       phraseButton(actions, { text: 'Nouveau design', icon: 'plus', phrase: 'nouveau design' }),
+      phraseButton(actions, { text: 'Dossier', icon: 'folder', phrase: 'ouvrir dossier designs' }),
+      phraseButton(actions, { text: 'Changer de dossier', icon: 'edit', phrase: 'changer dossier designs' }),
       this.importButton,
       phraseButton(actions, { text: 'Éditeur', icon: 'close', phrase: 'éditeur' }),
     );
 
+    this.folderInfo.className = 'page-folder';
     this.status.className = 'page-status';
     this.grid.className = 'page-grid';
 
@@ -142,7 +149,7 @@ export class DesignsPage implements PageControl {
       confirm.querySelector('.text')!.textContent = pending.stage === 1 ? 'Oui, supprimer' : 'Supprimer définitivement';
     });
 
-    this.root.append(head, this.status, this.grid, nav, prompt);
+    this.root.append(head, this.folderInfo, this.status, this.grid, nav, prompt);
     host.append(this.root);
 
     new ResizeObserver(() => {
@@ -186,6 +193,8 @@ export class DesignsPage implements PageControl {
         this.setOpen(true);
         this.measure();
         this.render();
+        // Des fichiers ont pu être ajoutés ou changés dans le dossier à côté de Babiole.
+        if (tab === 'babiole') void this.library?.reload().then(() => this.refresh(), () => undefined);
         const count = this.cards().length;
         return {
           ok: true,
@@ -227,6 +236,8 @@ export class DesignsPage implements PageControl {
         if (!card?.id) return { ok: false, message: `Pas de design Babiole numéro ${op.number}` };
         return this.editor.requestDelete(card.id);
       }
+      case 'folder':
+        return this.folder(op.op);
       case 'pick': {
         if (!this.isOpen) this.run({ kind: 'open' });
         const card = this.allCards().find((c) => c.number === op.number);
@@ -235,6 +246,26 @@ export class DesignsPage implements PageControl {
         return card.open();
       }
     }
+  }
+
+  /** Dossier des designs : l'ouvrir dans l'Explorateur, ou en choisir un autre (fenêtre Windows). */
+  private folder(op: 'open' | 'change'): Feedback {
+    const library = this.library;
+    if (!library?.folder) return { ok: false, message: 'Les designs sont dans le navigateur : lancez Babiole avec Lancer-Babiole.bat pour les ranger dans un dossier' };
+    if (op === 'open') {
+      library.openFolder();
+      return { ok: true, message: `Dossier des designs : ${library.folder}` };
+    }
+    void library
+      .chooseFolder()
+      .then(async (folder) => {
+        if (!folder || folder === library.folder) return this.actions.notify({ ok: true, message: `Dossier inchangé : ${library.folder}` });
+        await library.moveTo(folder);
+        this.refresh();
+        this.actions.notify({ ok: true, message: `Designs maintenant dans ${folder} (copiés depuis l’ancien dossier, qui reste intact)` });
+      })
+      .catch((error: unknown) => this.actions.notify({ ok: false, message: `Changement de dossier impossible : ${error instanceof Error ? error.message : String(error)}` }));
+    return { ok: true, message: 'Choisissez le nouveau dossier dans la fenêtre Windows…' };
   }
 
   // --- Cartes ---
@@ -331,6 +362,9 @@ export class DesignsPage implements PageControl {
 
     const cards = this.cards();
     const shown = cards.slice(this.first, this.first + this.perPage);
+    const folder = this.tab === 'babiole' ? this.library?.folder : null;
+    this.folderInfo.textContent = folder ? `Dossier des designs : ${folder}` : '';
+    this.folderInfo.hidden = !folder;
     this.status.textContent = this.emptyText(cards.length);
     this.status.hidden = this.status.textContent === '';
     this.pageInfo.textContent = cards.length ? this.pageText(cards.length) : '';
