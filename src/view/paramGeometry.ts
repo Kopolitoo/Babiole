@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import type { Shape } from '../core/document';
 import { customParams, paramValue } from '../core/shapeParams';
-import { GEAR_MODULES, THREADS, roundToothPitchRadius, threadDepth } from '../core/standards';
+import { GEAR_MODULES, THREADS, bananaOffset, crownRadii, roundToothPitchRadius, threadDepth, type CrownGear } from '../core/standards';
 import { DEFAULT_PIVOT_PROFILE, DEFAULT_PROFILE, sampleProfile, signedArea, type Point2 } from '../core/profile';
 import { presetGeometry } from './tinkercadPrimitives';
 import { DEFAULT_TEXT, textContours, textNaturalSize } from '../core/text';
@@ -20,7 +20,7 @@ const CACHE_LIMIT = 300;
 
 export function paramGeometry(shape: Shape): THREE.BufferGeometry | null {
   // La boîte arrondie n'a pas de géométrie de bibliothèque : toujours construite.
-  const params = customParams(shape) ?? (['boitearrondie', 'engrenage', 'filetage', 'extrusion', 'pivot', 'tore', 'texte', 'engrenagetc', 'filetagetc', 'tubecintre', 'tubeconique', 'helice', 'engrenageconique'].includes(shape.kind) ? {} : undefined);
+  const params = customParams(shape) ?? (['boitearrondie', 'engrenage', 'filetage', 'extrusion', 'pivot', 'tore', 'texte', 'engrenagetc', 'filetagetc', 'tubecintre', 'tubeconique', 'helice', 'engrenageconique', 'engrenagecouronne', 'banane'].includes(shape.kind) ? {} : undefined);
   if (!params) return null;
   const key = `${shape.kind}|${shape.size.x}|${shape.size.y}|${shape.size.z}|${JSON.stringify(params)}|${shape.profil ? JSON.stringify(shape.profil) : ''}|${shape.kind === 'texte' ? (shape.texte ?? DEFAULT_TEXT) : ''}`;
   let geometry = cache.get(key);
@@ -31,6 +31,13 @@ export function paramGeometry(shape: Shape): THREE.BufferGeometry | null {
     // dents dépend de leur position), pour garder les cotes de la norme.
     if (shape.kind === 'engrenage' || shape.kind === 'filetage' || shape.kind === 'engrenagetc' || shape.kind === 'filetagetc') {
       built.translate(0, 0, -shape.size.z / 2).scale(1 / shape.size.x, 1 / shape.size.y, 1 / shape.size.z);
+      built.computeVertexNormals();
+    } else if (shape.kind === 'engrenagecouronne') {
+      // Couronne : ramenée d'après son diamètre et sa hauteur de réglage (comme Tinkercad, qui
+      // l'étire ensuite à la taille voulue).
+      const g = crownOf((key) => paramValue(shape, key));
+      const d = crownRadii(g).diametre;
+      built.translate(0, 0, -g.hauteur / 2).scale(1 / d, 1 / d, 1 / g.hauteur);
       built.computeVertexNormals();
     } else if (shape.kind === 'pivot') {
       // Pivot : ramené d'après le tour complet (axe au centre), même si le balayage est partiel,
@@ -97,6 +104,10 @@ function build(shape: Shape): THREE.BufferGeometry | null {
     }
     case 'helice':
       return helix(shape);
+    case 'banane':
+      return banana(p('courbure'), p('etapes'));
+    case 'engrenagecouronne':
+      return crownGear(crownOf(p));
     case 'engrenageconique':
       return bevelGear(p('module'), p('dents'), p('pression'), p('angle'), p('epaisseur'));
     case 'tubeconique':
@@ -499,6 +510,75 @@ function textGeometry(shape: Shape, police: number, depth: number, bevel: number
     bevelOffset: -inset,
     bevelSegments: segments,
   });
+}
+
+function crownOf(p: (key: Parameters<typeof paramValue>[1]) => number): CrownGear {
+  return {
+    hauteur: p('hauteur'), dents: p('dents'), largeurBase: p('largeurbase'), hauteurBase: p('hauteurbase'),
+    largeurCorps: p('largeurcorps'), hauteurCorps: p('hauteurcorps'), largeurSommet: p('largeursommet'),
+    largeurEspace: p('largeurespace'), evasement: p('evasement'), helicoidal: p('helicoidal'),
+  };
+}
+
+/**
+ * Engrenage couronne (« ProGear » de Tinkercad, mesuré sur ses maillages) : chaque dent va de
+ * la largeur de base (au pied) à la largeur principale (à la hauteur de base), puis à celle du
+ * sommet ; les largeurs sont des arcs mesurés à leur rayon en bas. En montant, tout le profil s'éloigne
+ * de l'axe de h × tan(biseau) (mêmes angles) et tourne de h × tan(hélice) / rayon de pied.
+ */
+function crownGear(g: CrownGear): THREE.BufferGeometry {
+  const { pied } = crownRadii(g);
+  const rb = pied + g.hauteurBase, rt = rb + g.hauteurCorps;
+  const step = (2 * Math.PI) / g.dents;
+  const ab = g.largeurBase / 2 / pied, ac = g.largeurCorps / 2 / rb, at = g.largeurSommet / 2 / rt;
+  // Profil d'une dent : [décalage de rayon depuis le pied, angle depuis le centre de la dent].
+  const tooth: [number, number][] = [
+    [0, -ab], [g.hauteurBase, -ac], [g.hauteurBase + g.hauteurCorps, -at],
+    [g.hauteurBase + g.hauteurCorps, at], [g.hauteurBase, ac], [0, ab],
+  ].filter((p, i, all) => i === 0 || p[0] !== all[i - 1][0] || p[1] !== all[i - 1][1]) as [number, number][];
+  const flare = Math.tan((g.evasement * Math.PI) / 180), twist = Math.tan((g.helicoidal * Math.PI) / 180) / pied;
+  const ring = (z: number): [number, number][] => {
+    const out: [number, number][] = [];
+    for (let k = 0; k < g.dents; k++) {
+      // Phase mesurée sur Tinkercad : centre de la dent à −¼ de la demi-base.
+      const c = k * step - ab / 4 - z * twist;
+      for (const [dr, a] of tooth) {
+        const r = pied + dr + z * flare;
+        out.push([r * Math.cos(c + a), r * Math.sin(c + a)]);
+      }
+    }
+    return out;
+  };
+  const levels = g.helicoidal === 0 ? 1 : 10;
+  const rings = Array.from({ length: levels + 1 }, (_, j) => ring((g.hauteur * j) / levels));
+  const n = rings[0].length;
+  const positions: number[] = [];
+  const indices: number[] = [];
+  rings.forEach((pts, j) => pts.forEach(([x, y]) => positions.push(x, y, (g.hauteur * j) / levels)));
+  for (let j = 0; j < levels; j++) {
+    for (let i = 0; i < n; i++) {
+      const a = j * n + i, b = j * n + ((i + 1) % n), c = a + n, d = b + n;
+      indices.push(a, b, c, b, d, c);
+    }
+  }
+  for (const [j, reverse] of [[0, true], [levels, false]] as const) {
+    const pts = rings[j];
+    const faces = THREE.ShapeUtils.triangulateShape(pts.map(([x, y]) => new THREE.Vector2(x, y)), []);
+    const base = positions.length / 3;
+    for (const [x, y] of pts) positions.push(x, y, (g.hauteur * j) / levels);
+    for (const [a, b, c] of faces) indices.push(base + a, ...(reverse ? [base + c, base + b] : [base + b, base + c]));
+  }
+  return outward(positions, indices);
+}
+
+/** Banane : ellipsoïde 40 × 10 × 10 dont l'axe se courbe (voir bananaOffset). */
+function banana(courbure: number, steps: number): THREE.BufferGeometry {
+  const geometry = new THREE.SphereGeometry(1, 2 * steps, steps);
+  geometry.rotateZ(Math.PI / 2);
+  geometry.scale(20, 5, 5);
+  const pos = geometry.getAttribute('position');
+  for (let i = 0; i < pos.count; i++) pos.setY(i, pos.getY(i) + bananaOffset(courbure, pos.getX(i)));
+  return geometry;
 }
 
 /**

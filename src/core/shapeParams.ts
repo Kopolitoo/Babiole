@@ -10,7 +10,7 @@ import { TUBE_SECTIONS, tubeSize } from './tubeCintre';
 import { DEFAULT_HELIX_PROFILE, helixSection, helixSize } from './helix';
 import type { Point2 } from './profile';
 
-export type ParamKey = 'rayon' | 'etapes' | 'cotes' | 'biseau' | 'segments' | 'sommet' | 'epaisseur' | 'plat' | 'bords' | 'dents' | 'alesage' | 'module' | 'taille' | 'jeu' | 'qualite' | 'echellehaut' | 'echellebas' | 'torsion' | 'debut' | 'balayage' | 'bas' | 'police' | 'pas' | 'profondeur' | 'courbure' | 'angle' | 'entree' | 'sortie' | 'exterieur' | 'interieur' | 'tours' | 'rayonbas' | 'rayonhaut' | 'esquisse' | 'pointe' | 'pression';
+export type ParamKey = 'rayon' | 'etapes' | 'cotes' | 'biseau' | 'segments' | 'sommet' | 'epaisseur' | 'plat' | 'bords' | 'dents' | 'alesage' | 'module' | 'taille' | 'jeu' | 'qualite' | 'echellehaut' | 'echellebas' | 'torsion' | 'debut' | 'balayage' | 'bas' | 'police' | 'pas' | 'profondeur' | 'courbure' | 'angle' | 'entree' | 'sortie' | 'exterieur' | 'interieur' | 'tours' | 'rayonbas' | 'rayonhaut' | 'esquisse' | 'pointe' | 'pression' | 'largeurbase' | 'hauteurbase' | 'largeurcorps' | 'hauteurcorps' | 'largeursommet' | 'largeurespace' | 'evasement' | 'helicoidal' | 'hauteur';
 
 export interface ParamSpec {
   key: ParamKey;
@@ -142,6 +142,27 @@ export const SHAPE_PARAMS: Partial<Record<ShapeKind, ParamSpec[]>> = {
     { ...count('angle', 'Angle du cône (°)', 50, 5, 85), step: 1, bigStep: 5 },
     { ...length('epaisseur', 'Largeur des dents (hauteur Tinkercad)', () => 50), value: 3 },
   ],
+  // Engrenage couronne (« ProGear » de Tinkercad) : profil de dent en deux étages (base et
+  // corps, puis sommet), évasé vers le haut (angle de biseau) et tourné en montant (angle
+  // hélicoïdal). Construit à la hauteur réglée, puis mis à la taille de la forme.
+  engrenagecouronne: [
+    { ...length('hauteur', 'Hauteur (réglage)', () => 100), value: 5, min: 0.5 },
+    count('dents', 'Dents', 33, 6, 200),
+    { ...length('largeurbase', 'Largeur de la base de la dent', () => 20), value: 2, min: 0.1 },
+    { ...length('hauteurbase', 'Hauteur de la base de la dent', () => 20), value: 1 },
+    { ...length('largeurcorps', 'Largeur principale de la dent', () => 20), value: 1, min: 0.1 },
+    { ...length('hauteurcorps', 'Hauteur principale de la dent', () => 20), value: 2 },
+    { ...length('largeursommet', 'Largeur du sommet de la dent', () => 20), value: 1 },
+    { ...length('largeurespace', 'Largeur de l\'espace entre les dents', () => 20), value: 1 },
+    { ...count('evasement', 'Angle de biseau (°)', 36, 0, 80), step: 1, bigStep: 5 },
+    { ...count('helicoidal', 'Angle hélicoïdal (°)', 5, -60, 60), step: 1, bigStep: 5 },
+  ],
+  // Banane (« New banana » de Tinkercad) : ellipsoïde courbé ; courbure en degrés (l'angle de
+  // l'arc), négative vers l'arrière.
+  banane: [
+    { ...count('courbure', 'Courbure (°)', -86, -180, 180), step: 5, bigStep: 15 },
+    count('etapes', 'Étapes', 24, 6, 64),
+  ],
   // Texte : police (celles de Tinkercad) ; le texte écrit se change par son champ (touche K).
   // Biseau : pente du bord des lettres, en mm (au plus 1,5 mm, au-delà les traits fins se
   // chevauchent ; et au plus la moitié de l'épaisseur).
@@ -223,6 +244,9 @@ export const PARAM_WORDS: Record<string, ParamKey> = {
   esquisse: 'esquisse',
   pointe: 'pointe',
   pression: 'pression',
+  evasement: 'evasement',
+  helicoidal: 'helicoidal',
+  courbe: 'courbure',
   caracteres: 'police',
 };
 

@@ -444,6 +444,9 @@ function joinDemi(tokens: string[]): string[] {
     } else if (tokens[i] === 'tube' && (tokens[i + 1] === 'cintre' || tokens[i + 1] === 'coude')) {
       out.push('tubecintre');
       i++;
+    } else if (tokens[i] === 'engrenage' && tokens[i + 1] === 'couronne') {
+      out.push('engrenagecouronne');
+      i++;
     } else if (tokens[i] === 'engrenage' && tokens[i + 1] === 'conique') {
       out.push('engrenageconique');
       i++;

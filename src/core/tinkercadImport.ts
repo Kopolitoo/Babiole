@@ -14,7 +14,7 @@ import { decodePositions, encodePositions } from './meshData';
 import { IDENTITY, multiply, type Mat4, type TcDesignFile, type TcNode } from './tinkercad';
 import { boundsOf } from './transform';
 import { policeOf, textAdvance, textBounds } from './text';
-import { GEAR_MODULES, gearOuterDiameter, roundToothTip } from './standards';
+import { BANANA_LENGTH, BANANA_THICKNESS, GEAR_MODULES, bananaWidth, crownRadii, gearOuterDiameter, roundToothTip } from './standards';
 import { tubeFootprint, tubeSectionOf } from './tubeCintre';
 import { helixBox, helixSection, helixSketchPoints } from './helix';
 
@@ -47,6 +47,8 @@ interface LocalShape {
   texte?: string;
   /** Ancien générateur : maillage en Z vers le haut (et non Y comme les formes de base). */
   zUp?: boolean;
+  /** Propriétés en mm reprises sans mise à l'échelle (la forme est étirée à sa taille). */
+  raw?: Partial<Record<ParamKey, number>>;
   /** Ancien générateur : quart de tour… autour de son axe vertical (radians) pour caler la forme Babiole. */
   turn?: number;
 }
@@ -150,6 +152,39 @@ function generatorShape(node: TcNode, positions?: () => Float32Array | null): Lo
         box = { min: [b.min[1], b.min[2], b.min[0]], max: [b.max[1], b.max[2], b.max[0]] };
       }
       return { kind: 'engrenageconique', box, counts: { dents: teeth, pression, angle }, lengths: { module, epaisseur: width }, zUp: true, turn: Math.PI / teeth };
+    }
+    case 'lneZSOzi63U': {
+      // Engrenage couronne (« ProGear ») : boîte d'après ses réglages (voir crownRadii).
+      const g = {
+        hauteur: num(params, 'height', 5), dents: Math.round(num(params, 'teeth', 33)),
+        largeurBase: num(params, 'toothbasewidth', 2), hauteurBase: num(params, 'toothbaseheight', 1),
+        largeurCorps: num(params, 'toothcorewidth', 1), hauteurCorps: num(params, 'toothcoreheight', 2),
+        largeurSommet: num(params, 'toothtipwidth', 1), largeurEspace: num(params, 'toothgapwidth', 1),
+        evasement: Math.round(num(params, 'bevelangle', 0)), helicoidal: Math.round(num(params, 'helicalangle', 0)),
+      };
+      if (g.hauteur <= 0 || g.dents < 6 || g.dents > 200 || g.largeurBase <= 0 || g.largeurCorps <= 0 || g.largeurSommet < 0 || g.largeurEspace < 0
+        || g.hauteurBase < 0 || g.hauteurCorps < 0 || g.evasement < 0 || g.evasement > 80 || Math.abs(g.helicoidal) > 60) return null;
+      const d = crownRadii(g).diametre;
+      return {
+        kind: 'engrenagecouronne',
+        box: centered(d, g.hauteur, d),
+        counts: { dents: g.dents, evasement: g.evasement, helicoidal: g.helicoidal },
+        // Réglages en mm gardés tels quels : la forme est ensuite étirée comme dans Tinkercad.
+        raw: { hauteur: g.hauteur, largeurbase: g.largeurBase, hauteurbase: g.hauteurBase, largeurcorps: g.largeurCorps, hauteurcorps: g.hauteurCorps, largeursommet: g.largeurSommet, largeurespace: g.largeurEspace },
+        zUp: true,
+      };
+    }
+    case '2OyI3SNMnda': {
+      // Banane : ellipsoïde 40 × 10 × 10 courbé ; « curve » est l'angle de l'arc en radians.
+      const courbure = Math.round((num(params, 'curve', -1.5) * 180) / Math.PI);
+      if (Math.abs(courbure) > 180) return null;
+      const { largeur } = bananaWidth(courbure);
+      return {
+        kind: 'banane',
+        box: { min: [-BANANA_LENGTH / 2, 0, -largeur / 2], max: [BANANA_LENGTH / 2, BANANA_THICKNESS, largeur / 2] },
+        counts: { courbure, etapes: Math.min(64, Math.max(6, 6 * 2 ** Math.round(num(params, 'lod', 2)))) },
+        zUp: true,
+      };
     }
     case 'j45mOqvd6j4': {
       // Anneau fin : un tore de rayon extérieur r2 et de tube r1.
@@ -541,7 +576,7 @@ export function editableShape(node: TcNode, given: Mat4, positions?: () => Float
   // Propriétés : les longueurs suivent l'échelle de la forme (rayons du cône, épaisseur du tube :
   // celle de x, Babiole les construisant sur la largeur puis étirant y ; biseau et arrondi : la
   // plus petite des trois).
-  const parametres: Partial<Record<ParamKey, number>> = { ...local.counts };
+  const parametres: Partial<Record<ParamKey, number>> = { ...local.counts, ...local.raw };
   const flat = lengths[0];
   const least = Math.min(...lengths);
   for (const [key, value] of Object.entries(local.lengths ?? {}) as [ParamKey, number][]) {

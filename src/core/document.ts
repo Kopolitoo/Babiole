@@ -36,6 +36,10 @@ export type ShapeKind =
   | 'helice'
   /** Engrenage conique (« cone metric gear » de Tinkercad) : dents réduites vers le haut. */
   | 'engrenageconique'
+  /** Engrenage couronne (« ProGear » de Tinkercad) : dents trapézoïdales, évasées et hélicoïdales. */
+  | 'engrenagecouronne'
+  /** Banane (« New banana » de Tinkercad) : ellipsoïde courbé. */
+  | 'banane'
   /** Texte en relief (polices Droid, comme Tinkercad), voir `texte`. */
   | 'texte'
   | 'demicylindre'
@@ -111,7 +115,7 @@ export interface Shape {
   profil?: Point2[];
   /** Texte : les lettres écrites (absent = « Texte »). La taille étire le texte écrit. */
   texte?: string;
-  parametres?: Partial<Record<'rayon' | 'etapes' | 'cotes' | 'biseau' | 'segments' | 'sommet' | 'epaisseur' | 'plat' | 'bords' | 'dents' | 'alesage' | 'module' | 'taille' | 'jeu' | 'qualite' | 'echellehaut' | 'echellebas' | 'torsion' | 'debut' | 'balayage' | 'bas' | 'police' | 'pas' | 'profondeur' | 'courbure' | 'angle' | 'entree' | 'sortie' | 'exterieur' | 'interieur' | 'tours' | 'rayonbas' | 'rayonhaut' | 'esquisse' | 'pointe' | 'pression', number>>;
+  parametres?: Partial<Record<'rayon' | 'etapes' | 'cotes' | 'biseau' | 'segments' | 'sommet' | 'epaisseur' | 'plat' | 'bords' | 'dents' | 'alesage' | 'module' | 'taille' | 'jeu' | 'qualite' | 'echellehaut' | 'echellebas' | 'torsion' | 'debut' | 'balayage' | 'bas' | 'police' | 'pas' | 'profondeur' | 'courbure' | 'angle' | 'entree' | 'sortie' | 'exterieur' | 'interieur' | 'tours' | 'rayonbas' | 'rayonhaut' | 'esquisse' | 'pointe' | 'pression' | 'largeurbase' | 'hauteurbase' | 'largeurcorps' | 'hauteurcorps' | 'largeursommet' | 'largeurespace' | 'evasement' | 'helicoidal' | 'hauteur', number>>;
 }
 
 export type ShapeInit = Omit<Shape, 'id'>;

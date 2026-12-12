@@ -84,3 +84,55 @@ export function roundToothTip(pitch: number, teeth: number, clearance: number): 
 function round(n: number): number {
   return Math.round(n * 1000) / 1000;
 }
+
+/** Réglages de l'engrenage couronne (« ProGear » de Tinkercad), en mm et en degrés. */
+export interface CrownGear {
+  hauteur: number;
+  dents: number;
+  largeurBase: number;
+  hauteurBase: number;
+  largeurCorps: number;
+  hauteurCorps: number;
+  largeurSommet: number;
+  largeurEspace: number;
+  evasement: number;
+  helicoidal: number;
+}
+
+/**
+ * Engrenage couronne (mesuré sur les maillages Tinkercad) : rayon de pied tel que bases et
+ * espaces fassent le tour, trois rayons (pied, base, sommet) agrandis de h × tan(biseau) en
+ * montant ; diamètre extérieur = celui du sommet en haut.
+ */
+export function crownRadii(g: CrownGear): { pied: number; diametre: number } {
+  const pied = (g.dents * (g.largeurBase + g.largeurEspace)) / (2 * Math.PI);
+  const top = pied + g.hauteurBase + g.hauteurCorps + g.hauteur * Math.tan((g.evasement * Math.PI) / 180);
+  return { pied, diametre: Math.round(2 * top * 1000) / 1000 };
+}
+
+/**
+ * Banane (« New banana » de Tinkercad, mesurée sur les maillages) : ellipsoïde de 40 × 10 × 10
+ * dont l'axe se décale en y selon 1 − cos(πx/L) (sections verticales inchangées) ; `courbure`
+ * est l'angle « curve » de Tinkercad en degrés (négatif : les bouts partent vers +y).
+ * Décalage de l'axe en y à l'abscisse x.
+ */
+export const BANANA_LENGTH = 40;
+export const BANANA_THICKNESS = 10;
+
+export function bananaOffset(courbure: number, x: number): number {
+  return (-((courbure * Math.PI) / 180) * BANANA_LENGTH * (1 - Math.cos((Math.PI * x) / BANANA_LENGTH))) / 8;
+}
+
+/** Largeur (y) de la banane et décalage à retirer pour la centrer. */
+export function bananaWidth(courbure: number): { largeur: number; centre: number } {
+  let min = Infinity, max = -Infinity;
+  const half = BANANA_LENGTH / 2, r = BANANA_THICKNESS / 2;
+  for (let i = 0; i <= 400; i++) {
+    const x = -half + (BANANA_LENGTH * i) / 400;
+    const s = r * Math.sqrt(Math.max(0, 1 - (x / half) ** 2));
+    const c = bananaOffset(courbure, x);
+    min = Math.min(min, c - s);
+    max = Math.max(max, c + s);
+  }
+  return { largeur: Math.round((max - min) * 1000) / 1000, centre: (max + min) / 2 };
+}

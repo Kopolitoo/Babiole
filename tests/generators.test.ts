@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Editor } from '../src/core/editor';
 import { editableShape } from '../src/core/tinkercadImport';
-import { roundToothTip } from '../src/core/standards';
+import { bananaOffset, bananaWidth, crownRadii, roundToothTip } from '../src/core/standards';
 
 const gen = (pluginId: string, params: Record<string, unknown>) =>
   ({ $id: 'g', dataType: 'legacy-shapegenerator', params: { id: `${pluginId}0`, geom: { pluginId, params } } }) as never;
@@ -155,6 +155,35 @@ describe('derniers générateurs Tinkercad', () => {
     expect(editableShape(gen('dcucndJwxZy', { module: 1, nTeeth: 18, pitchAngle: 20, Angle: 50, Height: 3 }), IDENTITY))
       .toMatchObject({ kind: 'engrenageconique', size: { x: 20, y: 20, z: 5 }, parametres: { dents: 18, angle: 50, module: 1, epaisseur: 3 } });
     expect(editableShape(gen('5w48mpyyUdO', { angle: 90, steps: 40, radius: 0.1, thickness: 20.7 }), IDENTITY)).toMatchObject({ kind: 'demisphere', size: { x: 20.9, y: 20.9, z: 10.45 } });
+  });
+});
+
+describe('engrenage couronne et banane', () => {
+  const pro = { height: 5, teeth: 33, toothbasewidth: 2, toothbaseheight: 1, toothcorewidth: 1, toothcoreheight: 2, toothtipwidth: 1, toothgapwidth: 1, bevelangle: 36, helicalangle: 5 };
+  it('engrenage couronne : rayons et encombrement mesurés sur Tinkercad', () => {
+    const g = { hauteur: 5, dents: 33, largeurBase: 2, hauteurBase: 1, largeurCorps: 1, hauteurCorps: 2, largeurSommet: 1, largeurEspace: 1, evasement: 36, helicoidal: 5 };
+    expect(crownRadii(g).pied).toBeCloseTo(15.756, 3);
+    expect(crownRadii(g).diametre / 2).toBeCloseTo(22.39, 2);
+    expect(crownRadii({ ...g, evasement: 42 }).diametre / 2).toBeCloseTo(23.26, 2);
+    expect(editableShape(gen('lneZSOzi63U', pro), IDENTITY)).toMatchObject({
+      kind: 'engrenagecouronne', size: { x: 44.778, y: 44.778, z: 5 }, position: { z: 0 },
+      parametres: { dents: 33, evasement: 36, helicoidal: 5, largeurbase: 2, hauteurcorps: 2 },
+    });
+    expect(editableShape(gen('lneZSOzi63U', { ...pro, teeth: 2 }), IDENTITY)).toBeNull();
+  });
+  it('banane : axe décalé en 1 − cos, 40 × 13,5 × 10 pour curve −1,494', () => {
+    expect(bananaOffset(-85.6, 0)).toBe(0);
+    expect(bananaOffset(-85.6, 20)).toBeCloseTo(7.47, 2);
+    expect(bananaOffset(-85.6, 10)).toBeCloseTo(2.188, 2);
+    expect(bananaWidth(-85.6).largeur).toBeCloseTo(13.494, 1);
+    const b = editableShape(gen('2OyI3SNMnda', { curve: -1.494252873563, lod: 3 }), IDENTITY)!;
+    expect(b).toMatchObject({ kind: 'banane', size: { x: 40, z: 10 }, parametres: { courbure: -86, etapes: 48 } });
+    expect(b.size.y).toBeCloseTo(13.5, 1);
+  });
+  it('phrases', async () => {
+    const { parse } = await import('../src/core/parser');
+    expect(JSON.stringify(parse('engrenage couronne'))).toContain('engrenagecouronne');
+    expect(JSON.stringify(parse('banane'))).toContain('banane');
   });
 });
 
