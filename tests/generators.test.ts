@@ -101,6 +101,41 @@ describe('tube conique et œuf', () => {
   });
 });
 
+describe('hélice', () => {
+  const CERCLE = { paths: [{ data: ['M', 0, 10, 'B', 5.52285, 10, 10, 5.52285, 10, 0, 'B', 10, -5.52285, 5.52285, -10, 0, -10, 'B', -5.52285, -10, -10, -5.52285, -10, 0, 'B', -10, 5.52285, -5.52285, 10, 0, 10], starts: [0, 3, 10, 17, 24] }] };
+
+  it('les hélices Tinkercad gardent leur encombrement (maillage : x −9,516…11,5, y −10,512…8,521, z −1,5…11,5)', () => {
+    const helix = editableShape(gen('0zmvt87nK8h', { sketch: CERCLE, n: 2, r1: 10, r2: 2, t: 5, d: 3 }), IDENTITY)!;
+    expect(helix.kind).toBe('helice');
+    expect(helix.size.x).toBeCloseTo(21.016, 1);
+    expect(helix.size.y).toBeCloseTo(19.033, 1);
+    expect(helix.size.z).toBeCloseTo(13, 3);
+    expect(helix.position.x).toBeCloseTo(0.992, 1);
+    expect(helix.position.y).toBeCloseTo(-0.996, 1);
+    expect(helix.position.z).toBeCloseTo(-1.5, 3);
+    expect(helix.parametres).toMatchObject({ tours: 2, rayonbas: 10, rayonhaut: 2, pas: 5, esquisse: 3 });
+    // Cercle de rayon 10 mis à 3 mm de large.
+    expect(helix.profil?.[0]).toMatchObject({ x: 0, y: 1.5, lisse: true });
+  });
+
+  it('la taille suit les réglages, la section redessinée garde sa taille', () => {
+    const editor = new Editor();
+    editor.runText('hélice');
+    const shape = editor.doc.all()[0];
+    expect(shape.kind).toBe('helice');
+    expect(shape.size.z).toBeCloseTo(13, 3);
+    editor.runText('propriété tours 4');
+    expect(editor.doc.all()[0].size.z).toBeCloseTo(23, 3);
+    // Section carrée de 4 mm : le diamètre de l'esquisse devient 4.
+    editor.runText('profil -2 -2 2 -2 2 2 -2 2');
+    const after = editor.doc.all()[0];
+    expect(after.parametres?.esquisse).toBe(4);
+    expect(after.size.z).toBeCloseTo(24, 3);
+    editor.runText('annuler');
+    expect(editor.doc.all()[0].size.z).toBeCloseTo(23, 3);
+  });
+});
+
 describe('groupes de la bibliothèque', () => {
   it('phrases du menu et de Maj+B', async () => {
     const { parse } = await import('../src/core/parser');

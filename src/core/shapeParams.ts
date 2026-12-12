@@ -7,8 +7,10 @@ import type { Shape, ShapeKind } from './document';
 import { DEFAULT_MODULE, DEFAULT_THREAD, GEAR_MODULES, THREADS, standardDiameter } from './standards';
 import { POLICES } from './text';
 import { TUBE_SECTIONS, tubeSize } from './tubeCintre';
+import { DEFAULT_HELIX_PROFILE, helixSection, helixSize } from './helix';
+import type { Point2 } from './profile';
 
-export type ParamKey = 'rayon' | 'etapes' | 'cotes' | 'biseau' | 'segments' | 'sommet' | 'epaisseur' | 'plat' | 'bords' | 'dents' | 'alesage' | 'module' | 'taille' | 'jeu' | 'qualite' | 'echellehaut' | 'echellebas' | 'torsion' | 'debut' | 'balayage' | 'bas' | 'police' | 'pas' | 'profondeur' | 'courbure' | 'angle' | 'entree' | 'sortie' | 'exterieur' | 'interieur';
+export type ParamKey = 'rayon' | 'etapes' | 'cotes' | 'biseau' | 'segments' | 'sommet' | 'epaisseur' | 'plat' | 'bords' | 'dents' | 'alesage' | 'module' | 'taille' | 'jeu' | 'qualite' | 'echellehaut' | 'echellebas' | 'torsion' | 'debut' | 'balayage' | 'bas' | 'police' | 'pas' | 'profondeur' | 'courbure' | 'angle' | 'entree' | 'sortie' | 'exterieur' | 'interieur' | 'tours' | 'rayonbas' | 'rayonhaut' | 'esquisse';
 
 export interface ParamSpec {
   key: ParamKey;
@@ -118,6 +120,17 @@ export const SHAPE_PARAMS: Partial<Record<ShapeKind, ParamSpec[]>> = {
     { ...length('epaisseur', 'Paroi', (s) => s.size.x / 2), value: 1.2, step: 0.1, bigStep: 1 },
     count('cotes', 'Côtés', 72, 3, 128),
   ],
+  // Hélice (« Helix » de Tinkercad) : section dessinée (touche K), balayée en hélice. Toutes les
+  // dimensions découlent des réglages.
+  helice: [
+    count('tours', 'Nombre d\'enroulements', 2, 1, 100),
+    { ...length('rayonbas', 'Rayon inférieur', () => 500), value: 10 },
+    { ...length('rayonhaut', 'Rayon supérieur', () => 500), value: 2 },
+    { ...length('pas', 'Séparation (montée par tour)', () => 500), value: 5 },
+    { ...length('esquisse', 'Diamètre de l\'esquisse', () => 500), value: 3, min: 0.1, step: 0.1, bigStep: 1 },
+    count('cotes', 'Côtés par tour', 48, 6, 240),
+    count('qualite', 'Qualité (courbes)', 12, 1, 48),
+  ],
   // Texte : police (celles de Tinkercad) ; le texte écrit se change par son champ (touche K).
   // Biseau : pente du bord des lettres, en mm (au plus 1,5 mm, au-delà les traits fins se
   // chevauchent ; et au plus la moitié de l'épaisseur).
@@ -192,6 +205,11 @@ export const PARAM_WORDS: Record<string, ParamKey> = {
   exterieur: 'exterieur',
   interieur: 'interieur',
   trou: 'interieur',
+  tours: 'tours',
+  enroulements: 'tours',
+  spires: 'tours',
+  separation: 'pas',
+  esquisse: 'esquisse',
   caracteres: 'police',
 };
 
@@ -231,6 +249,13 @@ export function customParams(shape: Pick<Shape, 'kind' | 'size' | 'parametres'>)
  * filetée, calculé d'après ses propriétés. Les autres formes sont rendues telles quelles.
  */
 export function withStandardSize<T extends Pick<Shape, 'kind' | 'size' | 'parametres'>>(shape: T): T {
+  if (shape.kind === 'helice') {
+    const value = (key: ParamKey) => paramValue(shape, key);
+    const profil = (shape as { profil?: Point2[] }).profil ?? DEFAULT_HELIX_PROFILE;
+    const size = helixSize(helixOf(shape), helixSection(profil, value('esquisse'), value('qualite')));
+    if (shape.size.x === size.x && shape.size.y === size.y && shape.size.z === size.z) return shape;
+    return { ...shape, size };
+  }
   if (shape.kind === 'tubecintre') {
     const value = (key: ParamKey) => paramValue(shape, key);
     const { x, y } = tubeSize({ hauteur: shape.size.z, courbure: value('courbure'), angle: value('angle'), entree: value('entree'), sortie: value('sortie') });
@@ -245,4 +270,10 @@ export function withStandardSize<T extends Pick<Shape, 'kind' | 'size' | 'parame
 /** Texte d'une valeur de propriété : nom du choix, ou nombre avec virgule. */
 export function paramText(spec: ParamSpec, value: number): string {
   return spec.choices ? (spec.choices[value] ?? String(value)) : String(value).replace('.', ',');
+}
+
+/** Réglages d'une hélice. */
+export function helixOf(shape: Pick<Shape, 'kind' | 'size' | 'parametres'>) {
+  const value = (key: ParamKey) => paramValue(shape, key);
+  return { tours: value('tours'), rayonBas: value('rayonbas'), rayonHaut: value('rayonhaut'), pas: value('pas'), esquisse: value('esquisse') };
 }

@@ -245,7 +245,7 @@ export class Editor {
         }
         if (!this.panels?.sketch) return { ok: false, message: 'Esquisse indisponible' };
         const shape = this.selectedShapes().filter((s) => isProfileKind(s.kind));
-        if (action.op === 'ouvrir' && shape.length !== 1) return { ok: false, message: 'Sélectionnez une extrusion ou un pivot (un seul) pour modifier son esquisse' };
+        if (action.op === 'ouvrir' && shape.length !== 1) return { ok: false, message: 'Sélectionnez une extrusion, un pivot ou une hélice (un seul) pour modifier son esquisse' };
         return this.panels.sketch(action.op, shape[0] ?? null);
       }
       case 'create':
@@ -398,18 +398,25 @@ export class Editor {
    */
   setProfile(points: Point2[]): Feedback {
     const shapes = this.selectedShapes().filter((s) => isProfileKind(s.kind));
-    if (shapes.length !== 1) return { ok: false, message: 'Sélectionnez une extrusion ou un pivot (un seul)' };
+    if (shapes.length !== 1) return { ok: false, message: 'Sélectionnez une extrusion, un pivot ou une hélice (un seul)' };
     const shape = shapes[0];
-    const kind = shape.kind as 'extrusion' | 'pivot';
+    const kind = shape.kind as 'extrusion' | 'pivot' | 'helice';
     if (shape.verrouille) return { ok: false, message: 'Forme verrouillée : Ctrl+L pour la déverrouiller' };
     const quality = paramValue(shape, 'qualite');
     const problem = sketchProblem(kind, points, quality);
     if (problem) return { ok: false, message: problem };
     const { profil, size: measured } = normalizeSketch(kind, points, quality);
+    const fr = (n: number) => String(n).replace('.', ',');
+    if (kind === 'helice') {
+      // Hélice : la section garde la taille dessinée (diamètre de l'esquisse = sa largeur) ;
+      // l'encombrement de l'hélice est recalculé par le document.
+      const parametres = { ...shape.parametres, esquisse: measured.x };
+      this.history.run(new UpdateShapes('Section de l’hélice', [{ id: shape.id, patch: { profil, parametres } }]));
+      return { ok: true, message: `Section de ${points.length} points : ${fr(measured.x)} × ${fr(measured.y)} mm` };
+    }
     const size = { ...shape.size, ...measured };
     const label = kind === 'pivot' ? 'Profil du pivot' : 'Profil de l’extrusion';
     this.history.run(new UpdateShapes(label, [{ id: shape.id, patch: { profil, size } }]));
-    const fr = (n: number) => String(n).replace('.', ',');
     const dims = kind === 'pivot' ? `Ø ${fr(size.x)} × ${fr(size.z)} mm` : `${fr(size.x)} × ${fr(size.y)} mm`;
     return { ok: true, message: `Profil de ${points.length} points : ${dims}` };
   }

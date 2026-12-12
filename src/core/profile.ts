@@ -58,14 +58,23 @@ export const DEFAULT_PIVOT_PROFILE: readonly Point2[] = [
 ];
 
 /** Formes faites d'une esquisse : extrusion (vue de dessus) ou pivot (profil tourné autour de x = 0). */
-export type ProfileKind = 'extrusion' | 'pivot';
+export type ProfileKind = 'extrusion' | 'pivot' | 'helice';
 
 export function isProfileKind(kind: string): kind is ProfileKind {
-  return kind === 'extrusion' || kind === 'pivot';
+  return kind === 'extrusion' || kind === 'pivot' || kind === 'helice';
 }
 
+/** Section de départ d'une hélice : un cercle de 3 mm (voir helix.ts, gardé ici sans import circulaire). */
+const C = 0.5523 * 1.5;
+const DEFAULT_HELIX_SECTION: readonly Point2[] = [
+  { x: 1.5, y: 0, lisse: true, entree: { x: 0, y: -C }, sortie: { x: 0, y: C } },
+  { x: 0, y: 1.5, lisse: true, entree: { x: C, y: 0 }, sortie: { x: -C, y: 0 } },
+  { x: -1.5, y: 0, lisse: true, entree: { x: 0, y: C }, sortie: { x: 0, y: -C } },
+  { x: 0, y: -1.5, lisse: true, entree: { x: -C, y: 0 }, sortie: { x: C, y: 0 } },
+];
+
 export function defaultProfile(kind: ProfileKind): readonly Point2[] {
-  return kind === 'pivot' ? DEFAULT_PIVOT_PROFILE : DEFAULT_PROFILE;
+  return kind === 'pivot' ? DEFAULT_PIVOT_PROFILE : kind === 'helice' ? DEFAULT_HELIX_SECTION : DEFAULT_PROFILE;
 }
 
 /** Message d'erreur si l'esquisse ne convient pas à cette forme, sinon null. */
@@ -91,6 +100,9 @@ export function normalizeSketch(
 ): { profil: Point2[]; size: { x: number; y: number; z?: number } } {
   const { min, max } = profileBounds(sampleProfile(points, quality));
   const round = (n: number) => Math.round(n * 1000) / 1000 + 0;
+  // Hélice : la section reste où elle est dessinée (x = 0 sur le rayon de l'hélice) ; sa taille
+  // est celle de l'hélice, calculée d'après les réglages (withStandardSize).
+  if (kind === 'helice') return { profil: points.map((p) => cleanPoint({ ...p, x: round(p.x), y: round(p.y) })), size: { x: round(max.x - min.x), y: round(max.y - min.y) } };
   const dx = kind === 'pivot' ? 0 : min.x;
   const profil = points.map((p) => cleanPoint({ ...p, x: round(p.x - dx), y: round(p.y - min.y) }));
   if (kind === 'pivot') return { profil, size: { x: round(2 * max.x), y: round(2 * max.x), z: round(max.y - min.y) } };

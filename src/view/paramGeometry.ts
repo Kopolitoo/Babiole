@@ -7,6 +7,8 @@ import { DEFAULT_PIVOT_PROFILE, DEFAULT_PROFILE, sampleProfile, signedArea, type
 import { presetGeometry } from './tinkercadPrimitives';
 import { DEFAULT_TEXT, textContours, textNaturalSize } from '../core/text';
 import { tubePath } from '../core/tubeCintre';
+import { DEFAULT_HELIX_PROFILE, helixPoint, helixSection } from '../core/helix';
+import { helixOf } from '../core/shapeParams';
 
 /**
  * Géométrie d'une forme dont les propriétés sont réglées (biseau, côtés…), construite à sa
@@ -18,7 +20,7 @@ const CACHE_LIMIT = 300;
 
 export function paramGeometry(shape: Shape): THREE.BufferGeometry | null {
   // La boîte arrondie n'a pas de géométrie de bibliothèque : toujours construite.
-  const params = customParams(shape) ?? (['boitearrondie', 'engrenage', 'filetage', 'extrusion', 'pivot', 'tore', 'texte', 'engrenagetc', 'filetagetc', 'tubecintre', 'tubeconique'].includes(shape.kind) ? {} : undefined);
+  const params = customParams(shape) ?? (['boitearrondie', 'engrenage', 'filetage', 'extrusion', 'pivot', 'tore', 'texte', 'engrenagetc', 'filetagetc', 'tubecintre', 'tubeconique', 'helice'].includes(shape.kind) ? {} : undefined);
   if (!params) return null;
   const key = `${shape.kind}|${shape.size.x}|${shape.size.y}|${shape.size.z}|${JSON.stringify(params)}|${shape.profil ? JSON.stringify(shape.profil) : ''}|${shape.kind === 'texte' ? (shape.texte ?? DEFAULT_TEXT) : ''}`;
   let geometry = cache.get(key);
@@ -93,6 +95,8 @@ function build(shape: Shape): THREE.BufferGeometry | null {
       const pitch = p('pas');
       return thread(r, pitch, z, p('cotes'), 0.866 * pitch * (p('profondeur') / 100), -3 / 8);
     }
+    case 'helice':
+      return helix(shape);
     case 'tubeconique':
       return taperedTube(p('bas') / 2, p('sommet') / 2, z, p('epaisseur'), p('cotes'));
     case 'tubecintre':
@@ -490,6 +494,66 @@ function textGeometry(shape: Shape, police: number, depth: number, bevel: number
     bevelOffset: -inset,
     bevelSegments: segments,
   });
+}
+
+/**
+ * Hélice : la section (esquisse posée, voir helix.ts) balayée le long de l'hélice, `cotes`
+ * tranches par tour ; bouts fermés. Les angles vifs de la section (plus de 30°) séparent les
+ * faces pour rester nets.
+ */
+function helix(shape: Shape): THREE.BufferGeometry {
+  const h = helixOf(shape);
+  const section = helixSection(shape.profil ?? DEFAULT_HELIX_PROFILE, h.esquisse, paramValue(shape, 'qualite'));
+  // Section dans le sens direct (aire positive) ; le sens des faces est vérifié à la fin.
+  const pts = signedArea(section) < 0 ? [...section].reverse() : section;
+  const n = pts.length;
+  const steps = Math.max(2, Math.ceil(h.tours * paramValue(shape, 'cotes')));
+  const total = 2 * Math.PI * h.tours;
+  const positions: number[] = [];
+  const indices: number[] = [];
+  // Coins : virage de plus de 30° entre les deux côtés voisins.
+  const corner = pts.map((p, i) => {
+    const a = pts[(i - 1 + n) % n], c = pts[(i + 1) % n];
+    const u = { x: p.x - a.x, y: p.y - a.y }, v = { x: c.x - p.x, y: c.y - p.y };
+    const cos = (u.x * v.x + u.y * v.y) / ((Math.hypot(u.x, u.y) * Math.hypot(v.x, v.y)) || 1);
+    return cos < Math.cos(Math.PI / 6);
+  });
+  // Suites de points entre deux coins (tout le tour s'il n'y en a pas).
+  const runs: number[][] = [];
+  const first = corner.indexOf(true);
+  if (first < 0) runs.push([...Array(n).keys(), 0]);
+  else {
+    let run = [first];
+    for (let k = 1; k <= n; k++) {
+      const i = (first + k) % n;
+      run.push(i);
+      if (corner[i]) {
+        runs.push(run);
+        run = [i];
+      }
+    }
+  }
+  for (const run of runs) {
+    const base = positions.length / 3;
+    const m = run.length;
+    for (let j = 0; j <= steps; j++) {
+      const theta = (total * j) / steps;
+      for (const i of run) positions.push(...helixPoint(h, theta, pts[i].x, pts[i].y));
+    }
+    for (let j = 0; j < steps; j++) {
+      for (let i = 0; i < m - 1; i++) {
+        const a = base + j * m + i, b = a + 1, c = a + m, d = b + m;
+        indices.push(a, b, c, b, d, c);
+      }
+    }
+  }
+  const faces = THREE.ShapeUtils.triangulateShape(pts.map((p) => new THREE.Vector2(p.x, p.y)), []);
+  for (const [theta, reverse] of [[0, true], [total, false]] as const) {
+    const base = positions.length / 3;
+    for (const p of pts) positions.push(...helixPoint(h, theta, p.x, p.y));
+    for (const [a, b, c] of faces) indices.push(base + a, ...(reverse ? [base + c, base + b] : [base + b, base + c]));
+  }
+  return outward(positions, indices);
 }
 
 /**

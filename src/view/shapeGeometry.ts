@@ -33,7 +33,7 @@ const meshes = new Map<string, THREE.BufferGeometry>();
 
 /** Géométrie unitaire d'une forme : celle de son type, ou son propre maillage (objet importé). */
 /** Formes sans géométrie de bibliothèque : toujours construites d'après leurs propriétés. */
-const ALWAYS_BUILT = new Set<ShapeKind>(['boitearrondie', 'engrenage', 'filetage', 'extrusion', 'pivot', 'tore', 'texte', 'engrenagetc', 'filetagetc', 'tubecintre', 'tubeconique']);
+const ALWAYS_BUILT = new Set<ShapeKind>(['boitearrondie', 'engrenage', 'filetage', 'extrusion', 'pivot', 'tore', 'texte', 'engrenagetc', 'filetagetc', 'tubecintre', 'tubeconique', 'helice']);
 
 /**
  * Géométrie d'une forme. Une forme dont le calcul échoue s'affiche en boîte plutôt que
@@ -68,7 +68,7 @@ export function edgesOf(shape: Shape): THREE.BufferGeometry {
   // on garde le cadre comme pour les formes rondes.
   if (shape.kind === 'filetage' || shape.kind === 'filetagetc' || shape.kind === 'engrenagetc' || shape.kind === 'tubeconique') return unitEdges('cylindre');
   // Tube cintré : le cadre de son encombrement.
-  if (shape.kind === 'tubecintre') return unitEdges('boite');
+  if (shape.kind === 'tubecintre' || shape.kind === 'helice') return unitEdges('boite');
   // Texte : le cadre, pas le contour de chaque lettre.
   if (shape.kind === 'texte') return unitEdges('boite');
   if (shape.kind === 'extrusion' || shape.kind === 'pivot') {

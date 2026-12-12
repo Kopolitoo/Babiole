@@ -7,7 +7,7 @@
  */
 import type { Shape, ShapeInit, ShapeKind, Vec3 } from './document';
 import { eulerFromMatrix, isRotated } from './rotation';
-import { normalizeSketch, profileBounds, sampleProfile, sketchProblem, type Point2 } from './profile';
+import { normalizeSketch, profileBounds, profileProblem, sampleProfile, sketchProblem, type Point2 } from './profile';
 import { shapeSpec } from './shapes';
 import type { ParamKey } from './shapeParams';
 import { decodePositions, encodePositions } from './meshData';
@@ -16,6 +16,7 @@ import { boundsOf } from './transform';
 import { policeOf, textAdvance, textBounds } from './text';
 import { roundToothTip } from './standards';
 import { tubeFootprint, tubeSectionOf } from './tubeCintre';
+import { helixBox, helixSection, helixSketchPoints } from './helix';
 
 const num = (params: Record<string, unknown>, key: string, fallback: number): number => {
   const v = typeof params[key] === 'string' ? Number(params[key]) : params[key];
@@ -98,6 +99,27 @@ function generatorShape(node: TcNode): LocalShape | null {
         box: { min: [box.minX, 0, -box.maxY], max: [box.maxX, h, -box.minY] },
         counts: { angle: Math.round(angle), ...(outer ? { exterieur: outer } : {}), ...(inner ? { interieur: inner } : {}) },
         lengths: { courbure: bend, entree: leadIn, sortie: leadOut, epaisseur: Math.min(wall, h / 2) },
+        zUp: true,
+      };
+    }
+    case '0zmvt87nK8h': {
+      // Hélice : esquisse (section) mise à la largeur d, balayée en hélice (voir helix.ts).
+      const tours = num(params, 'n', 2), r1 = num(params, 'r1', 10), r2 = num(params, 'r2', 2), pas = num(params, 't', 5), d = num(params, 'd', 3);
+      if (tours < 1 || Math.round(tours) !== tours || r1 < 0 || r2 < 0 || pas < 0 || d <= 0) return null;
+      const raw = helixSketchPoints(params.sketch, 1);
+      if (!raw || profileProblem(raw, 12)) return null;
+      const { min, max } = profileBounds(sampleProfile(raw, 12));
+      const profil = helixSketchPoints(params.sketch, d / Math.max(1e-6, max.x - min.x));
+      if (!profil) return null;
+      const helix = { tours, rayonBas: r1, rayonHaut: r2, pas, esquisse: d };
+      const box = helixBox(helix, helixSection(profil, d, 12));
+      return {
+        kind: 'helice',
+        // Repère y vers le haut : z du maillage → y, y du maillage → −z.
+        box: { min: [box.min[0], box.min[2], -box.max[1]], max: [box.max[0], box.max[2], -box.min[1]] },
+        counts: { tours },
+        lengths: { rayonbas: r1, rayonhaut: r2, pas, esquisse: d },
+        profil,
         zUp: true,
       };
     }
@@ -383,7 +405,7 @@ export function editableShape(node: TcNode, given: Mat4, positions?: () => Float
   if (local.kind === 'tore' && Math.max(...lengths) > 1.01 * Math.min(...lengths)) return null;
   // Tube cintré : Babiole recalcule longueur et largeur d'après les réglages ; étiré
   // inégalement, il ne serait plus le même.
-  if (local.kind === 'tubecintre' && Math.max(...lengths) > 1.001 * Math.min(...lengths)) return null;
+  if ((local.kind === 'tubecintre' || local.kind === 'helice') && Math.max(...lengths) > 1.001 * Math.min(...lengths)) return null;
   // Tube conique : rond vu de dessus (la hauteur peut être étirée).
   if (local.kind === 'tubeconique' && Math.abs(lengths[0] - lengths[2]) > 1e-3 * lengths[0]) return null;
   const det = bx[0] * (by[1] * bz[2] - by[2] * bz[1]) - bx[1] * (by[0] * bz[2] - by[2] * bz[0]) + bx[2] * (by[0] * bz[1] - by[1] * bz[0]);
@@ -411,7 +433,7 @@ export function editableShape(node: TcNode, given: Mat4, positions?: () => Float
   for (const [key, value] of Object.entries(local.lengths ?? {}) as [ParamKey, number][]) {
     // Pas d'un filetage : suit la longueur ; pas, jeu et alésage d'un engrenage : le diamètre.
     const scale = local.kind === 'filetagetc' && key === 'pas' ? lengths[1]
-      : key === 'sommet' || key === 'bas' || key === 'epaisseur' || local.kind === 'engrenagetc' || local.kind === 'tubecintre' || local.kind === 'tubeconique' ? flat : least;
+      : key === 'sommet' || key === 'bas' || key === 'epaisseur' || local.kind === 'engrenagetc' || local.kind === 'tubecintre' || local.kind === 'tubeconique' || local.kind === 'helice' ? flat : least;
     parametres[key] = round(value * scale);
   }
   // Filetage étiré en hauteur : le pas suit la hauteur mais la profondeur du filet suit le

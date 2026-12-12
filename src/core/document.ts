@@ -32,6 +32,8 @@ export type ShapeKind =
   | 'tubecintre'
   /** Tube conique : diamètres de base et du haut, paroi. */
   | 'tubeconique'
+  /** Hélice : esquisse (la section, voir `profil`) balayée le long d'une hélice (`helix.ts`). */
+  | 'helice'
   /** Texte en relief (polices Droid, comme Tinkercad), voir `texte`. */
   | 'texte'
   | 'demicylindre'
@@ -103,11 +105,11 @@ export interface Shape {
    * Propriétés de la forme (voir shapeParams.ts) : rayon et étapes d'une boîte, côtés,
    * biseau et segments d'un cylindre… Absentes = forme habituelle.
    */
-  /** Extrusion : contour en mm (vu de dessus) ; pivot : profil vu de côté (axe en x = 0). Absent = profil de départ. */
+  /** Extrusion : contour en mm (vu de dessus) ; pivot : profil vu de côté (axe en x = 0) ; hélice : section (x = 0 sur le rayon). Absent = profil de départ. */
   profil?: Point2[];
   /** Texte : les lettres écrites (absent = « Texte »). La taille étire le texte écrit. */
   texte?: string;
-  parametres?: Partial<Record<'rayon' | 'etapes' | 'cotes' | 'biseau' | 'segments' | 'sommet' | 'epaisseur' | 'plat' | 'bords' | 'dents' | 'alesage' | 'module' | 'taille' | 'jeu' | 'qualite' | 'echellehaut' | 'echellebas' | 'torsion' | 'debut' | 'balayage' | 'bas' | 'police' | 'pas' | 'profondeur' | 'courbure' | 'angle' | 'entree' | 'sortie' | 'exterieur' | 'interieur', number>>;
+  parametres?: Partial<Record<'rayon' | 'etapes' | 'cotes' | 'biseau' | 'segments' | 'sommet' | 'epaisseur' | 'plat' | 'bords' | 'dents' | 'alesage' | 'module' | 'taille' | 'jeu' | 'qualite' | 'echellehaut' | 'echellebas' | 'torsion' | 'debut' | 'balayage' | 'bas' | 'police' | 'pas' | 'profondeur' | 'courbure' | 'angle' | 'entree' | 'sortie' | 'exterieur' | 'interieur' | 'tours' | 'rayonbas' | 'rayonhaut' | 'esquisse', number>>;
 }
 
 export type ShapeInit = Omit<Shape, 'id'>;

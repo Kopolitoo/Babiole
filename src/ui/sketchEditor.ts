@@ -3,7 +3,7 @@ import type { Editor, Feedback } from '../core/editor';
 import type { Shape } from '../core/document';
 import type { SketchOp } from '../core/parser';
 import { cleanPoint, defaultProfile, normalizeSketch, pointHandles, profileBounds, sampleProfile, sketchProblem, type Point2, type ProfileKind, type Vec2 } from '../core/profile';
-import { paramValue } from '../core/shapeParams';
+import { paramValue, withStandardSize } from '../core/shapeParams';
 import { geometryOf } from '../view/shapeGeometry';
 import type { Actions } from './actions';
 import { phraseButton } from './buttons';
@@ -207,8 +207,9 @@ export class SketchEditor {
 
   private show(shape: Shape): Feedback {
     this.shape = shape;
-    this.points = (shape.profil ?? defaultProfile(this.kind)).map((p) => ({ ...p }));
-    this.title.textContent = this.kind === 'pivot' ? 'Esquisse du pivot (profil à droite de l’axe vert)' : 'Esquisse de l’extrusion';
+    this.points = this.startPoints().map((p) => ({ ...p }));
+    this.title.textContent = this.kind === 'pivot' ? 'Esquisse du pivot (profil à droite de l’axe vert)'
+      : this.kind === 'helice' ? 'Section de l’hélice (axe vert : rayon de l’hélice, extérieur à droite)' : 'Esquisse de l’extrusion';
     this.selected = null;
     this.mode = 'modifier';
     this.past = [];
@@ -220,7 +221,22 @@ export class SketchEditor {
   }
 
   private get kind(): ProfileKind {
-    return this.shape?.kind === 'pivot' ? 'pivot' : 'extrusion';
+    return this.shape?.kind === 'pivot' ? 'pivot' : this.shape?.kind === 'helice' ? 'helice' : 'extrusion';
+  }
+
+  /**
+   * Points montrés à l'ouverture. Hélice : la section à sa vraie taille (mise à l'échelle du
+   * diamètre de l'esquisse, comme dans la forme).
+   */
+  private startPoints(): Point2[] {
+    const points = (this.shape?.profil ?? defaultProfile(this.kind)).map((p) => ({ ...p }));
+    if (this.kind !== 'helice' || !this.shape) return points;
+    const { min, max } = profileBounds(sampleProfile(points, paramValue(this.shape, 'qualite')));
+    const s = paramValue(this.shape, 'esquisse') / Math.max(1e-6, max.x - min.x);
+    if (Math.abs(s - 1) < 1e-6) return points;
+    const r = (v: number) => Math.round(v * s * 1000) / 1000 + 0;
+    const scale = (v?: Vec2) => (v ? { x: r(v.x), y: r(v.y) } : undefined);
+    return points.map((p) => cleanPoint({ ...p, x: r(p.x), y: r(p.y), entree: scale(p.entree), sortie: scale(p.sortie) }));
   }
 
   private close(): void {
@@ -230,7 +246,7 @@ export class SketchEditor {
   }
 
   private finish(): Feedback {
-    const before = this.shape?.profil ?? defaultProfile(this.kind);
+    const before = this.startPoints();
     if (JSON.stringify(before.map(cleanPoint)) === JSON.stringify(this.points.map(cleanPoint))) {
       this.close();
       return { ok: true, message: 'Esquisse fermée, rien n’a changé' };
@@ -579,7 +595,9 @@ export class SketchEditor {
     mesh.visible = valid;
     if (valid) {
       const { profil, size } = normalizeSketch(this.kind, this.points, quality);
-      const temp: Shape = { ...this.shape, profil, size: { ...this.shape.size, ...size } };
+      const temp: Shape = this.kind === 'helice'
+        ? withStandardSize({ ...this.shape, profil, parametres: { ...this.shape.parametres, esquisse: size.x } })
+        : { ...this.shape, profil, size: { ...this.shape.size, ...size } };
       mesh.geometry = geometryOf(temp);
       mesh.scale.set(temp.size.x, temp.size.y, temp.size.z);
       (mesh.material as THREE.MeshStandardMaterial).color.set(this.shape.color);

@@ -198,7 +198,7 @@ export class Inspector {
     if (single) this.solid.style.setProperty('--shape-color', single.color);
     else this.solid.style.removeProperty('--shape-color');
     this.refreshParams(shapes);
-    this.sketchButton.hidden = !(single && (single.kind === 'extrusion' || single.kind === 'pivot' || single.kind === 'texte'));
+    this.sketchButton.hidden = !(single && (single.kind === 'extrusion' || single.kind === 'pivot' || single.kind === 'helice' || single.kind === 'texte'));
     this.sketchButton.querySelector('.text')!.textContent = single?.kind === 'texte' ? 'Modifier le texte' : 'Modifier l’esquisse';
     this.textRow.hidden = single?.kind !== 'texte';
     if (single?.kind === 'texte' && document.activeElement !== this.textInput) this.textInput.value = single.texte ?? DEFAULT_TEXT;
