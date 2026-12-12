@@ -42,7 +42,18 @@ namespace Babiole
         {
             phbmp = IntPtr.Zero;
             pdwAlpha = WTSAT_ARGB;
-            byte[] png = LireApercu();
+            byte[] png;
+            try
+            {
+                png = LireApercu();
+            }
+            finally
+            {
+                // On rend le flux tout de suite : l'Explorateur ferme le fichier et Babiole
+                // peut le remplacer à l'enregistrement suivant.
+                if (flux != null) Marshal.ReleaseComObject(flux);
+                flux = null;
+            }
             if (png == null) throw new COMException("Pas d'aperçu", unchecked((int)0x80004005));
             using (var source = new Bitmap(new MemoryStream(png)))
             using (var image = new Bitmap((int)cx, (int)cx, PixelFormat.Format32bppArgb))

@@ -49,7 +49,12 @@ function nomSur(nom: string | null): string | null {
 /** Tous les designs du dossier : nom de fichier et contenu (texte JSON). */
 async function lireDossier(dossier: string): Promise<{ fichier: string; contenu: string }[]> {
   await mkdir(dossier, { recursive: true });
-  const noms = (await readdir(dossier)).filter((n) => /\.babiole$/i.test(n));
+  const tous = await readdir(dossier);
+  // Restes d'un enregistrement interrompu par un autre processus que celui-ci : effacés.
+  for (const reste of tous.filter((n) => /^\..*\.babiole\.\d+\.tmp$/i.test(n) && !n.endsWith(`.${process.pid}.tmp`))) {
+    await rm(join(dossier, reste), { force: true }).catch(() => undefined);
+  }
+  const noms = tous.filter((n) => /\.babiole$/i.test(n));
   const designs: { fichier: string; contenu: string }[] = [];
   for (const fichier of noms) {
     try {
@@ -65,8 +70,39 @@ async function lireDossier(dossier: string): Promise<{ fichier: string; contenu:
 async function ecrireDesign(dossier: string, fichier: string, contenu: string): Promise<void> {
   await mkdir(dossier, { recursive: true });
   const temporaire = join(dossier, `.${fichier}.${process.pid}.tmp`);
+  const cible = join(dossier, fichier);
   await writeFile(temporaire, contenu);
-  await rename(temporaire, join(dossier, fichier));
+  try {
+    await renommerAvecReprise(temporaire, cible);
+  } catch (erreur) {
+    // Toujours bloqué : on écrit directement dans le fichier, s'il se laisse écrire.
+    try {
+      await writeFile(cible, contenu);
+    } catch {
+      await rm(temporaire, { force: true });
+      throw erreur;
+    }
+    await rm(temporaire, { force: true });
+  }
+}
+
+const BLOCAGES = new Set(['EPERM', 'EBUSY', 'EACCES']);
+
+/**
+ * Renommage qui réessaie quelques secondes : sous Windows, l'Explorateur (vignette),
+ * l'indexation ou l'antivirus ouvrent brièvement le fichier et bloquent son remplacement.
+ */
+export async function renommerAvecReprise(de: string, vers: string, essais = 12): Promise<void> {
+  for (let essai = 0; ; essai++) {
+    try {
+      await rename(de, vers);
+      return;
+    } catch (erreur) {
+      const code = (erreur as NodeJS.ErrnoException).code ?? '';
+      if (!BLOCAGES.has(code) || essai >= essais - 1) throw erreur;
+      await new Promise((fin) => setTimeout(fin, Math.min(50 * 2 ** essai, 500)));
+    }
+  }
 }
 
 /** Corbeille de Windows (récupérable) ; ailleurs, sous-dossier « Supprimés ». */
@@ -217,7 +253,7 @@ export async function bibliotheque(req: IncomingMessage, res: ServerResponse): P
       const a = nomSur(de ?? null);
       const b = nomSur(vers ?? null);
       if (!a || !b) return json(res, { erreur: 'nom de fichier refusé' }, 400);
-      await rename(join(reglages.dossier, a), join(reglages.dossier, b));
+      await renommerAvecReprise(join(reglages.dossier, a), join(reglages.dossier, b));
       return json(res, { fichier: b });
     }
     if (req.method === 'POST' && route === '/reglages') {

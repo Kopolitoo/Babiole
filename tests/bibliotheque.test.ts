@@ -74,3 +74,17 @@ describe('bibliothèque de designs sur le disque', () => {
     expect(((await call('GET', '/')).data.designs as unknown[]).length).toBe(2);
   });
 });
+
+describe('renommage repris', () => {
+  it('remplace le fichier, et renonce tout de suite si la source manque', async () => {
+    const { renommerAvecReprise } = await import('../serveur/bibliotheque');
+    const de = join(racine, 'a.tmp'), vers = join(racine, 'a.babiole');
+    writeFileSync(vers, 'ancien');
+    writeFileSync(de, 'nouveau');
+    await renommerAvecReprise(de, vers);
+    expect(readFileSync(vers, 'utf8')).toBe('nouveau');
+    const debut = Date.now();
+    await expect(renommerAvecReprise(join(racine, 'absent'), vers)).rejects.toThrow();
+    expect(Date.now() - debut).toBeLessThan(200);
+  });
+});
