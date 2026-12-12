@@ -10,7 +10,7 @@ import { TUBE_SECTIONS, tubeSize } from './tubeCintre';
 import { DEFAULT_HELIX_PROFILE, helixSection, helixSize } from './helix';
 import type { Point2 } from './profile';
 
-export type ParamKey = 'rayon' | 'etapes' | 'cotes' | 'biseau' | 'segments' | 'sommet' | 'epaisseur' | 'plat' | 'bords' | 'dents' | 'alesage' | 'module' | 'taille' | 'jeu' | 'qualite' | 'echellehaut' | 'echellebas' | 'torsion' | 'debut' | 'balayage' | 'bas' | 'police' | 'pas' | 'profondeur' | 'courbure' | 'angle' | 'entree' | 'sortie' | 'exterieur' | 'interieur' | 'tours' | 'rayonbas' | 'rayonhaut' | 'esquisse';
+export type ParamKey = 'rayon' | 'etapes' | 'cotes' | 'biseau' | 'segments' | 'sommet' | 'epaisseur' | 'plat' | 'bords' | 'dents' | 'alesage' | 'module' | 'taille' | 'jeu' | 'qualite' | 'echellehaut' | 'echellebas' | 'torsion' | 'debut' | 'balayage' | 'bas' | 'police' | 'pas' | 'profondeur' | 'courbure' | 'angle' | 'entree' | 'sortie' | 'exterieur' | 'interieur' | 'tours' | 'rayonbas' | 'rayonhaut' | 'esquisse' | 'pointe';
 
 export interface ParamSpec {
   key: ParamKey;
@@ -128,6 +128,8 @@ export const SHAPE_PARAMS: Partial<Record<ShapeKind, ParamSpec[]>> = {
     { ...length('rayonhaut', 'Rayon supérieur', () => 500), value: 2 },
     { ...length('pas', 'Séparation (montée par tour)', () => 500), value: 5 },
     { ...length('esquisse', 'Diamètre de l\'esquisse', () => 500), value: 3, min: 0.1, step: 0.1, bigStep: 1 },
+    // Échelle de la section à la fin (100 % : inchangée ; moins : corne en pointe).
+    { ...count('pointe', 'Section à la fin (%)', 100, 0, 400), step: 5, bigStep: 25 },
     count('cotes', 'Côtés par tour', 48, 6, 240),
     count('qualite', 'Qualité (courbes)', 12, 1, 48),
   ],
@@ -210,6 +212,7 @@ export const PARAM_WORDS: Record<string, ParamKey> = {
   spires: 'tours',
   separation: 'pas',
   esquisse: 'esquisse',
+  pointe: 'pointe',
   caracteres: 'police',
 };
 
@@ -275,5 +278,5 @@ export function paramText(spec: ParamSpec, value: number): string {
 /** Réglages d'une hélice. */
 export function helixOf(shape: Pick<Shape, 'kind' | 'size' | 'parametres'>) {
   const value = (key: ParamKey) => paramValue(shape, key);
-  return { tours: value('tours'), rayonBas: value('rayonbas'), rayonHaut: value('rayonhaut'), pas: value('pas'), esquisse: value('esquisse') };
+  return { tours: value('tours'), rayonBas: value('rayonbas'), rayonHaut: value('rayonhaut'), pas: value('pas'), esquisse: value('esquisse'), pointe: value('pointe') / 100 };
 }

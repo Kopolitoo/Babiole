@@ -174,11 +174,13 @@ Déjà fait :
    - [x] Générateurs de Tinkercad, premiers repris (rangée « Générateurs Tinkercad » de la
      bibliothèque) : engrenage à dents rondes, tige filetée libre, tube cintré (section ronde
      ou carrée, coude, entrée et sortie), tube conique, hélice (section dessinée dans l'écran
-     d'esquisse, touche K) ; ceux des designs Tinkercad (et leurs
+     d'esquisse, touche K, section qui peut s'affiner jusqu'au bout comme la corne en spirale) ;
+     anneaux, engrenages droits, cames, doubles cônes et dômes deviennent des tores, engrenages,
+     extrusions, pivots et demi-sphères modifiables ; ceux des designs Tinkercad (et leurs
      sphères et œufs, devenus paraboloïdes) deviennent modifiables.
    - [x] Menu en haut de la bibliothèque pour choisir le groupe de formes (formes de base,
      générateurs Babiole, générateurs Tinkercad, toutes) ; Maj+B passe au groupe suivant.
-   - [ ] Autres générateurs de Tinkercad : dôme, double cône, ressort…
+   - [ ] Derniers générateurs de Tinkercad : ressort, banane, engrenages conique et couronne, plaque à picots.
    - [x] Générateurs Babiole aux normes métriques : engrenage (module ISO 54, développante 20°, dents, alésage) et tige filetée (M1,6 à M36, gros pas et pas fins, profil ISO 68, jeu pour l'impression).
    - [x] Extrusion d'un profil : éditeur d'esquisse plein écran (grille aimantée, Plume, Modifier, points anguleux ou lissés, aperçu 3D), hauteur, qualité, échelles haut et base, torsion.
    - [x] Pivot : la même esquisse, vue de côté, tournée autour de l'axe vertical (début, balayage, côtés, qualité).

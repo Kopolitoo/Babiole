@@ -14,7 +14,7 @@ import { decodePositions, encodePositions } from './meshData';
 import { IDENTITY, multiply, type Mat4, type TcDesignFile, type TcNode } from './tinkercad';
 import { boundsOf } from './transform';
 import { policeOf, textAdvance, textBounds } from './text';
-import { roundToothTip } from './standards';
+import { GEAR_MODULES, gearOuterDiameter, roundToothTip } from './standards';
 import { tubeFootprint, tubeSectionOf } from './tubeCintre';
 import { helixBox, helixSection, helixSketchPoints } from './helix';
 
@@ -47,6 +47,8 @@ interface LocalShape {
   texte?: string;
   /** Ancien générateur : maillage en Z vers le haut (et non Y comme les formes de base). */
   zUp?: boolean;
+  /** Ancien générateur : quart de tour… autour de son axe vertical (radians) pour caler la forme Babiole. */
+  turn?: number;
 }
 
 /**
@@ -102,8 +104,12 @@ function generatorShape(node: TcNode): LocalShape | null {
         zUp: true,
       };
     }
-    case '0zmvt87nK8h': {
-      // Hélice : esquisse (section) mise à la largeur d, balayée en hélice (voir helix.ts).
+    case '0zmvt87nK8h':
+    case 'hkItnwQsNLU': {
+      // Hélice (et corne en spirale, dont la section finit à l'échelle « tip ») : esquisse
+      // (section) mise à la largeur d, balayée en hélice (voir helix.ts).
+      const pointe = Math.round(num(params, 'tip', 1) * 100);
+      if (pointe < 0 || pointe > 400) return null;
       const tours = num(params, 'n', 2), r1 = num(params, 'r1', 10), r2 = num(params, 'r2', 2), pas = num(params, 't', 5), d = num(params, 'd', 3);
       if (tours < 1 || Math.round(tours) !== tours || r1 < 0 || r2 < 0 || pas < 0 || d <= 0) return null;
       const raw = helixSketchPoints(params.sketch, 1);
@@ -111,15 +117,65 @@ function generatorShape(node: TcNode): LocalShape | null {
       const { min, max } = profileBounds(sampleProfile(raw, 12));
       const profil = helixSketchPoints(params.sketch, d / Math.max(1e-6, max.x - min.x));
       if (!profil) return null;
-      const helix = { tours, rayonBas: r1, rayonHaut: r2, pas, esquisse: d };
+      const helix = { tours, rayonBas: r1, rayonHaut: r2, pas, esquisse: d, pointe: pointe / 100 };
       const box = helixBox(helix, helixSection(profil, d, 12));
       return {
         kind: 'helice',
         // Repère y vers le haut : z du maillage → y, y du maillage → −z.
         box: { min: [box.min[0], box.min[2], -box.max[1]], max: [box.max[0], box.max[2], -box.min[1]] },
-        counts: { tours },
+        counts: { tours, ...(pointe !== 100 ? { pointe } : {}) },
         lengths: { rayonbas: r1, rayonhaut: r2, pas, esquisse: d },
         profil,
+        zUp: true,
+      };
+    }
+    case '5w48mpyyUdO': {
+      // Dôme : demi-sphère de rayon thickness / 2 + radius (seul l'angle de 90° est repris).
+      const r = num(params, 'thickness', 20) / 2 + num(params, 'radius', 0);
+      if (num(params, 'angle', 90) !== 90 || r <= 0) return null;
+      return { kind: 'demisphere', box: centered(2 * r, r, 2 * r), zUp: true };
+    }
+    case 'j45mOqvd6j4': {
+      // Anneau fin : un tore de rayon extérieur r2 et de tube r1.
+      const r2 = num(params, 'r2', 70), r1 = num(params, 'r1', 3);
+      if (r1 <= 0 || r2 <= r1) return null;
+      return {
+        kind: 'tore',
+        box: centered(2 * r2, 2 * r1, 2 * r2),
+        counts: { cotes: sides(num(params, 'step2', 64)), etapes: Math.min(64, Math.max(3, Math.round(num(params, 'step1', 64)))) },
+        zUp: true,
+      };
+    }
+    case 'ccmirIlxE8s': {
+      // Engrenage droit (module, dents, angle de pression 20°) : l'engrenage Babiole aux normes,
+      // 20 mm de haut, sans alésage.
+      const module = GEAR_MODULES.findIndex((g) => Math.abs(g.module - num(params, 'module', 1)) < 1e-9);
+      const teeth = Math.round(num(params, 'nTeeth', 18));
+      if (module < 0 || num(params, 'pitchAngle', 20) !== 20 || teeth < 6 || teeth > 150) return null;
+      const d = gearOuterDiameter(GEAR_MODULES[module].module, teeth);
+      // Tinkercad met un creux (et non une dent) sur l'axe x : demi-pas de décalage.
+      return { kind: 'engrenage', box: centered(d, 20, d), counts: { module, dents: teeth, alesage: 0 }, zUp: true, turn: Math.PI / teeth };
+    }
+    case 'b18gpbq5Llk': {
+      // Came : enveloppe d'un cercle r1 (au centre) et d'un cercle r2 à la distance « length »,
+      // extrudée sur 20 mm.
+      const r1 = num(params, 'r1', 15), r2 = num(params, 'r2', 10), length = num(params, 'length', 20);
+      if (r1 <= 0 || r2 <= 0 || length <= Math.abs(r1 - r2)) return null;
+      const profil = camProfile(r1, r2, length);
+      const { min, max } = profileBounds(sampleProfile(profil, 12));
+      return { kind: 'extrusion', box: { min: [min.x, 0, -max.y], max: [max.x, 20, -min.y] }, profil: normalizeSketch('extrusion', profil, 12).profil, zUp: true };
+    }
+    case '3nFea92ElrR': {
+      // Double cône : rayon (identique en x et y), pointes en haut et en bas, tourné autour de l'axe.
+      const a = num(params, 'radius_a', 10), b = num(params, 'radius_b', 10), top = num(params, 'top_height', 10), bottom = num(params, 'bottom_height', -10);
+      if (a <= 0 || Math.abs(a - b) > 1e-9 || top <= bottom || top < 0 || bottom > 0) return null;
+      const points: Point2[] = [{ x: 0, y: bottom }, { x: a, y: 0 }, { x: 0, y: top }].filter((p, i) => i === 1 || p.y !== 0);
+      if (points.length < 3) return null;
+      return {
+        kind: 'pivot',
+        box: { min: [-a, bottom, -a], max: [a, top, a] },
+        counts: { cotes: sides(num(params, 'numberOfPoints', 32)) },
+        profil: normalizeSketch('pivot', points, 12).profil,
         zUp: true,
       };
     }
@@ -147,6 +203,38 @@ function generatorShape(node: TcNode): LocalShape | null {
     default:
       return null;
   }
+}
+
+/**
+ * Contour d'une came (vu de dessus) : grand cercle r1 en (0, 0), petit cercle r2 en (0, L),
+ * reliés par leurs tangentes extérieures. Arcs en courbes de Bézier (au plus 90° chacune).
+ */
+function camProfile(r1: number, r2: number, length: number): Point2[] {
+  const alpha = Math.asin((r1 - r2) / length);
+  const round = (v: number) => Math.round(v * 10000) / 10000 + 0;
+  const out: Point2[] = [];
+  // Arc de centre (cx, cy), rayon r, de a0 à a1 (sens direct), points avec poignées.
+  const arc = (cy: number, r: number, a0: number, a1: number) => {
+    const n = Math.max(1, Math.ceil((a1 - a0) / (Math.PI / 2) - 1e-9));
+    const step = (a1 - a0) / n;
+    const k = (4 / 3) * Math.tan(step / 4) * r;
+    for (let i = 0; i <= n; i++) {
+      const a = a0 + i * step;
+      const t = { x: -Math.sin(a), y: Math.cos(a) };
+      out.push({
+        x: round(r * Math.cos(a)),
+        y: round(cy + r * Math.sin(a)),
+        lisse: true,
+        libre: true,
+        // Aux bouts de l'arc, la poignée côté tangente droite est nulle (côté droit).
+        entree: i === 0 ? { x: 0, y: 0 } : { x: round(-k * t.x), y: round(-k * t.y) },
+        sortie: i === n ? { x: 0, y: 0 } : { x: round(k * t.x), y: round(k * t.y) },
+      });
+    }
+  };
+  arc(0, r1, Math.PI - alpha, 2 * Math.PI + alpha);
+  arc(length, r2, alpha, Math.PI - alpha);
+  return out;
 }
 
 /** Passage du repère des formes de base (y vers le haut) à celui des anciens générateurs (z vers le haut). */
@@ -386,7 +474,8 @@ const dot = (a: number[], b: number[]) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2
 export function editableShape(node: TcNode, given: Mat4, positions?: () => Float32Array | null): ShapeInit | null {
   const local = localShape(node, positions);
   if (!local) return null;
-  const world = local.zUp ? multiply(given, Y_UP_TO_Z_UP) : given;
+  const turned = local.turn ? multiply(given, [Math.cos(local.turn), Math.sin(local.turn), 0, 0, -Math.sin(local.turn), Math.cos(local.turn), 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]) : given;
+  const world = local.zUp ? multiply(turned, Y_UP_TO_Z_UP) : turned;
   const round = (v: number) => Math.round(v * 1000) / 1000;
   const cols = [0, 1, 2].map((c) => world.slice(c * 4, c * 4 + 3));
   const lengths = cols.map((c) => Math.hypot(...c));

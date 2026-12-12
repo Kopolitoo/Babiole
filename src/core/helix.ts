@@ -19,6 +19,8 @@ export interface Helix {
   pas: number;
   /** Largeur de l'esquisse une fois posée (« diamètre de l'esquisse »). */
   esquisse: number;
+  /** Échelle de la section à la fin de l'hélice (1 = inchangée ; « tip » de la corne en spirale). */
+  pointe?: number;
 }
 
 /** Section de départ : un cercle de 3 mm de diamètre centré sur le rayon de l'hélice. */
@@ -35,8 +37,10 @@ export function helixSection(profil: readonly Point2[], esquisse: number, qualit
 /** Point de l'hélice : angle θ (radians, de 0 à 2π × tours), décalage u, v de la section. */
 export function helixPoint(h: Helix, theta: number, u: number, v: number): [number, number, number] {
   const total = 2 * Math.PI * Math.max(1e-6, h.tours);
-  const radius = h.rayonBas + ((h.rayonHaut - h.rayonBas) * theta) / total + u;
-  return [radius * Math.cos(theta), -radius * Math.sin(theta), (h.pas * theta) / (2 * Math.PI) + v];
+  // Section réduite (ou agrandie) régulièrement jusqu'à l'échelle « pointe » à la fin.
+  const scale = 1 + ((h.pointe ?? 1) - 1) * (theta / total);
+  const radius = h.rayonBas + ((h.rayonHaut - h.rayonBas) * theta) / total + u * scale;
+  return [radius * Math.cos(theta), -radius * Math.sin(theta), (h.pas * theta) / (2 * Math.PI) + v * scale];
 }
 
 export interface HelixBox {
@@ -47,18 +51,20 @@ export interface HelixBox {
 /** Encombrement (mm) : bords intérieur et extérieur de la section tout au long de l'hélice. */
 export function helixBox(h: Helix, section: readonly Point2[]): HelixBox {
   const { min: smin, max: smax } = profileBounds(section);
-  const min: [number, number, number] = [Infinity, Infinity, smin.y];
-  const max: [number, number, number] = [-Infinity, -Infinity, h.pas * h.tours + smax.y];
+  const min: [number, number, number] = [Infinity, Infinity, Infinity];
+  const max: [number, number, number] = [-Infinity, -Infinity, -Infinity];
   const steps = Math.max(8, Math.ceil(720 * h.tours));
   const total = 2 * Math.PI * h.tours;
   for (let i = 0; i <= steps; i++) {
     const theta = (total * i) / steps;
     for (const u of [smin.x, smax.x]) {
-      const [x, y] = helixPoint(h, theta, u, 0);
-      min[0] = Math.min(min[0], x);
-      min[1] = Math.min(min[1], y);
-      max[0] = Math.max(max[0], x);
-      max[1] = Math.max(max[1], y);
+      for (const v of [smin.y, smax.y]) {
+        const p = helixPoint(h, theta, u, v);
+        for (let k = 0; k < 3; k++) {
+          min[k] = Math.min(min[k], p[k]);
+          max[k] = Math.max(max[k], p[k]);
+        }
+      }
     }
   }
   const round = (n: number) => Math.round(n * 1000) / 1000 + 0;

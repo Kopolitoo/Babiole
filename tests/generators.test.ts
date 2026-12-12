@@ -136,6 +136,26 @@ describe('hélice', () => {
   });
 });
 
+describe('derniers générateurs Tinkercad', () => {
+  it('anneau, engrenage droit, came, double cône et dôme deviennent des formes Babiole', () => {
+    expect(editableShape(gen('j45mOqvd6j4', { r2: 43, step2: 64, r1: 3, step1: 64 }), IDENTITY)).toMatchObject({ kind: 'tore', size: { x: 86, y: 86, z: 6 }, position: { z: 0 }, parametres: { cotes: 64, etapes: 64 } });
+    const gear = editableShape(gen('ccmirIlxE8s', { module: 1, nTeeth: 18, pitchAngle: 20 }), IDENTITY)!;
+    expect(gear).toMatchObject({ kind: 'engrenage', size: { x: 20, y: 20, z: 20 }, parametres: { dents: 18, alesage: 0 } });
+    // Un creux sur l'axe x, comme Tinkercad : demi-pas (10°) de rotation.
+    expect(gear.rotation?.z).toBeCloseTo(10, 3);
+    expect(editableShape(gen('ccmirIlxE8s', { module: 1.1, nTeeth: 18, pitchAngle: 20 }), IDENTITY)).toBeNull();
+    // Came : maillage x −15…15, y −15…30, 20 de haut.
+    const cam = editableShape(gen('b18gpbq5Llk', { r1: 15, r2: 10, length: 20 }), IDENTITY)!;
+    expect(cam.kind).toBe('extrusion');
+    expect(cam.size.x).toBeCloseTo(30, 0);
+    expect(cam.size.y).toBeCloseTo(45, 0);
+    expect(cam.position.y).toBeCloseTo(7.5, 1);
+    expect(editableShape(gen('3nFea92ElrR', { numberOfPoints: 330, radius_a: 38, radius_b: 38, top_height: 38, bottom_height: -38 }), IDENTITY))
+      .toMatchObject({ kind: 'pivot', size: { x: 76, y: 76, z: 76 }, position: { z: -38 } });
+    expect(editableShape(gen('5w48mpyyUdO', { angle: 90, steps: 40, radius: 0.1, thickness: 20.7 }), IDENTITY)).toMatchObject({ kind: 'demisphere', size: { x: 20.9, y: 20.9, z: 10.45 } });
+  });
+});
+
 describe('groupes de la bibliothèque', () => {
   it('phrases du menu et de Maj+B', async () => {
     const { parse } = await import('../src/core/parser');
