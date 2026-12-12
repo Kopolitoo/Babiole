@@ -1,19 +1,15 @@
 import * as THREE from 'three';
 import { buildItems, csgTree, pieceItemsOf, type CsgNode, type ItemSource, type RenderItem, type TcDesignFile, type ViewerMode } from '../core/tinkercad';
 import { evaluateCsg } from './tinkercadCsg';
+import { decodePositions } from '../core/meshData';
 import { presetGeometry } from './tinkercadPrimitives';
 
 const HOLE_COLOR = '#9aa4b1';
 
-function decodePositions(base64: string): Float32Array {
-  const binary = atob(base64);
-  const bytes = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-  return new Float32Array(bytes.buffer);
-}
-
 export interface DesignObject {
   object: THREE.Group;
+  /** Un groupe par objet de premier niveau, dans l'ordre : le numéro affiché est l'indice + 1. */
+  objects: THREE.Group[];
   /** Se termine quand les groupes à calculer sont prêts ; donne le nombre de pièces ignorées. */
   ready: Promise<{ computed: number; ignored: number; failed: number }>;
 }
@@ -23,6 +19,19 @@ export function buildDesignObject(design: TcDesignFile, mode: ViewerMode): Desig
   const group = new THREE.Group();
   group.name = `tinkercad:${design.id}`;
   const meshCache = new Map<string, THREE.BufferGeometry>();
+  const objects = new Map<string, THREE.Group>();
+  const objectOf = (topId: string, label: string): THREE.Group => {
+    let object = objects.get(topId);
+    if (!object) {
+      object = new THREE.Group();
+      object.userData.objectNumber = objects.size + 1;
+      object.userData.label = label;
+      object.userData.topId = topId;
+      objects.set(topId, object);
+      group.add(object);
+    }
+    return object;
+  };
 
   const geometryOf = (source: ItemSource | null): THREE.BufferGeometry | null => {
     if (!source) return null;
@@ -55,7 +64,8 @@ export function buildDesignObject(design: TcDesignFile, mode: ViewerMode): Desig
     mesh.matrixAutoUpdate = false;
     mesh.matrix.copy(matrix);
     mesh.userData.label = item.label;
-    group.add(mesh);
+    mesh.userData.hole = item.hole;
+    objectOf(item.topId, item.label).add(mesh);
   };
 
   const addItem = (item: RenderItem) => {
@@ -66,7 +76,7 @@ export function buildDesignObject(design: TcDesignFile, mode: ViewerMode): Desig
       const marker = new THREE.Mesh(new THREE.OctahedronGeometry(3), new THREE.MeshBasicMaterial({ color: '#ff3b30', wireframe: true }));
       marker.applyMatrix4(matrix);
       marker.userData.label = item.label;
-      group.add(marker);
+      objectOf(item.topId, item.label).add(marker);
       return;
     }
     addMesh(geometry, item, matrix);
@@ -74,6 +84,7 @@ export function buildDesignObject(design: TcDesignFile, mode: ViewerMode): Desig
 
   const pending: Promise<{ ignored: number; failed: boolean }>[] = [];
   for (const item of buildItems(design, mode)) {
+    objectOf(item.topId, item.label); // garde l'ordre des objets même si le calcul finit plus tard
     if (item.source.type !== 'csg') {
       addItem(item);
       continue;
@@ -102,7 +113,7 @@ export function buildDesignObject(design: TcDesignFile, mode: ViewerMode): Desig
     ignored: results.reduce((n, r) => n + r.ignored, 0),
     failed: results.filter((r) => r.failed).length,
   }));
-  return { object: group, ready };
+  return { object: group, objects: [...objects.values()], ready };
 }
 
 export function disposeObject(object: THREE.Object3D): void {
