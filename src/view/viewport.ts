@@ -55,6 +55,20 @@ export class Viewport implements CameraControl {
   onHandle: ((phrase: string) => void) | null = null;
   /** Forme en cours de pose (glisser-déposer depuis la bibliothèque, ou « placer cube »). */
   private placement: { shape: ShapeInit; phrase: string; ghost: THREE.Object3D; at: Vec3 | null; rotation: Vec3 | null } | null = null;
+  /** Face visée pendant la pose, éclairée pour montrer où la forme va se coller. */
+  private readonly faceLight = new THREE.Mesh(
+    new THREE.BufferGeometry(),
+    new THREE.MeshBasicMaterial({
+      color: '#ffe14d', transparent: true, opacity: 0.6, side: THREE.DoubleSide, depthWrite: false,
+      polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+    }),
+  );
+  /** Contour de la face éclairée, pour la distinguer même sur une forme jaune. */
+  private readonly faceOutline = new THREE.LineSegments(
+    new THREE.BufferGeometry(),
+    new THREE.LineBasicMaterial({ color: '#1f5bd6', depthTest: false, transparent: true }),
+  );
+  private faceLightKey = '';
 
   /**
    * @param onPick appelé quand l'utilisateur vise une forme (ou le vide, avec null).
@@ -107,7 +121,10 @@ export class Viewport implements CameraControl {
       this.followPointer(e.clientX, e.clientY);
     });
     container.addEventListener('dragleave', (e) => {
-      if (this.placement && !container.contains(e.relatedTarget as Node | null)) this.placement.ghost.visible = false;
+      if (this.placement && !container.contains(e.relatedTarget as Node | null)) {
+        this.placement.ghost.visible = false;
+        this.faceLight.visible = false;
+      }
     });
     container.addEventListener('drop', (e) => {
       if (!this.placement) return;
@@ -381,6 +398,13 @@ export class Viewport implements CameraControl {
   startPlacement(shape: ShapeInit | null, phrase: string): void {
     if (this.placement) this.scene.remove(this.placement.ghost);
     this.placement = null;
+    this.faceLight.visible = false;
+    if (!this.faceLight.parent) {
+      this.faceLight.renderOrder = 2;
+      this.faceOutline.renderOrder = 3;
+      this.faceLight.add(this.faceOutline);
+      this.scene.add(this.faceLight);
+    }
     this.renderer.domElement.classList.remove('placing');
     if (!shape) return;
     const ghost = this.ghostOf({ ...shape, id: 0 });
@@ -403,6 +427,7 @@ export class Viewport implements CameraControl {
     this.raycaster.setFromCamera(pointer, this.active);
     const meshes = [...this.views.values()].filter((v) => v.group.visible).map((v) => v.mesh);
     const hit = this.raycaster.intersectObjects(meshes, false)[0];
+    this.lightFace(hit);
     if (hit?.face) {
       const normal = hit.face.normal.clone().transformDirection(hit.object.matrixWorld).normalize();
       if (normal.z < 0.999) {
@@ -415,11 +440,74 @@ export class Viewport implements CameraControl {
     }
     const point = this.raycaster.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 0, 1), 0), new THREE.Vector3());
     if (!point) {
+      this.faceLight.visible = false;
       placement.ghost.visible = false;
       placement.at = null;
       return;
     }
     this.showGhost(placement, { x: Math.round(point.x), y: Math.round(point.y), z: 0 }, null);
+  }
+
+  /**
+   * Éclaire la face visée : tous les triangles de la forme dans le même plan que le
+   * triangle sous le pointeur (une facette seulement sur une surface courbe).
+   */
+  private lightFace(hit: THREE.Intersection | undefined): void {
+    if (!hit?.face || hit.faceIndex == null || !(hit.object instanceof THREE.Mesh)) {
+      this.faceLight.visible = false;
+      this.faceLightKey = '';
+      return;
+    }
+    const mesh = hit.object;
+    const key = `${mesh.uuid}:${mesh.geometry.uuid}:${hit.faceIndex}:${mesh.matrixWorld.elements.join(',')}`;
+    if (key === this.faceLightKey) {
+      this.faceLight.visible = true;
+      return;
+    }
+    this.faceLightKey = key;
+    const matrix = mesh.matrixWorld;
+    const normal = hit.face.normal.clone().transformDirection(matrix).normalize();
+    const offset = normal.dot(hit.point);
+    const position = mesh.geometry.getAttribute('position');
+    const index = mesh.geometry.getIndex();
+    const count = index ? index.count : position.count;
+    const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), n = new THREE.Vector3(), e = new THREE.Vector3();
+    const out: number[] = [];
+    // Tolérance du plan : 0,05 mm, ou un millième de la taille de la forme.
+    const radius = mesh.geometry.boundingSphere?.radius ?? 1;
+    const tolerance = Math.max(0.05, radius * 1e-3);
+    for (let i = 0; i + 2 < count; i += 3) {
+      const at = (k: number) => (index ? index.getX(i + k) : i + k);
+      a.fromBufferAttribute(position, at(0)).applyMatrix4(matrix);
+      b.fromBufferAttribute(position, at(1)).applyMatrix4(matrix);
+      c.fromBufferAttribute(position, at(2)).applyMatrix4(matrix);
+      n.subVectors(c, b).cross(e.subVectors(a, b));
+      if (n.lengthSq() < 1e-12) continue;
+      n.normalize();
+      if (Math.abs(n.dot(normal)) < 0.9995) continue;
+      if (Math.abs(normal.dot(a) - offset) > tolerance || Math.abs(normal.dot(b) - offset) > tolerance || Math.abs(normal.dot(c) - offset) > tolerance) continue;
+      out.push(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z);
+    }
+    this.faceLight.geometry.dispose();
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.Float32BufferAttribute(out, 3));
+    this.faceLight.geometry = geometry;
+    // Contour : les arêtes qui n'appartiennent qu'à un seul triangle de la face.
+    const edges = new Map<string, number[]>();
+    const round = (i: number) => `${out[i].toFixed(3)},${out[i + 1].toFixed(3)},${out[i + 2].toFixed(3)}`;
+    for (let t = 0; t < out.length; t += 9) {
+      for (const [i, j] of [[0, 3], [3, 6], [6, 0]]) {
+        const ka = round(t + i), kb = round(t + j);
+        const key = ka < kb ? `${ka}|${kb}` : `${kb}|${ka}`;
+        if (edges.has(key)) edges.delete(key);
+        else edges.set(key, [out[t + i], out[t + i + 1], out[t + i + 2], out[t + j], out[t + j + 1], out[t + j + 2]]);
+      }
+    }
+    this.faceOutline.geometry.dispose();
+    const outline = new THREE.BufferGeometry();
+    outline.setAttribute('position', new THREE.Float32BufferAttribute([...edges.values()].flat(), 3));
+    this.faceOutline.geometry = outline;
+    this.faceLight.visible = out.length > 0;
   }
 
   private showGhost(placement: NonNullable<Viewport['placement']>, at: Vec3, rotation: Vec3 | null): void {

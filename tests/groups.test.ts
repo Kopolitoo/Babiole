@@ -103,6 +103,32 @@ describe('regrouper et dissocier', () => {
     expect(group.enfants!.map((s) => s.color)).toEqual([group.enfants![0].color, group.enfants![1].color]);
   });
 
+  it('regroupe en lot : formes non fusionnées, chacune garde sa couleur, annulable', () => {
+    const editor = new Editor();
+    editor.runText('cube puis couleur bleu puis cylindre puis droite 30 puis couleur rouge');
+    const colors = editor.doc.all().map((s) => s.color);
+    editor.runText('tout sélectionner');
+    const result = editor.runText('regrouper en lot');
+    expect(result.ok).toBe(true);
+    const lot = editor.doc.all()[0];
+    expect(editor.doc.all()).toHaveLength(1);
+    expect(lot.lot).toBe(true);
+    expect(lot.multicolore).toBe(true);
+    expect(lot.enfants!.map((s) => s.color)).toEqual(colors);
+    editor.runText('annuler');
+    expect(editor.doc.all()).toHaveLength(2);
+    expect(editor.doc.all().map((s) => s.color)).toEqual(colors);
+  });
+
+  it('dissocier un lot rend les formes telles quelles', () => {
+    const editor = new Editor();
+    editor.runText('cube puis cylindre puis droite 30 puis trou');
+    editor.runText('tout sélectionner puis regrouper en lot puis dissocier');
+    const shapes = editor.doc.all();
+    expect(shapes).toHaveLength(2);
+    expect(shapes.filter((s) => s.hole)).toHaveLength(1);
+  });
+
   it('refuse de regrouper une seule forme', () => {
     const editor = new Editor();
     editor.runText('cube');

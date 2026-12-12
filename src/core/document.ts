@@ -71,6 +71,11 @@ export interface Shape {
   cadre?: { position: Vec3; size: Vec3 };
   /** Groupe : chaque forme garde sa couleur (sinon tout prend la couleur du groupe). */
   multicolore?: boolean;
+  /**
+   * Groupe « en lot » (Ctrl+B, comme Tinkercad) : les formes bougent ensemble mais ne sont pas
+   * fusionnées ; chacune garde sa couleur et les perçages du lot ne creusent rien.
+   */
+  lot?: boolean;
   /** Forme vue à travers (« Transparent » de Tinkercad) ; sans effet sur l'impression. */
   transparent?: boolean;
   /**

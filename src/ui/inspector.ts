@@ -149,7 +149,7 @@ export class Inspector {
     this.root.hidden = shapes.length === 0 || this.hiddenWhen();
     if (this.root.hidden) return;
     const single = shapes.length === 1 ? shapes[0] : null;
-    const name = single?.kind === 'groupe' ? `groupe de ${single.enfants?.length ?? 0} formes` : single ? (single.nom ?? KIND_NAMES[single.kind]) : '';
+    const name = single?.kind === 'groupe' ? `${single.lot ? 'lot' : 'groupe'} de ${single.enfants?.length ?? 0} formes` : single ? (single.nom ?? KIND_NAMES[single.kind]) : '';
     this.title.textContent = single ? `Forme ${single.id} · ${single.nom && single.kind === 'groupe' ? `${single.nom} (${name})` : name}` : `${shapes.length} formes`;
     const locked = shapes.every((s) => s.verrouille);
     this.lockButton.setAttribute('aria-pressed', String(locked));

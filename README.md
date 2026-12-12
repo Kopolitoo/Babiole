@@ -71,7 +71,7 @@ recherche) : Échap en sort.
 | Ctrl+Z / Ctrl+Y | annuler / rétablir | Ctrl+S | enregistrer |
 | Ctrl+C / Ctrl+V / Ctrl+D | copier / coller / dupliquer | Suppr | supprimer |
 | Ctrl+A / Échap | tout / aucun (Échap ferme aussi l'aperçu ou la page) | Ctrl+O / Alt+N | designs / nouveau |
-| Ctrl+G / Ctrl+Maj+G | regrouper / dissocier | | |
+| Ctrl+G / Ctrl+Maj+G | regrouper / dissocier | Ctrl+B | regrouper en lot (sans fusion) |
 | E / L | modifier / liste (Tinkercad) | Page préc. / suiv. | design ou page précédent / suivant |
 | Alt+1 / 2 / 3 | mode pièces / final / calculé | F1 | aide |
 | R / Maj+R | tourner autour de Z | T, G (Maj : autre sens) | tourner autour de X, Y ; Alt+R redresser |
@@ -150,7 +150,8 @@ Déjà fait :
    - [x] Regrouper (Ctrl+G) et dissocier (Ctrl+Maj+G), trous calculés (manifold-3d), groupes
      multicolores ; modèle aligné sur Tinkercad (rotations, groupes imbriqués, maillages).
    - [x] Dissocier : chaque forme garde sa propre couleur ; colorer un groupe colore ses formes.
-   - [ ] Regrouper en lot (sans fusion).
+   - [x] Regrouper en lot (bouton En lot, Ctrl+B) : les formes sont épinglées ensemble sans être
+     fusionnées, chacune garde sa couleur, les trous ne percent pas ; dissocier est immédiat.
    - [x] Un nouveau groupe prend la couleur de la première forme sélectionnée ; il n'est multicolore
      que si l'on active « Multicolore » dans le panneau des couleurs.
 3. **Fichiers**
@@ -175,7 +176,7 @@ Déjà fait :
    - [x] Faire glisser une forme de la bibliothèque vers le plan de travail : un fantôme suit le pointeur.
    - [x] La poser sur le dessus d'un volume déjà présent.
    - [x] La coller sur une face de côté : elle s'oriente selon la face.
-   - [ ] Éclairer la face visée pendant le glisser-déposer.
+   - [x] Éclairer la face visée pendant le glisser-déposer (en jaune, avec son contour).
 6. **Couleurs et vue**
    - [x] Miroir et Aligner se ferment quand plus rien n'est sélectionné.
    - [x] Le panneau des couleurs se ferme aussi quand plus rien n'est sélectionné.

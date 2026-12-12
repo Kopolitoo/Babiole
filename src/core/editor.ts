@@ -276,7 +276,7 @@ export class Editor {
       case 'tool':
         return this.panels?.showTool ? this.panels.showTool(action.tool, action.toggle, action.tab) : { ok: false, message: 'Outils indisponibles' };
       case 'group':
-        return this.group();
+        return this.group(action.lot);
       case 'ungroup':
         return this.ungroup();
       case 'select': {
@@ -779,13 +779,14 @@ export class Editor {
   }
 
   /** Regroupe la sélection : les solides sont réunis et les perçages les creusent. */
-  group(): Feedback {
+  group(lot = false): Feedback {
     const ids = this.selectedIds();
     if (ids.length < 2) return { ok: false, message: 'Sélectionnez au moins deux formes à regrouper (clic, Maj+clic pour en ajouter, ou Ctrl+A)' };
     const id = this.doc.allocateId();
     const order = [...this.selection].filter((n) => ids.includes(n));
-    this.history.run(new GroupShapes(ids, id, order));
+    this.history.run(new GroupShapes(ids, id, order, lot));
     this.setSelection([id]);
+    if (lot) return { ok: true, message: `Lot ${id} : ${ids.length} formes regroupées sans fusion, chacune garde sa couleur` };
     const holes = this.doc.get(id)?.enfants?.filter((s) => s.hole).length ?? 0;
     return { ok: true, message: `Groupe ${id} : ${ids.length} formes${holes ? `, dont ${holes} perçage${holes > 1 ? 's' : ''} creusant les autres` : ''}` };
   }

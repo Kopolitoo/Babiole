@@ -25,7 +25,7 @@ export type Action =
   /** Tourner autour d'un axe du monde (degrés) ; reset : remettre droit. */
   | { type: 'rotate'; axis: Axis; degrees: number }
   | { type: 'resetRotation' }
-  | { type: 'group' }
+  | { type: 'group'; lot?: boolean }
   | { type: 'ungroup' }
   | { type: 'select'; ids: number[] }
   | { type: 'selectAll' }
@@ -384,6 +384,7 @@ function parseOne(phrase: string): Action | string {
   }
 
   // Groupes : « regrouper », « dissocier »
+  if (['regrouper', 'regroupe', 'grouper', 'groupe', 'groupez', 'regroupez'].includes(first) && tokens.includes('lot')) return { type: 'group', lot: true };
   if (tokens.length <= 3 && ['regrouper', 'regroupe', 'grouper', 'groupe', 'groupez', 'regroupez'].includes(first)) return { type: 'group' };
   if (tokens.length <= 3 && ['dissocier', 'dissocie', 'degrouper', 'degroupe', 'separer', 'separe'].includes(first)) return { type: 'ungroup' };
 
@@ -603,7 +604,7 @@ export const HELP_TEXT = [
   'Dimensions : N met le curseur dans la longueur, Tab passe à la suivante, Entrée valide, Échap sort',
   'Modifier : Ctrl+Z annuler · Ctrl+Y rétablir · Ctrl+C copier · Ctrl+V coller · Ctrl+D dupliquer · Suppr supprimer',
   'Sélection : Ctrl+A tout sélectionner · Échap désélectionner (ou fermer la page, l’aperçu, la question)',
-  'Groupes : Ctrl+G regrouper · Ctrl+Maj+G dissocier',
+  'Groupes : Ctrl+G regrouper en union (les perçages creusent) · Ctrl+B regrouper en lot (sans fusion, chaque forme garde sa couleur) · Ctrl+Maj+G dissocier',
   'Verrou et visibilité : Ctrl+L verrouiller / déverrouiller · Ctrl+H masquer · Ctrl+Maj+H afficher les formes masquées',
   'Outils : C couleurs (P prédéfinies / personnalisé, T transparent, U multicolore ; onglet Personnalisé : 7 8 9 augmentent, 4 5 6 diminuent, Maj de 10, K RGB / HSB, I code HEX, J copier) · L aligner (puis 1 à 9, ou X Y Z pour répartir à espaces égaux trois formes ou plus) · M miroir (puis X, Y, Z) · O propriétés de la forme (côtés, biseau, rayon… ; 7 8 9 / 4 5 6, Maj grand pas) · Échap ferme le panneau',
   'Forme : H perçage · S solide · flèches déplacer du pas choisi · Ctrl+↑ / Ctrl+↓ monter / descendre',

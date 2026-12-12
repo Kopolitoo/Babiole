@@ -195,8 +195,10 @@ export class GroupShapes implements Command {
     private readonly groupId: number,
     /** Ordre de sélection : le groupe prend la couleur du premier solide sélectionné. */
     private readonly order: readonly number[] = ids,
+    /** Regroupement en lot : sans fusion, chaque forme garde sa couleur. */
+    private readonly lot = false,
   ) {
-    this.label = `Regroupement de ${ids.length} formes`;
+    this.label = lot ? `Regroupement en lot de ${ids.length} formes` : `Regroupement de ${ids.length} formes`;
   }
 
   apply(doc: SceneDocument): void {
@@ -215,7 +217,9 @@ export class GroupShapes implements Command {
       enfants: this.originals.map(cloneShape),
       cadre,
       // Comme Tinkercad : couleur de la première forme ; multicolore seulement si on l'active.
-      multicolore: false,
+      // Un lot garde les couleurs de chaque forme.
+      multicolore: this.lot,
+      ...(this.lot ? { lot: true } : {}),
     });
   }
 

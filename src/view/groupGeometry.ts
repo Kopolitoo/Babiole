@@ -27,8 +27,8 @@ export function onGroupGeometryReady(listener: () => void): void {
 
 /** Clé d'un groupe : ses enfants, son cadre et ses couleurs (les maillages par leur début et fin). */
 function groupKey(shape: Shape): string {
-  const { enfants, cadre, color, multicolore } = shape;
-  return JSON.stringify({ enfants, cadre, color, multicolore }, (k, value: unknown) => {
+  const { enfants, cadre, color, multicolore, lot } = shape;
+  return JSON.stringify({ enfants, cadre, color, multicolore, lot }, (k, value: unknown) => {
     if (k === 'maillage' && typeof value === 'string') return `${value.length}:${value.slice(0, 48)}:${value.slice(-48)}`;
     return k === 'id' || k === 'nom' ? undefined : value;
   });
@@ -192,6 +192,8 @@ async function evaluateGroup(shape: Shape, leafGeometry: LeafGeometry): Promise<
     const holes: Manifold[] = [];
     const imposed = shape.multicolore ? null : shape.color;
     for (const child of shape.enfants ?? []) {
+      // Lot : les perçages ne creusent rien et ne s'impriment pas.
+      if (shape.lot && child.hole) continue;
       const m = evaluate(child, imposed);
       if (m) (child.hole ? holes : solids).push(m);
     }
