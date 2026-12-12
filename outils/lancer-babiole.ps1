@@ -48,7 +48,25 @@ if (-not (Repond)) {
   }
 }
 
-# Les designs sont enregistres dans le navigateur par defaut : on garde le meme.
+# Fenetre propre de Babiole (Babiole.exe, mini navigateur WebView2) : construite au premier
+# lancement, et de nouveau quand son code change.
+$fenetre = Join-Path $racine 'outils\fenetre\bin\Babiole.exe'
+$source = Join-Path $racine 'outils\fenetre\BabioleFenetre.cs'
+if (-not (Test-Path $fenetre) -or (Get-Item $source).LastWriteTime -gt (Get-Item $fenetre).LastWriteTime) {
+  try {
+    & (Join-Path $racine 'outils\fenetre\construire.ps1') | Out-Null
+  } catch {
+    $journaux = Join-Path $racine 'journaux'
+    New-Item -ItemType Directory -Force -Path $journaux | Out-Null
+    $_ | Out-String | Set-Content -Path (Join-Path $journaux 'fenetre-erreurs.log')
+  }
+}
+if (Test-Path $fenetre) {
+  Start-Process -FilePath $fenetre -ArgumentList @('"' + $page + '"')
+  exit 0
+}
+
+# Secours, sans la fenetre : le navigateur par defaut.
 $choix = Get-ItemProperty -ErrorAction SilentlyContinue `
   -Path 'HKCU:\Software\Microsoft\Windows\Shell\Associations\UrlAssociations\http\UserChoice'
 $progId = if ($choix) { [string]$choix.ProgId } else { '' }

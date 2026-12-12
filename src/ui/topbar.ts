@@ -13,7 +13,10 @@ export function buildTopbar(root: HTMLElement, editor: Editor, actions: Actions)
 
   const brand = document.createElement('div');
   brand.className = 'brand';
-  brand.textContent = 'Babiole';
+  const logo = document.createElement('img');
+  logo.src = './logo-64.png';
+  logo.alt = '';
+  brand.append(logo, 'Babiole');
   // Nom du design ouvert, comme le titre en haut de Tinkercad.
   // Champ éditable : cliquer, taper le nom, puis Entrée (Échap pour abandonner).
   const name = document.createElement('input');

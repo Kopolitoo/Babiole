@@ -58,7 +58,7 @@ export default defineConfig({
     arretAutomatique(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['icon.svg'],
+      includeAssets: ['babiole.ico', 'logo-64.png'],
       manifest: {
         name: 'Babiole',
         short_name: 'Babiole',
@@ -68,10 +68,14 @@ export default defineConfig({
         display: 'standalone',
         background_color: '#f4f6f9',
         theme_color: '#f4f6f9',
-        icons: [{ src: 'icon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any' }],
+        icons: [
+          { src: 'icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+          { src: 'icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+          { src: 'icon-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+        ],
       },
       workbox: {
-        globPatterns: ['**/*.{js,css,html,svg,png,wasm}'],
+        globPatterns: ['**/*.{js,css,html,svg,png,ico,wasm}'],
       },
     }),
   ],

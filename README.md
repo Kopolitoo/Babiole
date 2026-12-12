@@ -198,6 +198,8 @@ Déjà fait :
    - [x] Cadrer (F) rapproche 1,6 fois plus : l'objet remplit la vue.
 7. **Confort**
    - [x] Une fenêtre dédiée à Babiole au lieu du terminal et du navigateur, plein écran avec F11.
+   - [x] Logo de Babiole (application, onglet, icône des fichiers `.babiole`) et fenêtre propre
+     `Babiole.exe` (mini navigateur WebView2) pour ne plus dépendre du navigateur par défaut.
    - [ ] Clic par fixation du regard, essais avec vocea et Tobii.
 
 ## Licence
@@ -207,10 +209,13 @@ MIT
 ## Lancer sous Windows
 
 Double-cliquer sur `Lancer-Babiole.bat` : il installe ou met à jour les dépendances, puis
-`outils/lancer-babiole.ps1` démarre le serveur caché et ouvre Babiole dans sa propre fenêtre
-(mode application du navigateur par défaut, Edge, Chrome ou Brave : ni onglets ni barre
-d'adresse ; Firefox l'ouvre dans un simple onglet). Les designs restent ceux du navigateur par
-défaut. Le serveur s'arrête tout seul environ trois minutes après la fermeture de la dernière
+`outils/lancer-babiole.ps1` démarre le serveur caché et ouvre Babiole dans sa propre fenêtre :
+`Babiole.exe`, un mini navigateur sans onglets ni barre d'adresse (moteur WebView2 d'Edge, déjà
+dans Windows 10 et 11), à l'icône de Babiole, que les outils d'accessibilité voient comme une
+application et non comme un navigateur. Il est construit au premier lancement par
+`outils/fenetre/construire.ps1` (paquet WebView2 téléchargé sur nuget.org, compilé par le
+`csc.exe` de .NET Framework 4) dans `outils/fenetre/bin`. S'il manque, Babiole s'ouvre en
+secours dans le navigateur par défaut (mode application d'Edge, Chrome ou Brave). Le serveur s'arrête tout seul environ trois minutes après la fermeture de la dernière
 fenêtre de Babiole ; ses messages sont dans le dossier `journaux`. Bouton « Plein écran » en
 bas de la colonne de gauche, ou F11.
 

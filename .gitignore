@@ -10,3 +10,4 @@ Thumbs.db
 .idea/
 journaux/
 outils/apercu/*.dll
+outils/fenetre/bin/
