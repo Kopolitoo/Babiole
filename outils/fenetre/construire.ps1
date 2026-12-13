@@ -25,6 +25,15 @@ Copy-Item -Force (Join-Path $extrait 'lib\net462\Microsoft.Web.WebView2.WinForms
 Copy-Item -Force (Join-Path $extrait 'runtimes\win-x64\native\WebView2Loader.dll') $bin
 Copy-Item -Force (Join-Path $racine 'public\babiole.ico') $bin
 
+# Licences jointes a Babiole.exe : celle du kit WebView2 (BSD, a garder avec les DLL) et celles de Babiole.
+$licences = Join-Path $bin 'licences'
+New-Item -ItemType Directory -Force -Path $licences | Out-Null
+Copy-Item -Force (Join-Path $extrait 'LICENSE.txt') (Join-Path $licences 'WebView2-LICENSE.txt')
+Copy-Item -Force (Join-Path $extrait 'NOTICE.txt') (Join-Path $licences 'WebView2-NOTICE.txt')
+Copy-Item -Force (Join-Path $racine 'LICENSE') (Join-Path $licences 'LICENSE-Babiole.txt')
+Copy-Item -Force (Join-Path $racine 'LICENCES-TIERCES.md') $licences
+Copy-Item -Force (Join-Path $racine 'LICENCE-APACHE-2.0.txt') $licences
+
 $csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 if (-not (Test-Path $csc)) { throw "csc.exe de .NET Framework 4 introuvable ($csc)" }
 $sortie = & $csc /nologo /target:winexe /platform:x64 /optimize+ `
