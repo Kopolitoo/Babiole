@@ -3,56 +3,20 @@ import { VitePWA } from 'vite-plugin-pwa';
 import type { Plugin } from 'vite';
 /// <reference types="node" />
 import { readFile } from 'node:fs/promises';
-import { bibliotheque } from './serveur/bibliotheque';
+import { ROUTES, arretAutomatique as arreterSansFenetre } from './serveur/routes';
 
 /**
  * Lancé par Lancer-Babiole.bat (variable BABIOLE_ARRET_AUTO), le serveur s'arrête tout seul
  * quand plus aucune fenêtre de Babiole ne donne signe de vie : pas de terminal à fermer.
+ * Les adresses /__babiole/… sont dans serveur/routes.ts, communes avec la version installée.
  */
 function arretAutomatique(): Plugin {
   return {
     name: 'babiole-arret-automatique',
     apply: 'serve',
     configureServer(server) {
-      // Vite redémarre le serveur dans le même processus quand vite.config.ts ou un fichier
-      // qu'il importe change (mise à jour de Babiole) et rappelle alors cette fonction. Le
-      // dernier signe de vie et la minuterie sont donc gardés pour tout le processus : sinon la
-      // minuterie de l'ancien serveur, qui ne voyait plus aucun signe, arrêtait tout le serveur
-      // trois minutes après la mise à jour, fenêtre ouverte ou non.
-      const etat = ((globalThis as { __babioleVie?: { dernier: number; minuterie?: NodeJS.Timeout } })
-        .__babioleVie ??= { dernier: 0 });
-      server.middlewares.use('/__babiole/vie', (_req, res) => {
-        etat.dernier = Date.now();
-        res.end('ok');
-      });
-      // Fichier ouvert d'un double-clic dans l'Explorateur (voir outils/lancer-babiole.ps1) :
-      // seulement les formats que Babiole sait lire.
-      server.middlewares.use('/__babiole/fichier', (req, res) => {
-        const chemin = new URL(req.url ?? '', 'http://localhost').searchParams.get('chemin') ?? '';
-        if (!/\.(babiole|stl|obj)$/i.test(chemin)) {
-          res.statusCode = 400;
-          res.end('format refusé');
-          return;
-        }
-        readFile(chemin).then(
-          (data) => res.end(data),
-          () => {
-            res.statusCode = 404;
-            res.end('fichier introuvable');
-          },
-        );
-      });
-      // Designs Babiole en fichiers .babiole (dossier Images/Babiole par défaut).
-      server.middlewares.use('/__babiole/bibliotheque', (req, res) => void bibliotheque(req, res));
-      if (!process.env.BABIOLE_ARRET_AUTO || etat.minuterie) return;
-      // Une fenêtre réduite n'envoie plus qu'un signe par minute : on attend 3 minutes.
-      etat.minuterie = setInterval(() => {
-        if (etat.dernier > 0 && Date.now() - etat.dernier > 180_000) {
-          console.log('Plus aucune fenêtre de Babiole : arrêt du serveur.');
-          process.exit(0);
-        }
-      }, 15_000);
-      etat.minuterie.unref();
+      for (const [adresse, route] of Object.entries(ROUTES)) server.middlewares.use(adresse, route);
+      if (process.env.BABIOLE_ARRET_AUTO) arreterSansFenetre();
     },
   };
 }

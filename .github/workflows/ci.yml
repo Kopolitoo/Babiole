@@ -17,3 +17,24 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build
+
+  # L'installateur Windows (installateur/preparer.ps1), fabriqué à chaque changement pour
+  # vérifier qu'il se construit encore. Il reste 7 jours dans l'onglet « Actions » pour l'essayer.
+  installateur:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Fabriquer l'installateur
+        shell: pwsh
+        run: ./installateur/preparer.ps1 0.0.0
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Babiole-installateur-essai
+          path: installateur/sortie/Babiole-0.0.0-setup.exe
+          retention-days: 7

@@ -1,0 +1,88 @@
+# Publication d'une version de Babiole (« release »), comme pour Prunel.
+#
+# Lancée à la main : onglet « Actions » > « Publier une version » > « Run workflow », taper le
+# numéro de version (par exemple 0.1.0). GitHub vérifie Babiole (tests), fabrique sur une
+# machine Windows l'installateur Babiole-0.1.0-setup.exe (installateur/preparer.ps1) et
+# prépare un BROUILLON de release avec lui. Rien n'est public tant que le brouillon n'est pas
+# publié : ouvrir la page « Releases », relire le brouillon et cliquer « Publish release ».
+# Le tag v0.1.0 est posé à ce moment. Ensuite, mettre le lien de téléchargement à jour sur
+# kopol.xyz (adresse dans le README, partie « Installer sous Windows »).
+
+name: Publier une version
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Numéro de version, trois nombres séparés par des points (par exemple 0.1.0)"
+        required: true
+
+# Écriture : nécessaire pour créer le brouillon de release.
+permissions:
+  contents: write
+
+# Une seule publication à la fois.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: windows-latest
+    timeout-minutes: 30
+
+    env:
+      VERSION: ${{ inputs.version }}
+      GH_TOKEN: ${{ github.token }}
+
+    steps:
+      - name: Vérifier le numéro de version et la branche
+        shell: pwsh
+        run: |
+          if ($env:VERSION -notmatch '^\d+\.\d+\.\d+$') {
+            Write-Host "::error::'$env:VERSION' n'est pas un numéro de version comme 0.1.0"
+            exit 1
+          }
+          if ('${{ github.ref }}' -ne 'refs/heads/main') {
+            Write-Host "::error::Une version se publie seulement depuis la branche main."
+            exit 1
+          }
+
+      - uses: actions/checkout@v4
+
+      - name: Vérifier que cette version n'existe pas encore
+        shell: pwsh
+        run: |
+          gh release view "v$env:VERSION" 2>$null
+          if ($LASTEXITCODE -eq 0) {
+            Write-Host "::error::La version $env:VERSION existe déjà (page Releases)."
+            exit 1
+          }
+          $global:LASTEXITCODE = 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      # Le numéro tapé plus haut remplace celui de package.json, pour cette construction.
+      - name: Numéro de version
+        run: npm version ${{ env.VERSION }} --no-git-tag-version --allow-same-version
+
+      - run: npm test
+
+      - name: Fabriquer l'installateur
+        shell: pwsh
+        run: ./installateur/preparer.ps1 $env:VERSION
+
+      # Le brouillon liste les pull requests fusionnées depuis la version précédente.
+      - name: Préparer le brouillon de release
+        shell: pwsh
+        run: |
+          gh release create "v$env:VERSION" "installateur/sortie/Babiole-$env:VERSION-setup.exe" `
+            --draft `
+            --target "${{ github.sha }}" `
+            --title "Babiole $env:VERSION" `
+            --generate-notes
