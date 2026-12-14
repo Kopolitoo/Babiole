@@ -14,9 +14,15 @@ function arretAutomatique(): Plugin {
     name: 'babiole-arret-automatique',
     apply: 'serve',
     configureServer(server) {
-      let dernier = 0;
+      // Vite redémarre le serveur dans le même processus quand vite.config.ts ou un fichier
+      // qu'il importe change (mise à jour de Babiole) et rappelle alors cette fonction. Le
+      // dernier signe de vie et la minuterie sont donc gardés pour tout le processus : sinon la
+      // minuterie de l'ancien serveur, qui ne voyait plus aucun signe, arrêtait tout le serveur
+      // trois minutes après la mise à jour, fenêtre ouverte ou non.
+      const etat = ((globalThis as { __babioleVie?: { dernier: number; minuterie?: NodeJS.Timeout } })
+        .__babioleVie ??= { dernier: 0 });
       server.middlewares.use('/__babiole/vie', (_req, res) => {
-        dernier = Date.now();
+        etat.dernier = Date.now();
         res.end('ok');
       });
       // Fichier ouvert d'un double-clic dans l'Explorateur (voir outils/lancer-babiole.ps1) :
@@ -38,15 +44,15 @@ function arretAutomatique(): Plugin {
       });
       // Designs Babiole en fichiers .babiole (dossier Images/Babiole par défaut).
       server.middlewares.use('/__babiole/bibliotheque', (req, res) => void bibliotheque(req, res));
-      if (!process.env.BABIOLE_ARRET_AUTO) return;
+      if (!process.env.BABIOLE_ARRET_AUTO || etat.minuterie) return;
       // Une fenêtre réduite n'envoie plus qu'un signe par minute : on attend 3 minutes.
-      const minuterie = setInterval(() => {
-        if (dernier > 0 && Date.now() - dernier > 180_000) {
+      etat.minuterie = setInterval(() => {
+        if (etat.dernier > 0 && Date.now() - etat.dernier > 180_000) {
           console.log('Plus aucune fenêtre de Babiole : arrêt du serveur.');
           process.exit(0);
         }
       }, 15_000);
-      minuterie.unref();
+      etat.minuterie.unref();
     },
   };
 }
