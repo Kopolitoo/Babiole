@@ -4,11 +4,18 @@
 // comme une fenetre de navigateur internet.
 //
 // Compile par outils/fenetre/construire.ps1 (csc.exe de .NET Framework 4, deja dans Windows).
-// Usage : Babiole.exe <adresse de la page>
+// Usage : Babiole.exe [adresse de la page | fichier .babiole, .stl ou .obj a ouvrir]
+//
+// Version installee (installateur/Babiole.iss) : node\node.exe et serveur\babiole-serveur.mjs
+// sont a cote de Babiole.exe. Babiole.exe demarre alors lui-meme le serveur cache s'il ne
+// repond pas encore : le menu Demarrer, le Bureau, une epingle de la barre des taches ou un
+// double-clic sur un fichier lancent tous Babiole.exe directement.
 using System;
 using System.Diagnostics;
 using System.Drawing;
 using System.IO;
+using System.Net;
+using System.Threading;
 using System.Windows.Forms;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
@@ -129,12 +136,104 @@ namespace Babiole
             }
         }
 
+        // Port de la version installee : pas 5173, celui du serveur de developpement, pour que
+        // les deux versions ne se melangent pas (memoire du navigateur, mode hors-ligne).
+        private const int PortInstalle = 5180;
+
+        private static string Dossier
+        {
+            get { return AppDomain.CurrentDomain.BaseDirectory; }
+        }
+
+        // Version installee : le serveur et node.exe sont livres a cote de Babiole.exe.
+        private static bool Installe
+        {
+            get
+            {
+                return File.Exists(Path.Combine(Dossier, "node", "node.exe"))
+                    && File.Exists(Path.Combine(Dossier, "serveur", "babiole-serveur.mjs"));
+            }
+        }
+
+        private static bool Repond(string adresse)
+        {
+            try
+            {
+                HttpWebRequest demande = (HttpWebRequest)WebRequest.Create(adresse + "__babiole/vie");
+                demande.Timeout = 2000;
+                demande.Proxy = null;
+                using (HttpWebResponse reponse = (HttpWebResponse)demande.GetResponse())
+                    return reponse.StatusCode == HttpStatusCode.OK;
+            }
+            catch (Exception)
+            {
+                return false;
+            }
+        }
+
+        // Demarre le serveur cache (node.exe) et attend qu'il reponde. Rend un message d'erreur,
+        // ou null quand tout va bien.
+        private static string DemarrerServeur(string adresse)
+        {
+            string journaux = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Babiole", "journaux");
+            Directory.CreateDirectory(journaux);
+            ProcessStartInfo depart = new ProcessStartInfo(Path.Combine(Dossier, "node", "node.exe"))
+            {
+                Arguments = "\"" + Path.Combine(Dossier, "serveur", "babiole-serveur.mjs") + "\"",
+                WorkingDirectory = Dossier,
+                UseShellExecute = false,
+                CreateNoWindow = true,
+            };
+            depart.EnvironmentVariables["BABIOLE_PORT"] = PortInstalle.ToString();
+            depart.EnvironmentVariables["BABIOLE_ARRET_AUTO"] = "1";
+            depart.EnvironmentVariables["BABIOLE_APPLI"] = Path.Combine(Dossier, "app");
+            depart.EnvironmentVariables["BABIOLE_JOURNAL"] = Path.Combine(journaux, "serveur.log");
+            // Dossier Images reel de l'utilisateur (OneDrive compris) : les designs vont dans Images\Babiole.
+            depart.EnvironmentVariables["BABIOLE_IMAGES"] = Environment.GetFolderPath(Environment.SpecialFolder.MyPictures);
+            try
+            {
+                Process.Start(depart);
+            }
+            catch (Exception e)
+            {
+                return "Le serveur de Babiole n'a pas pu demarrer : " + e.Message;
+            }
+            DateTime limite = DateTime.Now.AddSeconds(60);
+            while (!Repond(adresse))
+            {
+                if (DateTime.Now > limite)
+                    return "Le serveur de Babiole ne repond pas. Voir le fichier " + Path.Combine(journaux, "serveur.log");
+                Thread.Sleep(300);
+            }
+            return null;
+        }
+
         [STAThread]
         public static int Main(string[] args)
         {
-            string adresse = args.Length > 0 ? args[0] : "http://localhost:5173/";
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
+            string argument = args.Length > 0 ? args[0] : "";
+            bool installe = Installe;
+            string racine = installe ? "http://localhost:" + PortInstalle + "/" : "http://localhost:5173/";
+            string adresse;
+            if (argument.StartsWith("http://") || argument.StartsWith("https://"))
+                adresse = argument;
+            else if (argument != "")
+                // Fichier ouvert d'un double-clic dans l'Explorateur : la page le demande au serveur.
+                adresse = racine + "?ouvrir=" + Uri.EscapeDataString(Path.GetFullPath(argument));
+            else
+                adresse = racine;
+            if (installe && !Repond(racine))
+            {
+                string erreur = DemarrerServeur(racine);
+                if (erreur != null)
+                {
+                    MessageBox.Show(erreur, "Babiole", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    return 1;
+                }
+            }
             Application.Run(new Fenetre(adresse));
             return 0;
         }

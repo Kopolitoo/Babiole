@@ -1,5 +1,8 @@
 node_modules/
 dist/
+dist-serveur/
+installateur/paquet/
+installateur/sortie/
 dev-dist/
 coverage/
 *.log

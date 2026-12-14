@@ -45,6 +45,18 @@ licences de Babiole. Le kit n'est pas dans ce dépôt. Le moteur WebView2 Runtim
 partie de Windows 10 et 11 et n'est pas redistribué par Babiole. Le nom de Microsoft ne
 doit pas servir à promouvoir Babiole (condition de la licence BSD).
 
+## Installateur Windows (`Babiole-…-setup.exe`)
+
+| Élément | Licence | Auteur |
+|---|---|---|
+| Node.js (`node\node.exe`), avec ses composants | MIT et licences de ses composants, toutes dans son fichier `LICENSE` | OpenJS Foundation et contributeurs de Node.js |
+| Inno Setup (programme d'installation) | licence Inno Setup : gratuit pour un projet non commercial comme Babiole ; les installateurs fabriqués se diffusent librement | Jordan Russell et Martijn Laan |
+
+`installateur/preparer.ps1` télécharge Node.js depuis nodejs.org (empreinte SHA-256 vérifiée)
+et place sa licence complète à côté de `node.exe` (`node\LICENSE.txt`) et dans le dossier
+`licences` (`Node.js-LICENSE.txt`), avec celles de Babiole et du kit WebView2. L'application
+installée (`app\licences`) garde aussi les siennes.
+
 ## Marques
 
 Babiole est un projet indépendant, ni affilié à Autodesk, ni approuvé par Autodesk.

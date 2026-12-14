@@ -12,7 +12,17 @@ Babiole est une application web qui fonctionne sans connexion une fois chargée
 (application web progressive). Elle tourne dans n'importe quel navigateur récent
 sous Windows, Linux ou macOS, et peut s'installer comme une application.
 
-## Démarrer
+## Installer sous Windows
+
+Télécharger l'installateur `Babiole-…-setup.exe` sur la page
+[kopol.xyz/babiole](https://kopol.xyz/babiole/) (ou sur la page
+[Releases](https://github.com/Kopolitoo/Babiole/releases/latest)), puis l'ouvrir. Rien d'autre à
+installer : Node.js et la fenêtre de Babiole sont dedans. Pas de droits administrateur, une seule
+page (raccourci sur le Bureau, coché), puis « Installer » et « Terminer » : Babiole démarre.
+L'installateur n'est pas signé : si Windows affiche « Windows a protégé votre ordinateur »,
+cliquer sur « Informations complémentaires », puis « Exécuter quand même ».
+
+## Démarrer (développement)
 
 Il faut [Node.js](https://nodejs.org/) 22.12 ou plus récent.
 
@@ -243,6 +253,39 @@ le compilateur C# de .NET Framework 4 (fourni avec Windows) et l'enregistre comm
 miniatures. L'Explorateur montre alors l'image que Babiole range en tête de chaque fichier
 `.babiole` exporté (champ `apercu`).
 Pour défaire : `Associer-fichiers-Babiole.bat retirer`.
+
+## Installateur Windows
+
+`installateur/preparer.ps1 <version>` (Windows, après `npm ci`) fabrique
+`installateur/sortie/Babiole-<version>-setup.exe` avec [Inno Setup](https://jrsoftware.org/isinfo.php)
+(`installateur/Babiole.iss`), sur le modèle de l'installateur de Prunel. Il contient :
+
+| Dossier installé | Contenu |
+|---|---|
+| `Babiole.exe`, kit WebView2, `licences` | la fenêtre (`outils/fenetre`) ; démarre elle-même le serveur caché |
+| `node` | `node.exe` de Node.js (version fixée dans `preparer.ps1`, empreinte SHA-256 vérifiée) |
+| `serveur` | `babiole-serveur.mjs` : `serveur/production.ts` construit par `npm run build:serveur` |
+| `app` | l'application construite (`npm run build`) |
+| `apercu` | `ApercuBabiole.dll`, la vignette des fichiers `.babiole` |
+
+Installation pour l'utilisateur courant, sans droits administrateur, dans
+`%LOCALAPPDATA%\Programs\Babiole` : menu Démarrer, Bureau, « Paramètres > Applications »
+pour désinstaller, et fichiers `.babiole` associés (icône, double-clic, vignette ; remplace
+l'association faite par `Associer-fichiers-Babiole.bat`). Les designs, les réglages et la mémoire
+de la fenêtre ne sont jamais touchés. La version installée tourne sur le port 5180 (5173 reste
+au serveur de développement : les deux ne se mélangent pas). Le serveur n'écoute que
+`127.0.0.1`, refuse les demandes d'un autre site, et s'arrête trois minutes après la dernière
+fenêtre ; ses messages sont dans `%LOCALAPPDATA%\Babiole\journaux\serveur.log`.
+
+À chaque changement, la vérification automatique (`.github/workflows/ci.yml`) fabrique un
+installateur d'essai, téléchargeable 7 jours dans l'onglet « Actions ».
+
+**Publier une version** : onglet « Actions » > « Publier une version » > « Run workflow »,
+taper le numéro (par exemple `0.1.0`). GitHub teste Babiole, fabrique l'installateur et prépare
+un brouillon de release (`.github/workflows/release.yml`). Relire le brouillon sur la page
+« Releases », puis « Publish release ». Le fichier est alors téléchargeable directement à
+l'adresse `https://github.com/Kopolitoo/Babiole/releases/download/v0.1.0/Babiole-0.1.0-setup.exe` :
+c'est elle que la page Babiole de kopol.xyz donne, à mettre à jour avec le numéro.
 
 ## Visionneuse Tinkercad
 

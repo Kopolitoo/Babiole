@@ -8,6 +8,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
+    "build:serveur": "vite build --config vite.serveur.config.ts",
     "preview": "vite preview",
     "test": "vitest run",
     "test:watch": "vitest"

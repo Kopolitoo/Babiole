@@ -45,12 +45,14 @@ buildSavePrompt(viewportRoot, editor, actions);
 const library = new Library(document.querySelector<HTMLElement>('#library')!, actions);
 const tools = new ToolPanel(viewportRoot, editor, actions);
 const sketch = new SketchEditor(editor, actions);
-// Signe de vie pour le serveur lancé par Lancer-Babiole.bat : il s'arrête quand la fenêtre est fermée.
-if (import.meta.env.DEV) {
-  const vie = () => void fetch('/__babiole/vie').catch(() => undefined);
-  vie();
-  setInterval(vie, 20_000);
-}
+// Signe de vie pour le serveur local (Lancer-Babiole.bat, ou version installée) : il s'arrête
+// quand la fenêtre est fermée. Sans serveur Babiole (site web), le premier essai suffit.
+void fetch('/__babiole/vie', { cache: 'no-store' })
+  .then(async (reponse) => {
+    if (!reponse.ok || (await reponse.text()) !== 'ok') return;
+    setInterval(() => void fetch('/__babiole/vie', { cache: 'no-store' }).catch(() => undefined), 20_000);
+  })
+  .catch(() => undefined);
 editor.panels = {
   sketch: (op, shape) => sketch.run(op, shape),
   showLibrary: (visible, tab) => library.showLibrary(visible, tab),
@@ -84,7 +86,7 @@ async function importFiles(files: Iterable<File>): Promise<void> {
 filePicker.addEventListener('change', () => void importFiles(filePicker.files ?? []));
 // Fichier ouvert d'un double-clic dans l'Explorateur : le lanceur le passe dans l'adresse (?ouvrir=chemin).
 const aOuvrir = new URLSearchParams(location.search).get('ouvrir');
-if (aOuvrir && import.meta.env.DEV) {
+if (aOuvrir) {
   history.replaceState(null, '', location.pathname);
   const nom = aOuvrir.split(/[\\/]/).pop() ?? aOuvrir;
   void fetch(`/__babiole/fichier?chemin=${encodeURIComponent(aOuvrir)}`)
