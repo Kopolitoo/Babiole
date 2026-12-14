@@ -30,6 +30,8 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      # Les tests aussi sous Windows : la publication d'une version les lance là.
+      - run: npm test
       - name: Fabriquer l'installateur
         shell: pwsh
         run: ./installateur/preparer.ps1 0.0.0

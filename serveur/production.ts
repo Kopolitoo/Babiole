@@ -14,7 +14,7 @@
 import { createWriteStream, type WriteStream } from 'node:fs';
 import { readFile, stat } from 'node:fs/promises';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
-import { dirname, extname, join, normalize, resolve, sep } from 'node:path';
+import { dirname, extname, join, posix, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ROUTES, arretAutomatique } from './routes';
 
@@ -53,7 +53,10 @@ export function cheminDe(racine: string, adresse: string): string | null {
   if (chemin.includes('\0')) return null;
   if (chemin.endsWith('/')) chemin += 'index.html';
   const base = resolve(racine);
-  const complet = resolve(base, '.' + normalize('/' + chemin));
+  // Chemin d'adresse : « .. » se règle comme sur un site web (jamais au-dessus de la racine),
+  // puis le reste est relatif au dossier. Sous Windows, « // » au début serait un partage réseau.
+  const relatif = posix.normalize('/' + chemin).replace(/^\/+/, '');
+  const complet = resolve(base, relatif);
   return complet === base || complet.startsWith(base + sep) ? complet : null;
 }
 

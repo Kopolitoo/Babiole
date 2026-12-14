@@ -4,7 +4,7 @@ import { createServer, request, type Server } from 'node:http';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { cheminDe, gestionnaire, typeDe } from '../serveur/production';
+import type * as Production from '../serveur/production';
 
 // Serveur de la version installée : application construite servie depuis un dossier temporaire.
 const racine = mkdtempSync(join(tmpdir(), 'babiole-appli-'));
@@ -20,6 +20,9 @@ writeFileSync(modele, 'solid cube\nendsolid cube\n');
 
 let server: Server;
 let port = 0;
+// Importé après le choix des dossiers temporaires : les réglages ne touchent pas ceux de l'ordinateur.
+let cheminDe: typeof Production.cheminDe;
+let typeDe: typeof Production.typeDe;
 
 /** Demande brute : permet de choisir l'en-tête Host, que fetch impose. */
 function demander(chemin: string, entetes: Record<string, string> = {}, methode = 'GET') {
@@ -36,10 +39,12 @@ function demander(chemin: string, entetes: Record<string, string> = {}, methode 
 }
 
 beforeAll(async () => {
+  const production = await import('../serveur/production');
+  ({ cheminDe, typeDe } = production);
   server = createServer();
   await new Promise<void>((fin) => server.listen(0, '127.0.0.1', fin));
   port = (server.address() as { port: number }).port;
-  server.on('request', gestionnaire(appli, port));
+  server.on('request', production.gestionnaire(appli, port));
 });
 afterAll(() => {
   server.close();
