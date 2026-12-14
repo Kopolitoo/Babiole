@@ -51,11 +51,39 @@ function arretAutomatique(): Plugin {
   };
 }
 
+/**
+ * Licences jointes à la version construite (dist/licences) : celle de Babiole, la liste des
+ * éléments tiers et la licence de chaque paquet inclus dans l'application. Toute copie
+ * diffusée de Babiole (dossier, archive, .exe) les emporte ainsi avec elle.
+ */
+const LICENCES_JOINTES: Record<string, string> = {
+  'LICENSE-Babiole.txt': 'LICENSE',
+  'LICENCES-TIERCES.md': 'LICENCES-TIERCES.md',
+  'LICENCE-APACHE-2.0.txt': 'LICENCE-APACHE-2.0.txt',
+  'three-LICENSE.txt': 'node_modules/three/LICENSE',
+  'manifold-3d-LICENSE.txt': 'node_modules/manifold-3d/LICENSE',
+  'workbox-LICENSE.txt': 'node_modules/workbox-core/LICENSE',
+  'vite-plugin-pwa-LICENSE.txt': 'node_modules/vite-plugin-pwa/LICENSE',
+};
+
+function licences(): Plugin {
+  return {
+    name: 'babiole-licences',
+    apply: 'build',
+    async generateBundle() {
+      for (const [nom, source] of Object.entries(LICENCES_JOINTES)) {
+        this.emitFile({ type: 'asset', fileName: `licences/${nom}`, source: await readFile(source) });
+      }
+    },
+  };
+}
+
 export default defineConfig({
   // Chemins relatifs : l'appli marche aussi servie depuis un sous-dossier.
   base: './',
   plugins: [
     arretAutomatique(),
+    licences(),
     VitePWA({
       registerType: 'autoUpdate',
       includeAssets: ['babiole.ico', 'logo-64.png'],

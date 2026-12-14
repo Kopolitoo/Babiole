@@ -49,10 +49,11 @@ if (-not (Repond)) {
 }
 
 # Fenetre propre de Babiole (Babiole.exe, mini navigateur WebView2) : construite au premier
-# lancement, et de nouveau quand son code change.
+# lancement, de nouveau quand son code change ou s'il lui manque son dossier de licences.
 $fenetre = Join-Path $racine 'outils\fenetre\bin\Babiole.exe'
 $source = Join-Path $racine 'outils\fenetre\BabioleFenetre.cs'
-if (-not (Test-Path $fenetre) -or (Get-Item $source).LastWriteTime -gt (Get-Item $fenetre).LastWriteTime) {
+$licencesFenetre = Join-Path $racine 'outils\fenetre\bin\licences'
+if (-not (Test-Path $fenetre) -or -not (Test-Path $licencesFenetre) -or (Get-Item $source).LastWriteTime -gt (Get-Item $fenetre).LastWriteTime) {
   try {
     & (Join-Path $racine 'outils\fenetre\construire.ps1') | Out-Null
   } catch {

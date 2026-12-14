@@ -659,6 +659,7 @@ export const HELP_TEXT = [
   'Bibliothèque : B afficher ou masquer · Maj+B groupe de formes suivant (menu en haut : formes de base, générateurs Babiole, générateurs Tinkercad, toutes) · glisser une forme dans la scène pour la poser à l\'endroit voulu (sur le plan ou sur une forme), clic : à une place libre · F1 cette aide',
   'Tinkercad : E modifier dans Babiole · L liste · Page préc. / Page suiv. design précédent / suivant · Alt+1 pièces · Alt+2 final · Alt+3 calculé',
   'Page des designs : Page préc. / Page suiv. changer de page · Échap revenir à l’éditeur',
+  'Babiole est un projet indépendant, ni affilié à Autodesk, ni approuvé par Autodesk. Tinkercad est une marque déposée d’Autodesk, Inc.',
 ];
 
 const FRAME_WORDS = new Set(['cadrer', 'cadre', 'centrer', 'centre', 'recentrer', 'recentre', 'ajuster']);
