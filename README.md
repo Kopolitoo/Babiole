@@ -210,7 +210,8 @@ Déjà fait :
 
 MIT (fichier `LICENSE`). Les éléments tiers (polices Droid, Three.js, manifold-3d…) gardent
 leur licence, listée dans `LICENCES-TIERCES.md` ; texte complet de la licence Apache 2.0 dans
-`LICENCE-APACHE-2.0.txt`.
+`LICENCE-APACHE-2.0.txt`. La version construite (`dist/licences`) et la fenêtre Windows
+(`outils/fenetre/bin/licences`) emportent ces licences avec elles, prêtes à être diffusées.
 
 ## Lancer sous Windows
 
