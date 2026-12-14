@@ -51,7 +51,10 @@ describe('bibliothèque de designs sur le disque', () => {
 
     await call('DELETE', '/design?fichier=Support%20v2.babiole');
     expect(readdirSync(dossier).filter((n) => n.endsWith('.babiole'))).toEqual([]);
-    expect(existsSync(join(racine, 'Images', 'Babiole', 'Supprimés', 'Support v2.babiole'))).toBe(true);
+    // Sous Windows, le fichier part dans la corbeille de Windows ; ailleurs, dans « Supprimés ».
+    if (process.platform !== 'win32') {
+      expect(existsSync(join(racine, 'Images', 'Babiole', 'Supprimés', 'Support v2.babiole'))).toBe(true);
+    }
   });
 
   it('refuse les chemins hors du dossier et les contenus abîmés', async () => {
