@@ -13,3 +13,10 @@
   qu'« annuler » fonctionne.
 - `src/core/` ne dépend pas de Three.js et est couvert par des tests Vitest.
 - Avant de proposer un changement : `npm test` et `npm run build`.
+- **Publier une version** (mise à jour, release) : workflow *Publier une version* sur GitHub
+  avec le numéro, relire puis publier la release (README, « Publier une version »).
+  **Ensuite, une fois le setup publié, mettre à jour le site kopol.xyz** (`D:\TRAVAIL\KOPOL.XYZ`,
+  suivre son `CLAUDE.md`) : pages `babiole/index.html` et `en/babiole/index.html`, liens
+  `…/releases/download/vX.Y.Z/Babiole-X.Y.Z-setup.exe`, nom du fichier, « Version … », et textes ou
+  captures si des fonctions ont changé. Vérifier que le lien du setup répond avant de fusionner
+  la pull request du site : la fusion le met en ligne chez OVH.
